@@ -11,7 +11,13 @@ from urllib.parse import urlsplit
 from .assets import REEL_SECONDS
 from .geo import pins
 from .presenter import EXPRESSIONS
-from .rules import REEL_COVER, REEL_END, THEME_CLASSES, hook_seconds, scene_seconds, who_seconds
+from .rules import (
+    REEL_END,
+    THEME_CLASSES,
+    WIPE,
+    scene_seconds,
+    who_seconds,
+)
 
 # Tra apici nei modelli scritti a mano, tra virgolette quando li salva l'app di HyperFrames.
 VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
@@ -39,7 +45,6 @@ THEMES = ("slide--light", "slide--ink", "slide--soft")
 SCENE = re.compile(r"<!-- scene -->.*?<!-- /scene -->", re.DOTALL)
 CUT = re.compile(r"<!-- cut -->.*?<!-- /cut -->", re.DOTALL)
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
-WIPE = 0.5
 # Il reel di una startup: nel modello il gancio dura TEMPLATE_HOOK, «Chi è» TEMPLATE_WHO e il totale
 # REEL_SECONDS. Un testo più corto o più lungo cambia la sua scena e sposta tutto quello che viene
 # dopo.
@@ -55,7 +60,6 @@ THEMES = ("slide--light", "slide--ink", "slide--soft")
 SCENE = re.compile(r"<!-- scene -->.*?<!-- /scene -->", re.DOTALL)
 CUT = re.compile(r"<!-- cut -->.*?<!-- /cut -->", re.DOTALL)
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
-WIPE = 0.5
 # Il reel di una startup: il modello ha il gancio lungo HOOK_SECONDS[1], il massimo, e il totale
 # REEL_SECONDS. Un gancio corto accorcia la sua scena e sposta prima tutto quello che viene dopo.
 START = re.compile(r'data-start="([\d.]+)"')
@@ -83,12 +87,13 @@ def fill(project: Path, copy: dict, points: list[list[float]]) -> None:
     index.write_text(source)
 
 
-def fit_reel(project: Path, hook: str, who: str) -> float:
-    """Il gancio e «Chi è» (nome e cosa fa) lunghi il tempo di leggerli (rules.hook_seconds e
-    who_seconds): le due scene, le tendine e i suoni che vengono dopo, l'inizio delle scene nello
-    script e la durata. Restituisce la durata, per la musica."""
+def fit_reel(project: Path, hook_scene: float, who: str) -> float:
+    """Il gancio lungo `hook_scene` secondi (content.first_scene, da cui viene anche la copertina)
+    e «Chi è» (nome e cosa fa) lungo il tempo di leggerlo (rules.who_seconds): le due scene, le
+    tendine e i suoni che vengono dopo, l'inizio delle scene nello script e la durata.
+    Restituisce la durata, per la musica."""
     index = project / "index.html"
-    hook_scene, who_scene = hook_seconds(hook), who_seconds(who)
+    who_scene = who_seconds(who)
     first, second = TEMPLATE_HOOK - hook_scene, TEMPLATE_WHO - who_scene
     # Dopo una scena comincia tutto quello che parte dalla sua tendina in poi.
     after_hook = TEMPLATE_HOOK - WIPE / 2
@@ -216,14 +221,16 @@ def explain(project: Path, slides: list[dict]) -> None:
     index.write_text(number_slides(source))
 
 
-def explain_reel(project: Path, slides: list[dict]) -> int:
-    """Il reel della spiegazione: la scena del modello ripetuta, una per slide di copy.json, coi
-    fondi a turno e la presentatrice a destra e a sinistra, ognuna lunga quanto serve a leggerla;
-    poi la chiusura, un taglio tra ogni scena e la durata. Restituisce la durata, per la musica."""
+def explain_reel(project: Path, slides: list[dict], cover: float) -> int:
+    """Il reel della spiegazione: dopo la copertina, lunga `cover` secondi (content.first_scene,
+    da cui viene anche la copertina della coda, la stessa del modello), la scena del modello
+    ripetuta, una per slide di copy.json, coi fondi a turno e la presentatrice a destra e a
+    sinistra, ognuna lunga quanto serve a leggerla; poi la chiusura, un taglio tra ogni scena e la
+    durata. Restituisce la durata, per la musica."""
     index = project / "index.html"
     source = index.read_text()
     block = SCENE.search(source)
-    scenes, starts, at = [], [], REEL_COVER
+    scenes, starts, at = [], [], cover
     for n, slide in enumerate(slides):
         seconds = scene_seconds(slide)
         scene = (

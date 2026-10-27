@@ -1,7 +1,18 @@
-"""Una startup e una spiegazione inventate, per i test."""
+"""Una startup e una spiegazione inventate, per i test, e gli esempi del bucket privato."""
 
 import json
 from pathlib import Path
+from typing import Any
+
+# Gli esempi canonici dei file del bucket privato (ADR-0013), letti anche dai test del Worker in
+# frontend/publisher/__tests__/contract.spec.ts: un formato che cambia cambia qui, per tutti e due.
+CONTRACT = Path(__file__).parents[1] / "contract"
+
+
+def contract(name: str) -> Any:
+    """L'esempio `name` di social/contract/, già letto dal JSON."""
+    return json.loads((CONTRACT / name).read_text())
+
 
 FACTS = [{"url": "https://www.registro.example/dati", "fact": "Le startup sono 1.200 nel 2026"}]
 FIGURE = {

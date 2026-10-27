@@ -11,7 +11,7 @@ from pathlib import Path
 from . import motion
 from .assets import music, sync
 from .compose import ROOT_DURATION, compose, explain, explain_reel, fill, fit_reel
-from .content import EXPLAINER, EXPLAINERS, composed, templates_of
+from .content import EXPLAINER, EXPLAINERS, composed, first_scene, templates_of
 from .cover import variant_index
 from .paths import CONTENT, OUT, TEMPLATES
 from .presenter import BASE_OUTFIT, FIXED_POSES, POSES, dress
@@ -38,7 +38,7 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
             if kind == EXPLAINER:
                 explain(project, post["slides"])
             else:
-                music(project, cf, explain_reel(project, post["slides"]))
+                music(project, cf, explain_reel(project, post["slides"], first_scene(post)))
             print(project)
             continue
         sync(
@@ -56,7 +56,7 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
         if kind == "reel":
             dress(project, post.get("outfit", BASE_OUTFIT), POSES)
             who = f"{post['name']} {post['what']}"
-            music(project, cf, math.ceil(fit_reel(project, post["hook_text"], who)))
+            music(project, cf, math.ceil(fit_reel(project, first_scene(post), who)))
         print(project)
 
 

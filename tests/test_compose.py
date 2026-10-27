@@ -8,6 +8,9 @@ from auxio_social import compose, content, paths, rules
 
 from .examples import FIGURE, startup
 
+# Il copy.json di una spiegazione, per quanto dura la sua copertina (content.first_scene).
+EXPLAINER_COPY = {"format": content.EXPLAINER}
+
 
 class ExplainTest(unittest.TestCase):
     def test_each_slide_of_copy_becomes_a_numbered_slide(self) -> None:
@@ -78,7 +81,7 @@ class BustTest(unittest.TestCase):
             if kind == content.EXPLAINER:
                 compose.explain(project, self.SLIDES)
             else:
-                compose.explain_reel(project, self.SLIDES)
+                compose.explain_reel(project, self.SLIDES, content.first_scene(EXPLAINER_COPY))
             return index.read_text()
 
     def test_the_carousel_puts_the_bust_under_the_card(self) -> None:
@@ -107,7 +110,9 @@ class ExplainReelTest(unittest.TestCase):
             project = Path(tmp)
             index = project / "index.html"
             index.write_text((paths.TEMPLATES / content.EXPLAINER_REEL / "index.html").read_text())
-            total = compose.explain_reel(project, [short, long])
+            total = compose.explain_reel(
+                project, [short, long], content.first_scene(EXPLAINER_COPY)
+            )
             source = index.read_text()
         # Copertina 3 s, la slide breve 4 (il minimo), quella lunga 9 (il massimo), chiusura 3.
         self.assertEqual(total, 19)
@@ -128,11 +133,13 @@ class ExplainReelTest(unittest.TestCase):
 
 class FitReelTest(unittest.TestCase):
     def fitted(self, hook: str, who: str) -> tuple[float, str]:
+        """Il reel di una startup col gancio `hook` di copy.json, lungo quanto dice `first_scene`
+        (lo stesso con cui `queue` sceglie la copertina), e il «Chi è» `who`."""
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             index = project / "index.html"
             index.write_text((paths.TEMPLATES / "reel" / "index.html").read_text())
-            total = compose.fit_reel(project, hook, who)
+            total = compose.fit_reel(project, content.first_scene({"hook": hook}), who)
             return total, index.read_text()
 
     def test_short_texts_shorten_their_scenes_and_move_the_rest_earlier(self) -> None:
@@ -172,6 +179,13 @@ class FitReelTest(unittest.TestCase):
         self.assertRegex(source, r'id="sfx-wipe-3"[^>]*data-start="13.05"')
         self.assertIn("const S2 = 4;", source)
         self.assertIn("const WHO = 7.3;", source)
+
+    def test_the_emoji_of_the_hook_do_not_lengthen_its_scene(self) -> None:
+        # 10 parole e l'emoji: 3,9 s, come senza l'emoji.
+        _, source = self.fitted(
+            "Una panchina con il robot delle pulizie? Succede a Roma. 🤖", "Officine Lumen"
+        )
+        self.assertIn("const S2 = 3.9;", source)
 
 
 class ComposeTest(unittest.TestCase):

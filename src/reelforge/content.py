@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .paths import CONTENT
-from .rules import explainer_problems, slides_of
+from .rules import HOOK_SECONDS, REEL_COVER, explainer_problems, hook_seconds, slides_of
 
 # copy.json è la parte creativa: queste chiavi ci sono sempre. Il resto (nome, luogo, regione,
 # sito, pin) viene da facts.json, e copy.json lo sovrascrive solo quando serve (la presentazione).
@@ -32,6 +32,24 @@ CLOSING = (
 HASHTAGS = "#startupitaliane #startupinnovative #lavoroinstartup #auxio"
 # Le emoji (e i loro modificatori): nelle grafiche l'emoji del settore è un adesivo a parte.
 EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
+
+
+def first_scene(copy: dict | None) -> float:
+    """Quanto dura la prima scena del reel, in secondi, da copy.json (anche non composto): il
+    gancio di una startup, lungo il tempo di leggerlo senza le emoji, o la copertina fissa di una
+    spiegazione. La usano la resa (`fit_reel`, `explain_reel`) e la copertina della coda. Senza
+    copy.json (None: un giorno che il calendario non ha) la più corta, che va bene per ogni reel;
+    con un copy.json senza gancio, la copertina fissa, come per una spiegazione."""
+    if copy is None:
+        return min(HOOK_SECONDS[0], REEL_COVER)
+    if copy.get("format") == EXPLAINER or not copy.get("hook"):
+        return REEL_COVER
+    return hook_seconds(_hook_text(copy["hook"]))
+
+
+def _hook_text(hook: str) -> str:
+    """Il gancio senza le emoji: nelle grafiche l'emoji è un adesivo a parte."""
+    return EMOJI.sub("", hook).strip()
 
 
 def get_json(path: str):
@@ -101,7 +119,7 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
         problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
         if problems:
             sys.exit(f"le slide di {copy['name']} non vanno:\n" + "\n".join(problems))
-        return copy | {"research": research, "hook_text": EMOJI.sub("", copy["hook"]).strip()}
+        return copy | {"research": research, "hook_text": _hook_text(copy["hook"])}
     missing = [field for field in FIELDS if not copy.get(field)]
     if missing:
         sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
@@ -129,7 +147,7 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
         **copy,
     }
     post["slides"] = slides_of(post)
-    post["hook_text"] = EMOJI.sub("", post["hook"]).strip()
+    post["hook_text"] = _hook_text(post["hook"])
     post["hook_lead"], post["hook_place"], post["hook_glue"], post["hook_tail"] = split_hook(
         post["hook_text"], known["places"]
     )

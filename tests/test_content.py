@@ -117,3 +117,23 @@ class ComposedTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FirstSceneTest(unittest.TestCase):
+    """Quanto dura la prima scena del reel, da cui vengono la resa e la copertina della coda."""
+
+    def test_the_first_scene_of_each_kind_of_copy(self) -> None:
+        hook = "Lampade che si accendono da sole quando entri in casa? Le fanno a Modena. 💡"
+        cases = [
+            # Un giorno senza copy.json: la scena più corta.
+            (None, 3),
+            # Un copy.json senza gancio, o una spiegazione: la copertina fissa.
+            ({}, 3),
+            ({"format": "explainer", "hook": hook}, 3),
+            # Il gancio di una startup, senza l'emoji: 14 parole arrivano al massimo.
+            ({"hook": hook}, 4),
+            ({"hook": "Lampade da sole? 💡"}, 3),
+        ]
+        for copy, seconds in cases:
+            with self.subTest(copy=copy):
+                self.assertEqual(content.first_scene(copy), seconds)

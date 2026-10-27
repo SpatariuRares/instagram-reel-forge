@@ -55,6 +55,14 @@ REEL_END = 3
 HOOK_WORDS_PER_SECOND = 3.5
 HOOK_SECONDS = (3, 4)
 WHO_SECONDS = (5, 7.5)
+# La tendina tra due scene del reel: attraversa lo schermo in WIPE secondi ed è tutta sopra a
+# metà, sul taglio, quindi entra mezzo WIPE prima della fine della scena.
+WIPE = 0.5
+# La copertina del reel (`cover` del manifesto, il `thumb_offset` di Meta): l'ultimo istante della
+# prima scena prima della tendina, con un fotogramma e mezzo di margine. Lì il gancio è tutto sullo
+# schermo, come nella copertina del post: la domanda dal primo fotogramma, la risposta e la città
+# entro 2 secondi, l'adesivo da 2,2. Prima la risposta può mancare, dopo la tendina lo copre.
+COVER_MARGIN = 0.05
 
 
 def slides_of(post: dict) -> list[dict]:
@@ -240,3 +248,9 @@ def who_seconds(who: str) -> float:
 def reel_seconds(slides: list[dict]) -> int:
     """Quanto dura il reel della spiegazione: copertina, una scena per slide e chiusura."""
     return REEL_COVER + sum(scene_seconds(slide) for slide in slides) + REEL_END
+
+
+def cover_ms(first_scene: float) -> int:
+    """Il momento della copertina del reel, in millisecondi, con la prima scena (il gancio di una
+    startup, la copertina di una spiegazione) lunga `first_scene` secondi."""
+    return round((first_scene - WIPE / 2 - COVER_MARGIN) * 1000)
