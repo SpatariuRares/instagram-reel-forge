@@ -11,16 +11,17 @@ from .assets import music, sync
 from .compose import ROOT_DURATION, compose, explain, explain_reel, fill
 from .content import EXPLAINER, EXPLAINERS, composed, templates_of
 from .cover import variant_index
-from .paths import OUT, TEMPLATES
+from .paths import CONTENT, OUT, TEMPLATES
 from .presenter import BASE_OUTFIT, FIXED_POSES, dress
 
 
-def prepare(cf: str) -> None:
-    """Copia i modelli del post in out/<cf>/ e ci scrive i testi composti."""
-    post = composed(cf)
+def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
+    """Copia i modelli del post in out/<cf>/ e ci scrive i testi composti da content/<cf>/; una
+    prova legge e scrive tutto in examples/<nome>/."""
+    post = composed(cf, content)
     for kind in templates_of(post):
         template = TEMPLATES / kind
-        project = OUT / cf / kind
+        project = out / cf / kind
         shutil.copytree(
             template,
             project,
@@ -72,10 +73,10 @@ def layout_problems(report: dict) -> list[str]:
     ]
 
 
-def render(cf: str) -> None:
+def render(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
     """Il reel in MP4, le slide in JPEG (l'API di Instagram vuole JPEG) e la didascalia."""
-    folder = OUT / cf
-    post = composed(cf)
+    folder = out / cf
+    post = composed(cf, content)
     kinds = templates_of(post)
     for kind in kinds:
         check = subprocess.run(

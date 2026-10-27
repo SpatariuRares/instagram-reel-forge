@@ -18,6 +18,9 @@ CALENDAR = CONTENT / "calendar.json"
 # e i file da pubblicare.
 OUT = SOCIAL / "out"
 TO_PUBLISH = OUT / "da-pubblicare"
+# Le prove (un caso di test per un controllo, un modello da provare): testi e rese insieme in
+# examples/<nome>/, non versionata, mai in content/ o out/ coi post veri. build.py --esempio.
+EXAMPLES = SOCIAL / "examples"
 
 
 def slug(name: str) -> str:
