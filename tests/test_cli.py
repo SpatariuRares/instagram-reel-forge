@@ -31,3 +31,13 @@ class ExampleTest(unittest.TestCase):
             self.run_render("render", "00000000001"),
             [("prepare", "00000000001", CONTENT, OUT), ("render", "00000000001", CONTENT, OUT)],
         )
+
+    def test_check_reads_the_texts_of_an_example_without_touching_the_templates(self) -> None:
+        calls = []
+        with (
+            mock.patch.object(build, "composed", lambda *a: calls.append(a)),
+            mock.patch.object(build, "prepare", lambda *a: self.fail("check non copia i modelli")),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            build.main(["check", "prova", "--esempio"])
+        self.assertEqual(calls, [("prova", EXAMPLES)])

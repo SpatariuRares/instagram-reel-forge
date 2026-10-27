@@ -11,6 +11,7 @@
     render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia
     motion     i tratti fermi e i colpi di un reel, e le soglie sotto cui è lento
     schedule   calendario e piano di Business Suite
+    insights   le statistiche dei post usciti (API di Instagram) e la tabella per l'analisi
 
 Una tantum, con dipendenze in più: maps (in assets/geo/ italy.svg e le regioni, da Natural Earth)
 e outfit (le pose della presentatrice da un foglio di ChatGPT).
