@@ -94,7 +94,7 @@ def slide_problems(slides: list[dict], post: dict) -> list[str]:
     if not 3 <= len(slides) <= MAX_SLIDES:
         problems.append(f"{len(slides)} slide, ne servono da 3 a {MAX_SLIDES}")
     problems += [f"«{kind}» al più una volta" for kind in SINGLE_KINDS if kinds.count(kind) > 1]
-    research = {fact["url"]: fact["fact"] for fact in post.get("research", [])}
+    research = by_source(post.get("research", []))
     photos = post.get("photos", [])
     for n, slide in enumerate(slides, start=1):
         kind = slide.get("kind")
@@ -142,6 +142,15 @@ def slide_problems(slides: list[dict], post: dict) -> list[str]:
     return problems
 
 
+def by_source(facts: list[dict]) -> dict[str, str]:
+    """I fatti della ricerca per URL: quelli della stessa pagina insieme, così nessuno si perde
+    dietro l'ultimo."""
+    research: dict[str, str] = {}
+    for fact in facts:
+        research[fact["url"]] = f"{research.get(fact['url'], '')} {fact['fact']}".strip()
+    return research
+
+
 def unknown_numbers(slide: dict, research: dict[str, str]) -> list[str]:
     """Le cifre dei testi di una slide che non stanno nei fatti della ricerca: nel fatto della sua
     fonte o, se la slide non ne ha, in uno qualsiasi."""
@@ -158,7 +167,7 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
     (`text`, `items` o la cifra `value` con `label` e `source`); il tetto di parole, le cifre solo
     dai fatti della ricerca, il tempo di leggerla nel reel e mai la stessa posa di fila. Poi il
     reel intero entro `max_seconds`."""
-    research = {fact["url"]: fact["fact"] for fact in facts}
+    research = by_source(facts)
     problems = []
     for n, slide in enumerate(slides, start=1):
         where = f"slide {n} ({slide.get('title', '')})"

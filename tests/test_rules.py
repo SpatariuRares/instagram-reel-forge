@@ -12,6 +12,11 @@ class ExplainerProblemsTest(unittest.TestCase):
         text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
         self.assertEqual(rules.explainer_problems([FIGURE, text], FACTS, 40), [])
 
+    def test_two_facts_from_the_same_page_both_count(self) -> None:
+        # Due fatti sulla stessa URL: la cifra del primo non si perde dietro il secondo.
+        later = {"url": FACTS[0]["url"], "fact": "Un altro fatto della stessa pagina."}
+        self.assertEqual(rules.explainer_problems([FIGURE], [*FACTS, later], 40), [])
+
     def test_each_rule_names_its_slide(self) -> None:
         slides = [
             dict(FIGURE, value="1.300"),
