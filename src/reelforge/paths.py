@@ -9,8 +9,9 @@ TEMPLATES = SOCIAL / "templates"
 # Le fonti fisse dei modelli: sagome (geo/), suoni e brani (audio/), profilo e presentatrice
 # (brand/).
 ASSETS = SOCIAL / "assets"
-# Quello che non si rigenera, versionato: per ogni post copy.json (i testi approvati) e facts.json
-# (i dati della scheda e la ricerca, con le URL delle fonti), e l'ordine del calendario.
+# Quello che non si rigenera: per ogni post copy.json (i testi approvati) e facts.json (i dati della
+# scheda e la ricerca, con le URL delle fonti), e l'ordine del calendario. È il clone del repo
+# privato auxio-social-contenuti, ignorato qui: i post si salvano lì con commit diretti.
 CONTENT = SOCIAL / "content"
 CALENDAR = CONTENT / "calendar.json"
 # Quello che si rigenera da content/ e dai modelli, non versionato: i progetti HyperFrames, le rese
