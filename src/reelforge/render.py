@@ -1,6 +1,7 @@
 """Da copy.json ai progetti HyperFrames in out/<cf>/ (fill), poi il reel in MP4, le slide in JPEG
 e la didascalia (render)."""
 
+import json
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,17 @@ def hyperframes(project: Path, *args: str) -> None:
     )
 
 
+def layout_problems(report: dict) -> list[str]:
+    """I testi tagliati o fuori posto che il controllo di HyperFrames segnala come avvisi, non
+    solo come errori: per esempio la card del reel di una spiegazione che non sta nella sua band,
+    sopra la presentatrice. Gli `info` sono gli ingressi animati, che passano."""
+    return [
+        f"{finding['time']:.1f} s, {finding.get('selector', '')}: {finding['message']}"
+        for finding in report.get("layout", {}).get("findings", [])
+        if finding["severity"] in ("warning", "error")
+    ]
+
+
 def render(cf: str) -> None:
     """Il reel in MP4, le slide in JPEG (l'API di Instagram vuole JPEG) e la didascalia."""
     folder = OUT / cf
@@ -78,6 +90,9 @@ def render(cf: str) -> None:
                 f"{cf}/{kind}: il controllo di HyperFrames non passa "
                 "(vedi .hyperframes/artifacts/checks/)"
             )
+        problems = layout_problems(json.loads(check.stdout))
+        if problems:
+            sys.exit(f"{cf}/{kind}: qualcosa esce dal suo riquadro\n" + "\n".join(problems))
     carousel, reel = (folder / kind for kind in kinds)
     hyperframes(reel, "render", "--output", str(folder / "reel.mp4"))
     # Una slide al secondo: si fotografa a metà di ognuna.

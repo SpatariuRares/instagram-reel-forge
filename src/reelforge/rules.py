@@ -41,10 +41,13 @@ PREFERRED_THEMES = {
     "lista": ("chiaro", "tenue", "lime", "nero"),
 }
 # Nel reel della spiegazione una scena per slide, lunga quanto serve a leggerla: un secondo per
-# l'entrata, poi 6 parole al secondo, da 4 a 9 secondi.
+# l'entrata, poi 6 parole al secondo, da 4 a 9 secondi; prima la copertina e dopo la chiusura,
+# fisse. Il totale non supera `reel_seconds` di copy.json, la durata chiesta all'utente.
 SCENE_LEAD = 1
 WORDS_PER_SECOND = 6
 SCENE_SECONDS = (4, 9)
+REEL_COVER = 3
+REEL_END = 3
 
 
 def slides_of(post: dict) -> list[dict]:
@@ -135,10 +138,11 @@ def unknown_numbers(slide: dict, research: dict[str, str]) -> list[str]:
     return [number for number in NUMBER.findall(said) if number not in known]
 
 
-def explainer_problems(slides: list[dict], facts: list[dict]) -> list[str]:
+def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) -> list[str]:
     """Le regole delle slide di una spiegazione: etichetta, titolo e posa, poi un contenuto solo
     (`text`, `items` o la cifra `value` con `label` e `source`); il tetto di parole, le cifre solo
-    dai fatti della ricerca, il tempo di leggerla nel reel e mai la stessa posa di fila."""
+    dai fatti della ricerca, il tempo di leggerla nel reel e mai la stessa posa di fila. Poi il
+    reel intero entro `max_seconds`."""
     research = {fact["url"]: fact["fact"] for fact in facts}
     problems = []
     for n, slide in enumerate(slides, start=1):
@@ -171,6 +175,11 @@ def explainer_problems(slides: list[dict], facts: list[dict]) -> list[str]:
             problems.append(f"{where}: «{slide['pose']}» è di copertina e chiusura")
         if n > 1 and slide["pose"] == slides[n - 2].get("pose"):
             problems.append(f"{where}: la stessa posa della slide prima")
+    if not problems and (seconds := reel_seconds(slides)) > max_seconds:
+        problems.append(
+            f"il reel dura {seconds} secondi, oltre i {max_seconds} di reel_seconds: "
+            "accorcia i testi o togli una slide"
+        )
     return problems
 
 
@@ -202,3 +211,8 @@ def scene_seconds(slide: dict) -> int:
     """Quanto resta in scena una slide del reel: il tempo di leggerla, da 4 a 9 secondi."""
     low, high = SCENE_SECONDS
     return min(max(reading_seconds(slide), low), high)
+
+
+def reel_seconds(slides: list[dict]) -> int:
+    """Quanto dura il reel della spiegazione: copertina, una scena per slide e chiusura."""
+    return REEL_COVER + sum(scene_seconds(slide) for slide in slides) + REEL_END

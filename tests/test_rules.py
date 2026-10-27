@@ -10,7 +10,7 @@ from .examples import FACTS, FIGURE, startup
 class ExplainerProblemsTest(unittest.TestCase):
     def test_a_figure_from_the_research_passes(self) -> None:
         text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
-        self.assertEqual(rules.explainer_problems([FIGURE, text], FACTS), [])
+        self.assertEqual(rules.explainer_problems([FIGURE, text], FACTS, 40), [])
 
     def test_each_rule_names_its_slide(self) -> None:
         slides = [
@@ -22,7 +22,7 @@ class ExplainerProblemsTest(unittest.TestCase):
             {"tag": "Lunga", "title": "Di nuovo", "text": "Breve.", "pose": "pensa"},
         ]
         self.assertEqual(
-            rules.explainer_problems(slides, FACTS),
+            rules.explainer_problems(slides, FACTS, 40),
             [
                 "slide 1 (Quante sono): 1.300 non è nei fatti della ricerca",
                 "slide 2 (Quante sono): la fonte non è tra i fatti di research in facts.json",
@@ -30,6 +30,20 @@ class ExplainerProblemsTest(unittest.TestCase):
                 "slide 4 (Due contenuti): manca un contenuto solo tra text, items e value",
                 "slide 5 (Troppe parole): nel reel non si legge in 9 secondi",
                 "slide 6 (Di nuovo): la stessa posa della slide prima",
+            ],
+        )
+
+    def test_the_reel_stays_within_the_chosen_length(self) -> None:
+        text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
+        slides = [FIGURE, text, dict(FIGURE, pose="pensa")]
+        # Copertina 3, tre scene da 4 (il minimo), chiusura 3: 18 secondi.
+        self.assertEqual(rules.reel_seconds(slides), 18)
+        self.assertEqual(rules.explainer_problems(slides, FACTS, 18), [])
+        self.assertEqual(
+            rules.explainer_problems(slides, FACTS, 15),
+            [
+                "il reel dura 18 secondi, oltre i 15 di reel_seconds: "
+                "accorcia i testi o togli una slide"
             ],
         )
 

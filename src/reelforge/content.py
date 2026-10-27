@@ -20,7 +20,7 @@ FIELDS = ("hook", "emoji", "what")
 EXPLAINER = "explainer"
 EXPLAINER_REEL = "explainer-reel"
 EXPLAINERS = (EXPLAINER, EXPLAINER_REEL)
-EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption")
+EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
 STARTUP_TEMPLATES = ("post", "reel")
 API = "http://localhost:8000/api"
 # I Comuni col nome di tutti i giorni, non quello ufficiale del Registro (README, «Tono»).
@@ -91,7 +91,7 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
             sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
         known = folder / cf / "facts.json"
         research = json.loads(known.read_text()).get("research", []) if known.exists() else []
-        problems = explainer_problems(copy["slides"], research)
+        problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
         if problems:
             sys.exit(f"le slide di {copy['name']} non vanno:\n" + "\n".join(problems))
         return copy | {"research": research, "hook_text": EMOJI.sub("", copy["hook"]).strip()}

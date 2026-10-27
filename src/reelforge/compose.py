@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .geo import pins
-from .rules import THEME_CLASSES, scene_seconds
+from .rules import REEL_COVER, REEL_END, THEME_CLASSES, scene_seconds
 
 # Tra apici nei modelli scritti a mano, tra virgolette quando li salva l'app di HyperFrames.
 VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
@@ -37,8 +37,6 @@ THEMES = ("slide--light", "slide--ink", "slide--soft")
 SCENE = re.compile(r"<!-- scene -->.*?<!-- /scene -->", re.DOTALL)
 CUT = re.compile(r"<!-- cut -->.*?<!-- /cut -->", re.DOTALL)
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
-REEL_COVER = 3
-REEL_END = 3
 WIPE = 0.5
 
 
