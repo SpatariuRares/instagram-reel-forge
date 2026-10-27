@@ -114,6 +114,11 @@ class ComposedTest(unittest.TestCase):
         # La sagoma della copertina è la regione della città del gancio.
         self.assertEqual(post["region_key"], "EMILIA-ROMAGNA")
 
+    def test_three_places_read_as_a_list(self) -> None:
+        self.assertEqual(content.spoken(["Cesena", "Milano", "Modena"]), "Cesena, Milano e Modena")
+        self.assertEqual(content.spoken(["Cesena", "Milano"]), "Cesena e Milano")
+        self.assertEqual(content.spoken(["Cesena"]), "Cesena")
+
 
 if __name__ == "__main__":
     unittest.main()

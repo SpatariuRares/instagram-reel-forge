@@ -106,6 +106,12 @@ def region_name(key: str) -> str:
     return REGION_NAMES.get(key, key.title())
 
 
+def spoken(names: list[str]) -> str:
+    """Luoghi o regioni come si dicono: «Bologna, Firenze e Imola», non «Bologna e Firenze e
+    Imola»."""
+    return " e ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
+
+
 def composed(cf: str, folder: Path = CONTENT) -> dict:
     """copy.json completato da facts.json, tutti e due in content/<cf>/: le variabili dei modelli
     e la didascalia. Una spiegazione ha già tutto in copy.json."""
@@ -139,8 +145,8 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
     ]
     post = {
         "name": known["name"],
-        "place": " e ".join(known["places"]),
-        "region": " e ".join(region_name(region) for region in regions),
+        "place": spoken(known["places"]),
+        "region": spoken([region_name(region) for region in regions]),
         "site": urlsplit(known["site"]).hostname.removeprefix("www."),
         "research": known.get("research", []),
         "photos": known.get("photos", []),
