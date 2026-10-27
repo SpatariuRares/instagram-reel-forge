@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .paths import CONTENT
+from .paths import CONTENT, DRAFTS, post_folder
 from .rules import HOOK_SECONDS, REEL_COVER, explainer_problems, hook_seconds, slides_of
 
 # copy.json è la parte creativa: queste chiavi ci sono sempre. Il resto (nome, luogo, regione,
@@ -78,7 +78,9 @@ def facts(cf: str) -> None:
     } or {fallback: detail["region"]}
     presentation = detail.get("presentation")
     links = detail["communicated"]["catalog"].get("links", {}).get("value", {})
-    target = CONTENT / cf / "facts.json"
+    # Una startup nuova comincia tra le bozze; una già scritta resta nella cartella del suo stato.
+    folder = post_folder(cf, CONTENT)
+    target = (folder if folder.is_dir() else CONTENT / DRAFTS / cf) / "facts.json"
     previous = json.loads(target.read_text()) if target.exists() else {}
     target.parent.mkdir(parents=True, exist_ok=True)
     found = {
@@ -113,14 +115,15 @@ def spoken(names: list[str]) -> str:
 
 
 def composed(cf: str, folder: Path = CONTENT) -> dict:
-    """copy.json completato da facts.json, tutti e due in content/<cf>/: le variabili dei modelli
-    e la didascalia. Una spiegazione ha già tutto in copy.json."""
-    copy = json.loads((folder / cf / "copy.json").read_text())
+    """copy.json completato da facts.json, tutti e due nella cartella del post (`post_folder`): le
+    variabili dei modelli e la didascalia. Una spiegazione ha già tutto in copy.json."""
+    saved = post_folder(cf, folder)
+    copy = json.loads((saved / "copy.json").read_text())
     if copy.get("format") == EXPLAINER:
         missing = [field for field in EXPLAINER_FIELDS if not copy.get(field)]
         if missing:
             sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
-        known = folder / cf / "facts.json"
+        known = saved / "facts.json"
         research = json.loads(known.read_text()).get("research", []) if known.exists() else []
         problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
         if problems:
@@ -133,7 +136,7 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
     copy.setdefault("what_key", "")
     if copy["what_key"] not in copy["what"]:
         sys.exit(f"copy.json di {cf}: what_key «{copy['what_key']}» non è in what")
-    known = json.loads((folder / cf / "facts.json").read_text())
+    known = json.loads((saved / "facts.json").read_text())
     # Le regioni delle Sedi, nell'ordine dei luoghi; senza, quella del Registro.
     place_regions = known.get("place_regions", {})
     regions = [

@@ -37,9 +37,10 @@ def startup(*slides: dict, photos: tuple[str, ...] = ()) -> dict:
     return post | ({"slides": list(slides)} if slides else {})
 
 
-def write_post(folder: Path, cf: str) -> None:
-    """I testi di un post in content/<cf>/, come li scrivono `build.py facts` e la skill."""
-    target = folder / cf
+def write_post(folder: Path, cf: str, state: str = "") -> None:
+    """I testi di un post in content/<stato>/<cf>/, come li scrivono `build.py facts` e la skill;
+    senza stato direttamente in `folder`, come una prova di examples/."""
+    target = folder / state / cf
     target.mkdir(parents=True)
     facts = {
         "cf": cf,
