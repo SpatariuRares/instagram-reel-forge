@@ -32,6 +32,42 @@ class ComposedTest(unittest.TestCase):
                 content.composed("00000000001", folder)
         self.assertIn("copy.json di 00000000001 senza hook", str(stop.exception.code))
 
+    def test_the_strong_fact_is_words_of_what(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            write_post(folder, "00000000001")
+            self.assertEqual(content.composed("00000000001", folder)["what_key"], "")
+            copy = folder / "00000000001/copy.json"
+            written = json.loads(copy.read_text())
+            copy.write_text(json.dumps(written | {"what_key": "da sole"}, ensure_ascii=False))
+            with self.assertRaises(SystemExit) as stop:
+                content.composed("00000000001", folder)
+        self.assertIn("what_key «da sole» non è in what", str(stop.exception.code))
+
+    def test_each_office_shows_its_own_region(self) -> None:
+        # Sedi a Cesena e a Milano, sede legale in Lombardia: il gancio nomina Cesena.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            write_post(folder, "00000000001")
+            facts = folder / "00000000001/facts.json"
+            known = json.loads(facts.read_text())
+            known |= {
+                "places": ["Cesena", "Milano"],
+                "region": "LOMBARDIA",
+                "place_regions": {"Cesena": "EMILIA-ROMAGNA", "Milano": "LOMBARDIA"},
+            }
+            facts.write_text(json.dumps(known))
+            copy = folder / "00000000001/copy.json"
+            written = json.loads(copy.read_text())
+            copy.write_text(
+                json.dumps(written | {"hook": "Lampade che si accendono? A Cesena. 💡"})
+            )
+            post = content.composed("00000000001", folder)
+        self.assertEqual(post["place"], "Cesena e Milano")
+        self.assertEqual(post["region"], "Emilia-Romagna e Lombardia")
+        # La sagoma della copertina è la regione della città del gancio.
+        self.assertEqual(post["region_key"], "EMILIA-ROMAGNA")
+
 
 if __name__ == "__main__":
     unittest.main()

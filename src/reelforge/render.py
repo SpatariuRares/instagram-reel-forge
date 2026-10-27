@@ -2,17 +2,19 @@
 e la didascalia (render)."""
 
 import json
+import math
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from . import motion
 from .assets import music, sync
-from .compose import ROOT_DURATION, compose, explain, explain_reel, fill
+from .compose import ROOT_DURATION, compose, explain, explain_reel, fill, fit_reel
 from .content import EXPLAINER, EXPLAINERS, composed, templates_of
 from .cover import variant_index
 from .paths import CONTENT, OUT, TEMPLATES
-from .presenter import BASE_OUTFIT, FIXED_POSES, dress
+from .presenter import BASE_OUTFIT, FIXED_POSES, POSES, dress
 
 
 def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
@@ -52,7 +54,9 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
         if kind == "post":
             compose(project, post["slides"], post["photos"])
         if kind == "reel":
-            music(project, cf)
+            dress(project, post.get("outfit", BASE_OUTFIT), POSES)
+            who = f"{post['name']} {post['what']}"
+            music(project, cf, math.ceil(fit_reel(project, post["hook_text"], who)))
         print(project)
 
 
@@ -96,6 +100,9 @@ def render(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
             sys.exit(f"{cf}/{kind}: qualcosa esce dal suo riquadro\n" + "\n".join(problems))
     carousel, reel = (folder / kind for kind in kinds)
     hyperframes(reel, "render", "--output", str(folder / "reel.mp4"))
+    slow = motion.problems(motion.motion(folder / "reel.mp4"))
+    if slow:
+        sys.exit(f"{cf}/reel: troppo lento (auxio_social/motion.py)\n" + "\n".join(slow))
     # Una slide al secondo: si fotografa a metà di ognuna.
     seconds = int(ROOT_DURATION.search((carousel / "index.html").read_text())[2])
     snapshots = carousel / ".hyperframes/slides"

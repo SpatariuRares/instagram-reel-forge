@@ -48,6 +48,13 @@ WORDS_PER_SECOND = 6
 SCENE_SECONDS = (4, 9)
 REEL_COVER = 3
 REEL_END = 3
+# Nel reel di una startup il gancio e «Chi è» restano quanto serve a leggerli: 3,5 parole al
+# secondo, come la critica dei reel (.claude/skills/auxio-critica), mezzo secondo per l'entrata e
+# mezzo per l'ultimo colpo (la risposta, il timbro della card). Il gancio da 3 a 4 secondi, nome e
+# cosa fa da 5 a 7,5; dove e chiusura hanno i tempi fissi del modello.
+HOOK_WORDS_PER_SECOND = 3.5
+HOOK_SECONDS = (3, 4)
+WHO_SECONDS = (5, 7.5)
 
 
 def slides_of(post: dict) -> list[dict]:
@@ -211,6 +218,21 @@ def scene_seconds(slide: dict) -> int:
     """Quanto resta in scena una slide del reel: il tempo di leggerla, da 4 a 9 secondi."""
     low, high = SCENE_SECONDS
     return min(max(reading_seconds(slide), low), high)
+
+
+def reading_scene(text: str, bounds: tuple[float, float]) -> float:
+    """Quanto resta in scena un testo del reel di una startup, al decimo di secondo."""
+    low, high = bounds
+    return min(max(round(len(text.split()) / HOOK_WORDS_PER_SECOND + 1, 1), low), high)
+
+
+def hook_seconds(hook: str) -> float:
+    return reading_scene(hook, HOOK_SECONDS)
+
+
+def who_seconds(who: str) -> float:
+    """La scena «Chi è»: il nome e cosa fa."""
+    return reading_scene(who, WHO_SECONDS)
 
 
 def reel_seconds(slides: list[dict]) -> int:

@@ -9,6 +9,7 @@
     assets     token, font, suoni e musica copiati nei progetti
     presenter  la presentatrice delle spiegazioni
     render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia
+    motion     i tratti fermi e i colpi di un reel, e le soglie sotto cui è lento
     schedule   calendario e piano di Business Suite
 
 Una tantum, con dipendenze in più: maps (in assets/geo/ italy.svg e le regioni, da Natural Earth)

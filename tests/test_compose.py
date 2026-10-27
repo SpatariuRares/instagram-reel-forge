@@ -93,6 +93,54 @@ class ExplainReelTest(unittest.TestCase):
         self.assertNotIn("Un pezzo dell'azienda", source)
 
 
+class FitReelTest(unittest.TestCase):
+    def fitted(self, hook: str, who: str) -> tuple[float, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            index = project / "index.html"
+            index.write_text((paths.TEMPLATES / "reel" / "index.html").read_text())
+            total = compose.fit_reel(project, hook, who)
+            return total, index.read_text()
+
+    def test_short_texts_shorten_their_scenes_and_move_the_rest_earlier(self) -> None:
+        # Gancio di 7 parole: 3 s. Nome e cosa fa, 16 parole: 5,6 s invece dei 6,5 del modello.
+        total, source = self.fitted(
+            "Una giacca fatta di polvere di marmo?",
+            "Officine Lumen fa lampade che si accendono da sole quando entri e si spengono "
+            "quando esci",
+        )
+        self.assertEqual(total, 13.1)
+        self.assertIn(
+            'id="root" data-composition-id="main" data-start="0" data-duration="13.1"', source
+        )
+        self.assertRegex(source, r'id="s1"[^>]*data-start="0" data-duration="3"')
+        self.assertRegex(source, r'id="s2"[^>]*data-start="3" data-duration="5.6"')
+        self.assertRegex(source, r'id="s3"[^>]*data-start="8.6" data-duration="2"')
+        self.assertRegex(source, r'id="w1"[^>]*data-start="2.75"')
+        self.assertRegex(source, r'id="w2"[^>]*data-start="8.35"')
+        self.assertRegex(source, r'id="sfx-place"[^>]*data-start="1.35"')
+        # La posa a metà tra la card e il timbro: 3 + 5,6 / 2 - 0,45.
+        self.assertRegex(source, r'id="sfx-pose"[^>]*data-start="5.35"')
+        self.assertRegex(source, r'id="sfx-wipe-3"[^>]*data-start="10.35"')
+        self.assertRegex(source, r'id="bgm"[^>]*data-duration="13.1"')
+        self.assertIn("const S2 = 3;", source)
+        self.assertIn("const WHO = 5.6;", source)
+
+    def test_long_texts_lengthen_their_scenes(self) -> None:
+        # Gancio di 11 parole: 4 s, come il modello. Nome e cosa fa, 22 parole: 7,3 s.
+        total, source = self.fitted(
+            "Una panchina con il robot delle pulizie? Succede proprio a Roma.",
+            "Officine Lumen fa lampade che si accendono da sole quando entri nella stanza e "
+            "si spengono piano quando esci senza toccare niente",
+        )
+        self.assertEqual(total, 15.8)
+        self.assertRegex(source, r'id="s2"[^>]*data-start="4" data-duration="7.3"')
+        self.assertRegex(source, r'id="s3"[^>]*data-start="11.3" data-duration="2"')
+        self.assertRegex(source, r'id="sfx-wipe-3"[^>]*data-start="13.05"')
+        self.assertIn("const S2 = 4;", source)
+        self.assertIn("const WHO = 7.3;", source)
+
+
 class ComposeTest(unittest.TestCase):
     def test_the_slides_follow_copy_with_their_texts_and_backgrounds(self) -> None:
         slides = rules.slides_of(

@@ -12,7 +12,7 @@ from .content import EXPLAINER_REEL, EXPLAINERS
 from .cover import cover_css
 from .geo import ITALY, REGIONS
 from .paths import ASSETS, FRONTEND, TEMPLATES, slug
-from .presenter import BASE_OUTFIT, FIXED_POSES, dress
+from .presenter import BASE_OUTFIT, FIXED_POSES, POSES, dress
 
 TOKENS = FRONTEND / "src/design-system/tokens.css"
 FONTSOURCE = FRONTEND / "node_modules/@fontsource-variable"
@@ -68,6 +68,9 @@ def sync(
     shutil.copytree(SFX, project / "assets/sfx", dirs_exist_ok=True)
     if project.name in EXPLAINERS:
         dress(project, BASE_OUTFIT, FIXED_POSES)
+    # Il reel di una startup le usa tutte, una o due per scena.
+    if project.name == "reel":
+        dress(project, BASE_OUTFIT, POSES)
     if project.name == "post":
         shutil.copy(EXAMPLE_PHOTO, project / "assets/photo-1.jpg")
 

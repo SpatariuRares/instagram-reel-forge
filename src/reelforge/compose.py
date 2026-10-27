@@ -8,8 +8,9 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .assets import REEL_SECONDS
 from .geo import pins
-from .rules import REEL_COVER, REEL_END, THEME_CLASSES, scene_seconds
+from .rules import REEL_COVER, REEL_END, THEME_CLASSES, hook_seconds, scene_seconds, who_seconds
 
 # Tra apici nei modelli scritti a mano, tra virgolette quando li salva l'app di HyperFrames.
 VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
@@ -38,6 +39,29 @@ SCENE = re.compile(r"<!-- scene -->.*?<!-- /scene -->", re.DOTALL)
 CUT = re.compile(r"<!-- cut -->.*?<!-- /cut -->", re.DOTALL)
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
 WIPE = 0.5
+# Il reel di una startup: nel modello il gancio dura TEMPLATE_HOOK, «Chi è» TEMPLATE_WHO e il totale
+# REEL_SECONDS. Un testo più corto o più lungo cambia la sua scena e sposta tutto quello che viene
+# dopo.
+TEMPLATE_HOOK = 4
+TEMPLATE_WHO = 6.5
+START = re.compile(r'(<section\b[^>]*?data-start=")\d+(")')
+COUNT = re.compile(r'(class="count">)[^<]*(<)')
+ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")(\d+)"')
+# Gli sfondi delle slide della spiegazione, a turno.
+THEMES = ("slide--light", "slide--ink", "slide--soft")
+# Il reel della spiegazione: copertina e chiusura fisse, in mezzo una scena per slide, lunga quanto
+# serve a leggerla (rules.scene_seconds). Tra due scene il taglio.
+SCENE = re.compile(r"<!-- scene -->.*?<!-- /scene -->", re.DOTALL)
+CUT = re.compile(r"<!-- cut -->.*?<!-- /cut -->", re.DOTALL)
+TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
+WIPE = 0.5
+# Il reel di una startup: il modello ha il gancio lungo HOOK_SECONDS[1], il massimo, e il totale
+# REEL_SECONDS. Un gancio corto accorcia la sua scena e sposta prima tutto quello che viene dopo.
+START = re.compile(r'data-start="([\d.]+)"')
+HOOK_SCENE = re.compile(r'(id="s1"[^>]*?data-duration=")[\d.]+"')
+WHO_SCENE = re.compile(r'(id="s2"[^>]*?data-duration=")[\d.]+"')
+POSE_SOUND = re.compile(r'(id="sfx-pose"[^>]*?data-start=")[\d.]+"')
+WHOLE = re.compile(r'(id="(?:root|bgm)"[^>]*?data-duration=")[\d.]+"')
 
 
 def fill(project: Path, copy: dict, points: list[list[float]]) -> None:
@@ -56,6 +80,34 @@ def fill(project: Path, copy: dict, points: list[list[float]]) -> None:
     attribute = html.escape(json.dumps(variables, ensure_ascii=False), quote=True)
     source = VARIABLES.sub(lambda _: f"data-composition-variables='{attribute}'", source, count=1)
     index.write_text(source)
+
+
+def fit_reel(project: Path, hook: str, who: str) -> float:
+    """Il gancio e «Chi è» (nome e cosa fa) lunghi il tempo di leggerli (rules.hook_seconds e
+    who_seconds): le due scene, le tendine e i suoni che vengono dopo, l'inizio delle scene nello
+    script e la durata. Restituisce la durata, per la musica."""
+    index = project / "index.html"
+    hook_scene, who_scene = hook_seconds(hook), who_seconds(who)
+    first, second = TEMPLATE_HOOK - hook_scene, TEMPLATE_WHO - who_scene
+    # Dopo una scena comincia tutto quello che parte dalla sua tendina in poi.
+    after_hook = TEMPLATE_HOOK - WIPE / 2
+    after_who = TEMPLATE_HOOK + TEMPLATE_WHO - WIPE / 2
+
+    def moved(at: float) -> float:
+        return round(at - first * (at >= after_hook) - second * (at >= after_who), 2)
+
+    source = index.read_text()
+    source = START.sub(lambda m: f'data-start="{moved(float(m[1])):g}"', source)
+    total = round(REEL_SECONDS - first - second, 2)
+    source = HOOK_SCENE.sub(lambda m: f'{m[1]}{hook_scene:g}"', source, count=1)
+    source = WHO_SCENE.sub(lambda m: f'{m[1]}{who_scene:g}"', source, count=1)
+    source = WHOLE.sub(lambda m: f'{m[1]}{total:g}"', source)
+    # La presentatrice cambia posa a metà tra la card e il timbro: il suo suono la segue.
+    pose = round(hook_scene + who_scene / 2 - 0.45, 2)
+    source = POSE_SOUND.sub(lambda m: f'{m[1]}{pose:g}"', source, count=1)
+    source = source.replace(f"const S2 = {TEMPLATE_HOOK};", f"const S2 = {hook_scene:g};")
+    index.write_text(source.replace(f"const WHO = {TEMPLATE_WHO};", f"const WHO = {who_scene:g};"))
+    return total
 
 
 def place_pins(source: str, points: list[list[float]]) -> str:

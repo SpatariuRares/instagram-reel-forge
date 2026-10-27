@@ -50,10 +50,13 @@ def facts(cf: str) -> None:
         f["geometry"]["coordinates"] for f in catalog["features"] if f["properties"]["cf"] == cf
     ]
     offices = [p for p in detail["locations"] if p["reliability"] != "municipality"]
-    places = sorted({p["municipality"] for p in offices if p.get("municipality")})
-    places = [COMMON_NAMES.get(name, name) for name in places] or [
-        COMMON_NAMES.get(detail["municipality"].title(), detail["municipality"].title())
-    ]
+    # Ogni luogo con la regione della sua Sede: una startup può averne in più regioni.
+    regions = {p["municipality"]: p.get("region") for p in offices if p.get("municipality")}
+    fallback = COMMON_NAMES.get(detail["municipality"].title(), detail["municipality"].title())
+    places = [COMMON_NAMES.get(name, name) for name in sorted(regions)] or [fallback]
+    place_regions = {
+        COMMON_NAMES.get(name, name): region or detail["region"] for name, region in regions.items()
+    } or {fallback: detail["region"]}
     presentation = detail.get("presentation")
     links = detail["communicated"]["catalog"].get("links", {}).get("value", {})
     target = CONTENT / cf / "facts.json"
@@ -64,6 +67,7 @@ def facts(cf: str) -> None:
         "name": detail["name"],
         "places": places,
         "region": detail["region"],
+        "place_regions": place_regions,
         "what": presentation["text"] if presentation else detail["description"]["text"],
         "description_source": "startup" if presentation else "ai",
         "site": detail["site"]["url"],
@@ -98,11 +102,24 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
     missing = [field for field in FIELDS if not copy.get(field)]
     if missing:
         sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
+    # Il fatto forte, facoltativo: le parole di `what` su cui il reel passa l'evidenziatore.
+    copy.setdefault("what_key", "")
+    if copy["what_key"] not in copy["what"]:
+        sys.exit(f"copy.json di {cf}: what_key «{copy['what_key']}» non è in what")
     known = json.loads((folder / cf / "facts.json").read_text())
+    # Le regioni delle Sedi, nell'ordine dei luoghi; senza, quella del Registro.
+    place_regions = known.get("place_regions", {})
+    regions = [
+        region
+        for region in dict.fromkeys(
+            place_regions.get(place) or known.get("region") for place in known["places"]
+        )
+        if region
+    ]
     post = {
         "name": known["name"],
         "place": " e ".join(known["places"]),
-        "region": region_name(known["region"]) if known.get("region") else "",
+        "region": " e ".join(region_name(region) for region in regions),
         "site": urlsplit(known["site"]).hostname.removeprefix("www."),
         "research": known.get("research", []),
         "photos": known.get("photos", []),
@@ -126,7 +143,13 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
             HASHTAGS,
         ]
         post["caption"] = "\n\n".join(block for block in blocks if block)
-    return post | {"points": known["points"], "region_key": known.get("region")}
+    # La sagoma della copertina: la regione della città del gancio, se ne nomina una.
+    hooked = next(
+        (place_regions.get(p) for p in known["places"] if p.lower() == post["hook_place"].lower()),
+        None,
+    )
+    region_key = hooked or (regions[0] if regions else None)
+    return post | {"points": known["points"], "region_key": region_key}
 
 
 def templates_of(post: dict) -> tuple[str, ...]:
