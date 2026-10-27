@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from .assets import REEL_SECONDS
 from .geo import pins
+from .presenter import EXPRESSIONS
 from .rules import REEL_COVER, REEL_END, THEME_CLASSES, hook_seconds, scene_seconds, who_seconds
 
 # Tra apici nei modelli scritti a mano, tra virgolette quando li salva l'app di HyperFrames.
@@ -181,6 +182,20 @@ def number_slides(source: str) -> str:
     return ROOT_DURATION.sub(lambda m: f'{m[1]}{total}"', source, count=1)
 
 
+def stage_class(n: int, slide: dict) -> str:
+    """Card e presentatrice di una slide del carosello: a destra o (slide pari) a sinistra della
+    card; un'espressione a mezzo busto sta sotto, tagliata dal bordo."""
+    side = " stage--left" if n % 2 else ""
+    return f"stage{side}{' stage--bust' if slide['pose'] in EXPRESSIONS else ''}"
+
+
+def presenter_class(n: int, slide: dict) -> str:
+    """La presentatrice di una scena del reel: a destra o (scene pari) a sinistra, intera o a
+    mezzo busto."""
+    side = " presenter--left" if n % 2 else ""
+    return f"presenter{side}{' presenter--bust' if slide['pose'] in EXPRESSIONS else ''}"
+
+
 def explain(project: Path, slides: list[dict]) -> None:
     """Il blocco della slide del modello ripetuto, uno per slide di copy.json (`tag`, `title` e
     `text`, `items` (coppie di emoji e riga) oppure la cifra `value` con `label` e `source`, e la
@@ -194,7 +209,7 @@ def explain(project: Path, slides: list[dict]) -> None:
         SLOT.sub(lambda slot, slide=slide: slot_html(slot[1], slide), block[0])
         .replace("slide--light", THEMES[n % len(THEMES)], 1)
         .replace("presenter/spiega.png", f"presenter/{slide['pose']}.png")
-        .replace('class="stage"', 'class="stage stage--left"' if n % 2 else 'class="stage"')
+        .replace('class="stage"', f'class="{stage_class(n, slide)}"')
         for n, slide in enumerate(slides)
     )
     source = source[: block.start()] + repeated + source[block.end() :]
@@ -215,10 +230,7 @@ def explain_reel(project: Path, slides: list[dict]) -> int:
             SLOT.sub(lambda slot, slide=slide: slot_html(slot[1], slide), block[0])
             .replace("slide--light", THEMES[n % len(THEMES)], 1)
             .replace("presenter/spiega.png", f"presenter/{slide['pose']}.png")
-            .replace(
-                'class="presenter"',
-                'class="presenter presenter--left"' if n % 2 else 'class="presenter"',
-            )
+            .replace('class="presenter"', f'class="{presenter_class(n, slide)}"')
         )
         scenes.append(TIMES.sub(f'data-start="{at}" data-duration="{seconds}"', scene, count=1))
         starts.append(at)

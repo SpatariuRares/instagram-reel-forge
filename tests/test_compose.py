@@ -61,6 +61,39 @@ class ExplainTest(unittest.TestCase):
         self.assertIn('<p class="source">Fonte: registro.example</p>', source)
 
 
+class BustTest(unittest.TestCase):
+    """Un'espressione a mezzo busto: sotto la card nel carosello, appoggiata al fondo nel reel."""
+
+    SLIDES = [
+        {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "sorpresa"},
+        {"tag": "Chi", "title": "Tutte", "text": "Le nuove.", "pose": "spiega"},
+        {"tag": "Poi", "title": "Dopo", "text": "Si vede.", "pose": "boh"},
+    ]
+
+    def composed(self, kind: str) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            index = project / "index.html"
+            index.write_text((paths.TEMPLATES / kind / "index.html").read_text())
+            if kind == content.EXPLAINER:
+                compose.explain(project, self.SLIDES)
+            else:
+                compose.explain_reel(project, self.SLIDES)
+            return index.read_text()
+
+    def test_the_carousel_puts_the_bust_under_the_card(self) -> None:
+        source = self.composed(content.EXPLAINER)
+        self.assertEqual(source.count('class="stage stage--bust"'), 2)
+        self.assertIn('class="stage stage--left"', source)
+        self.assertIn('src="assets/presenter/sorpresa.png"', source)
+
+    def test_the_reel_rests_the_bust_on_the_bottom(self) -> None:
+        source = self.composed(content.EXPLAINER_REEL)
+        self.assertEqual(source.count('class="presenter presenter--bust"'), 2)
+        self.assertIn('class="presenter presenter--left"', source)
+        self.assertIn('src="assets/presenter/boh.png"', source)
+
+
 class ExplainReelTest(unittest.TestCase):
     def test_each_slide_becomes_a_scene_as_long_as_it_takes_to_read(self) -> None:
         short = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}

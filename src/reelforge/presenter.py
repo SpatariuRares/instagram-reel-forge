@@ -1,4 +1,4 @@
-"""La presentatrice delle spiegazioni: una cartella per outfit, una PNG per posa
+"""La presentatrice delle spiegazioni: una cartella per outfit, una PNG per posa o espressione
 (assets/brand/presentatrice/README.md)."""
 
 import shutil
@@ -13,6 +13,15 @@ BASE_OUTFIT = "base"
 FIXED_POSES = ("ciao", "festeggia")
 # Le pose nell'ordine del foglio del personaggio, tre per riga.
 POSES = ("presenta", "ciao", "spiega", "indica", "pensa", "festeggia")
+# Le espressioni a mezzo busto: un foglio da sei per riga, nell'ordine del foglio
+# (`espressioni-<n>.*` nella cartella dell'outfit).
+EXPRESSION_SHEETS = (
+    ("arrabbiata", "imbarazzata", "sorpresa", "perplessa", "soddisfatta", "scarica"),
+    ("ride", "sorride", "decisa", "nervosa", "scettica", "sbuffa"),
+    ("telefono", "portatile", "boh", "lente", "checklist", "bacchetta"),
+    ("idea", "cuori", "carica", "bandiera-rossa", "sopraffatta", "stop"),
+)
+EXPRESSIONS = tuple(name for sheet in EXPRESSION_SHEETS for name in sheet)
 
 
 def dress(project: Path, outfit: str, poses: tuple[str, ...]) -> None:
@@ -24,4 +33,4 @@ def dress(project: Path, outfit: str, poses: tuple[str, ...]) -> None:
         sys.exit(f"outfit «{outfit}» senza le pose {', '.join(missing)} ({source})")
     target = project / "assets/presenter"
     shutil.rmtree(target, ignore_errors=True)
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns("foglio.*"))
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("foglio.*", "espressioni-*"))

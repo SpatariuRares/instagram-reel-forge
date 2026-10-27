@@ -5,7 +5,7 @@ import itertools
 import re
 import sys
 
-from .presenter import FIXED_POSES
+from .presenter import EXPRESSIONS, FIXED_POSES, POSES
 
 # Le slide del post: un blocco del modello per tipo, nell'ordine di `slides` in copy.json; senza,
 # la sequenza di sempre. Si apre col gancio e si chiude col sito.
@@ -180,6 +180,8 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
             problems.append(f"{where}: nel reel non si legge in {SCENE_SECONDS[1]} secondi")
         if slide["pose"] in FIXED_POSES:
             problems.append(f"{where}: «{slide['pose']}» è di copertina e chiusura")
+        elif slide["pose"] not in POSES + EXPRESSIONS:
+            problems.append(f"{where}: «{slide['pose']}» non è una posa né un'espressione")
         if n > 1 and slide["pose"] == slides[n - 2].get("pose"):
             problems.append(f"{where}: la stessa posa della slide prima")
     if not problems and (seconds := reel_seconds(slides)) > max_seconds:

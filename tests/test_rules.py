@@ -33,6 +33,26 @@ class ExplainerProblemsTest(unittest.TestCase):
             ],
         )
 
+    def test_an_expression_is_a_pose_like_the_others(self) -> None:
+        def text(pose: str, title: str) -> dict:
+            return {"tag": "Cos'è", "title": title, "text": "Una legge.", "pose": pose}
+
+        self.assertEqual(
+            rules.explainer_problems(
+                [text("sorpresa", "Uno"), text("spiega", "Due"), text("sorpresa", "Tre")], FACTS, 40
+            ),
+            [],
+        )
+        self.assertEqual(
+            rules.explainer_problems(
+                [text("sorpresa", "Uno"), text("sorpresa", "Due"), text("salta", "Tre")], FACTS, 40
+            ),
+            [
+                "slide 2 (Due): la stessa posa della slide prima",
+                "slide 3 (Tre): «salta» non è una posa né un'espressione",
+            ],
+        )
+
     def test_the_reel_stays_within_the_chosen_length(self) -> None:
         text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
         slides = [FIGURE, text, dict(FIGURE, pose="pensa")]
