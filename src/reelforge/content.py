@@ -41,7 +41,8 @@ def get_json(path: str):
 
 def facts(cf: str) -> None:
     """La scheda della startup (le regole di pubblicazione le applica l'API) e i suoi punti dal
-    catalogo, in facts.json. Le ricerche già annotate in `research` restano."""
+    catalogo, in facts.json. Le ricerche già annotate in `research` e il profilo Instagram trovato
+    sul sito (`instagram_site`) restano."""
     detail = get_json(f"/startups/{cf}")
     if detail.get("site") is None or detail.get("description") is None:
         sys.exit(f"{cf}: senza sito mostrato o descrizione la startup non va bene (skill, passo 1)")
@@ -77,6 +78,8 @@ def facts(cf: str) -> None:
         "points": points,
         "research": previous.get("research", []),
     }
+    if "instagram_site" in previous:
+        found["instagram_site"] = previous["instagram_site"]
     target.write_text(json.dumps(found, ensure_ascii=False, indent=2))
     print(target)
 
@@ -132,8 +135,10 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
     )
     if "caption" not in post:
         where = f"📍 {post['place']}\n🔗 {post['site']}"
-        if known.get("instagram"):
-            where += f"\n👋 @{known['instagram']}"
+        # Il profilo comunicato dalla startup vince su quello linkato dal suo sito.
+        handle = known.get("instagram") or known.get("instagram_site", {}).get("handle")
+        if handle:
+            where += f"\n👋 @{handle}"
         blocks = [
             f"{post['hook_text']} {post['emoji']}",
             post["what"],

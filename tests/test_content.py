@@ -1,9 +1,12 @@
 """Il post composto dai testi versionati in content/<cf>/: copy.json e facts.json."""
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from auxio_social import content
 
@@ -21,6 +24,49 @@ class ComposedTest(unittest.TestCase):
         self.assertEqual(post["hook_place"], "Modena")
         self.assertTrue(post["caption"].startswith("Lampade che si accendono da sole? Modena. 💡"))
         self.assertIn("📍 Modena\n🔗 lumen.example", post["caption"])
+
+    def test_the_caption_tags_the_profile_linked_from_the_site(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            write_post(folder, "00000000001")
+            facts = folder / "00000000001/facts.json"
+            known = json.loads(facts.read_text())
+            known["instagram_site"] = {"handle": "lumen.lab", "url": "https://www.lumen.example/"}
+            facts.write_text(json.dumps(known))
+            caption = content.composed("00000000001", folder)["caption"]
+            self.assertIn("🔗 lumen.example\n👋 @lumen.lab\n", caption)
+            # Il profilo comunicato dalla startup vince su quello del sito.
+            facts.write_text(json.dumps(known | {"instagram": "lumen"}))
+            caption = content.composed("00000000001", folder)["caption"]
+            self.assertIn("👋 @lumen\n", caption)
+
+    def test_new_facts_keep_the_profile_linked_from_the_site(self) -> None:
+        detail = {
+            "name": "Officine Lumen",
+            "municipality": "MODENA",
+            "region": "EMILIA-ROMAGNA",
+            "locations": [],
+            "site": {"url": "https://www.lumen.example/"},
+            "description": {"text": "Lampade."},
+            "communicated": {"catalog": {}},
+        }
+        catalog = {"features": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            write_post(folder, "00000000001")
+            facts = folder / "00000000001/facts.json"
+            site = {"handle": "lumen.lab", "url": "https://www.lumen.example/"}
+            facts.write_text(json.dumps(json.loads(facts.read_text()) | {"instagram_site": site}))
+            answers = {"/startups/00000000001": detail, "/startups": catalog}
+            with (
+                mock.patch.object(content, "CONTENT", folder),
+                mock.patch.object(content, "get_json", answers.get),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                content.facts("00000000001")
+            known = json.loads(facts.read_text())
+        self.assertIsNone(known["instagram"])
+        self.assertEqual(known["instagram_site"], site)
 
     def test_a_copy_without_its_hook_stops_the_build(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
