@@ -21,6 +21,8 @@ FONTS = [
     FONTSOURCE / "wix-madefor-display/files/wix-madefor-display-latin-wght-normal.woff2",
 ]
 FONT_STACK = re.compile(r"\s*--font-(display|body):")
+# Font, reset e marchio, uguali in tutti i modelli.
+BASE_CSS = ASSETS / "base.css"
 SFX = ASSETS / "audio/sfx"
 MUSIC = ASSETS / "audio/music"
 REEL_SECONDS = 15
@@ -53,6 +55,7 @@ def sync(
     # i modelli dichiarano le loro, coi soli file caricati.
     tokens = [line for line in TOKENS.read_text().splitlines() if not FONT_STACK.match(line)]
     (project / "assets/tokens.css").write_text("\n".join(tokens) + "\n")
+    shutil.copy(BASE_CSS, project / "assets/base.css")
     for font in FONTS:
         shutil.copy(font, fonts / font.name)
     shutil.copy(ITALY, project / "assets/italy.svg")
