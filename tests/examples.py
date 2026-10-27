@@ -1,0 +1,48 @@
+"""Una startup e una spiegazione inventate, per i test."""
+
+import json
+from pathlib import Path
+
+FACTS = [{"url": "https://www.registro.example/dati", "fact": "Le startup sono 1.200 nel 2026"}]
+FIGURE = {
+    "tag": "In numeri",
+    "title": "Quante sono",
+    "value": "1.200",
+    "label": "startup in Italia",
+    "source": "https://www.registro.example/dati",
+    "pose": "presenta",
+}
+
+
+def startup(*slides: dict, photos: tuple[str, ...] = ()) -> dict:
+    """Un post composto per una startup inventata, con un fatto della ricerca."""
+    post = {
+        "name": "Officine Lumen",
+        "research": [
+            {"url": "https://lumen.example/", "fact": "Lampade con 3 sensori, in 12 paesi"}
+        ],
+        "photos": list(photos),
+    }
+    return post | ({"slides": list(slides)} if slides else {})
+
+
+def write_post(folder: Path, cf: str) -> None:
+    """I testi di un post in content/<cf>/, come li scrivono `build.py facts` e la skill."""
+    target = folder / cf
+    target.mkdir(parents=True)
+    facts = {
+        "cf": cf,
+        "name": "Officine Lumen",
+        "places": ["Modena"],
+        "region": "EMILIA-ROMAGNA",
+        "site": "https://www.lumen.example/",
+        "points": [[10.9252, 44.6471]],
+        "research": [],
+    }
+    copy = {
+        "hook": "Lampade che si accendono da sole? Modena. 💡",
+        "emoji": "💡",
+        "what": "Officine Lumen fa lampade che si accendono quando entri.",
+    }
+    (target / "facts.json").write_text(json.dumps(facts, ensure_ascii=False))
+    (target / "copy.json").write_text(json.dumps(copy, ensure_ascii=False))

@@ -1,0 +1,115 @@
+"""Le regole delle slide: il catalogo del post e le spiegazioni."""
+
+import unittest
+
+from auxio_social import rules
+
+from .examples import FACTS, FIGURE, startup
+
+
+class ExplainerProblemsTest(unittest.TestCase):
+    def test_a_figure_from_the_research_passes(self) -> None:
+        text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
+        self.assertEqual(rules.explainer_problems([FIGURE, text], FACTS), [])
+
+    def test_each_rule_names_its_slide(self) -> None:
+        slides = [
+            dict(FIGURE, value="1.300"),
+            dict(FIGURE, source="https://altro.example/"),
+            {"tag": "Novità 2025", "title": "Dal 2025", "text": "Cambia.", "pose": "spiega"},
+            {"tag": "Due", "title": "Due contenuti", "text": "Uno.", "items": [], "pose": "ciao"},
+            {"tag": "Lunga", "title": "Troppe parole", "text": "parola " * 60, "pose": "pensa"},
+            {"tag": "Lunga", "title": "Di nuovo", "text": "Breve.", "pose": "pensa"},
+        ]
+        self.assertEqual(
+            rules.explainer_problems(slides, FACTS),
+            [
+                "slide 1 (Quante sono): 1.300 non è nei fatti della ricerca",
+                "slide 2 (Quante sono): la fonte non è tra i fatti di research in facts.json",
+                "slide 3 (Dal 2025): 2025, 2025 non è nei fatti della ricerca",
+                "slide 4 (Due contenuti): manca un contenuto solo tra text, items e value",
+                "slide 5 (Troppe parole): nel reel non si legge in 9 secondi",
+                "slide 6 (Di nuovo): la stessa posa della slide prima",
+            ],
+        )
+
+
+class SlidesTest(unittest.TestCase):
+    def stop(self, post: dict) -> str:
+        with self.assertRaises(SystemExit) as stop:
+            rules.slides_of(post)
+        return str(stop.exception.code)
+
+    def test_without_slides_the_post_keeps_its_four(self) -> None:
+        slides = rules.slides_of(startup())
+        self.assertEqual(
+            [(s["kind"], s["theme"]) for s in slides],
+            [("gancio", "lime"), ("chi", "chiaro"), ("dove", "nero"), ("sito", "tenue")],
+        )
+
+    def test_a_free_slide_takes_a_background_unlike_its_neighbours(self) -> None:
+        slides = rules.slides_of(
+            startup(
+                {"kind": "gancio"},
+                {
+                    "kind": "numero",
+                    "value": "3",
+                    "label": "sensori",
+                    "source": "https://lumen.example/",
+                },
+                {"kind": "chi"},
+                {"kind": "domanda", "question": "Luce che ti segue?"},
+                {"kind": "sito"},
+            )
+        )
+        self.assertEqual([s["theme"] for s in slides], ["lime", "nero", "chiaro", "nero", "tenue"])
+
+    def test_a_number_missing_from_its_source_stops_the_build(self) -> None:
+        problems = self.stop(
+            startup(
+                {"kind": "gancio"},
+                {
+                    "kind": "fatto",
+                    "text": "Vendute in 15 paesi.",
+                    "source": "https://lumen.example/",
+                },
+                {"kind": "sito"},
+            )
+        )
+        self.assertIn("slide 2 (fatto): 15 non è nei fatti della ricerca", problems)
+
+    def test_the_rules_of_the_catalogue_stop_the_build(self) -> None:
+        problems = self.stop(
+            startup(
+                {"kind": "chi"},
+                {
+                    "kind": "numero",
+                    "value": "3",
+                    "label": "sensori",
+                    "source": "https://altro.example/",
+                },
+                {"kind": "foto", "photo": 1},
+                {"kind": "dove"},
+                {"kind": "lista", "title": "Tre cose", "items": [["💡", "Luce"]]},
+            )
+        )
+        self.assertIn("la prima slide è «gancio» e l'ultima «sito»", problems)
+        self.assertIn("slide 2 (numero): la fonte non è tra i fatti di research", problems)
+        self.assertIn("slide 3 (foto): la startup non ha foto nei Dati comunicati", problems)
+        self.assertIn("slide 5 (lista): 1 righe, ne servono da 3 a 5", problems)
+
+    def test_two_fixed_backgrounds_side_by_side_stop_the_build(self) -> None:
+        problems = self.stop(
+            startup(
+                {"kind": "gancio"},
+                {"kind": "foto", "photo": 1},
+                {"kind": "dove"},
+                {"kind": "sito"},
+                photos=("https://media.example/1.webp",),
+            )
+        )
+        self.assertIn("slide 2 e 3: tutte e due su «nero»", problems)
+
+
+if __name__ == "__main__":
+    unittest.main()

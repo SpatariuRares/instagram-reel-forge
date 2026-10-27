@@ -1,0 +1,151 @@
+"""I testi e i fatti di un post: facts.json dall'API locale, copy.json scritto con la skill, e il
+post composto dai due, con la didascalia."""
+
+import json
+import re
+import sys
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from .paths import CONTENT
+from .rules import explainer_problems, slides_of
+
+# copy.json è la parte creativa: queste chiavi ci sono sempre. Il resto (nome, luogo, regione,
+# sito, pin) viene da facts.json, e copy.json lo sovrascrive solo quando serve (la presentazione).
+FIELDS = ("hook", "emoji", "what")
+# Una spiegazione («Cos'è una startup innovativa») non parla di una startup: facts.json ha solo la
+# ricerca (`research`), carosello e reel hanno i modelli suoi, e copy.json ha il resto, con le
+# fonti nella didascalia.
+EXPLAINER = "explainer"
+EXPLAINER_REEL = "explainer-reel"
+EXPLAINERS = (EXPLAINER, EXPLAINER_REEL)
+EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption")
+STARTUP_TEMPLATES = ("post", "reel")
+API = "http://localhost:8000/api"
+# I Comuni col nome di tutti i giorni, non quello ufficiale del Registro (README, «Tono»).
+COMMON_NAMES = {"Reggio nell'Emilia": "Reggio Emilia", "Reggio di Calabria": "Reggio Calabria"}
+REGION_NAMES = {"VALLE D'AOSTA/VALLÉE D'AOSTE": "Valle d'Aosta", "VALLE D'AOSTA": "Valle d'Aosta"}
+CLOSING = (
+    "Ogni giorno una startup italiana da scoprire: seguici! 🗺️ La mappa arriva presto su auxio.it"
+)
+HASHTAGS = "#startupitaliane #startupinnovative #lavoroinstartup #auxio"
+# Le emoji (e i loro modificatori): nelle grafiche l'emoji del settore è un adesivo a parte.
+EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
+
+
+def get_json(path: str):
+    with urllib.request.urlopen(f"{API}{path}", timeout=60) as response:
+        return json.load(response)
+
+
+def facts(cf: str) -> None:
+    """La scheda della startup (le regole di pubblicazione le applica l'API) e i suoi punti dal
+    catalogo, in facts.json. Le ricerche già annotate in `research` restano."""
+    detail = get_json(f"/startups/{cf}")
+    if detail.get("site") is None or detail.get("description") is None:
+        sys.exit(f"{cf}: senza sito mostrato o descrizione la startup non va bene (skill, passo 1)")
+    catalog = get_json("/startups")
+    points = [
+        f["geometry"]["coordinates"] for f in catalog["features"] if f["properties"]["cf"] == cf
+    ]
+    offices = [p for p in detail["locations"] if p["reliability"] != "municipality"]
+    places = sorted({p["municipality"] for p in offices if p.get("municipality")})
+    places = [COMMON_NAMES.get(name, name) for name in places] or [
+        COMMON_NAMES.get(detail["municipality"].title(), detail["municipality"].title())
+    ]
+    presentation = detail.get("presentation")
+    links = detail["communicated"]["catalog"].get("links", {}).get("value", {})
+    target = CONTENT / cf / "facts.json"
+    previous = json.loads(target.read_text()) if target.exists() else {}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    found = {
+        "cf": cf,
+        "name": detail["name"],
+        "places": places,
+        "region": detail["region"],
+        "what": presentation["text"] if presentation else detail["description"]["text"],
+        "description_source": "startup" if presentation else "ai",
+        "site": detail["site"]["url"],
+        "instagram": links.get("instagram"),
+        # Le foto dei Dati comunicati, le sole che un post può mostrare (slide «foto»).
+        "photos": detail["communicated"]["catalog"].get("photos", {}).get("value", []),
+        "points": points,
+        "research": previous.get("research", []),
+    }
+    target.write_text(json.dumps(found, ensure_ascii=False, indent=2))
+    print(target)
+
+
+def region_name(key: str) -> str:
+    return REGION_NAMES.get(key, key.title())
+
+
+def composed(cf: str, folder: Path = CONTENT) -> dict:
+    """copy.json completato da facts.json, tutti e due in content/<cf>/: le variabili dei modelli
+    e la didascalia. Una spiegazione ha già tutto in copy.json."""
+    copy = json.loads((folder / cf / "copy.json").read_text())
+    if copy.get("format") == EXPLAINER:
+        missing = [field for field in EXPLAINER_FIELDS if not copy.get(field)]
+        if missing:
+            sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
+        known = folder / cf / "facts.json"
+        research = json.loads(known.read_text()).get("research", []) if known.exists() else []
+        problems = explainer_problems(copy["slides"], research)
+        if problems:
+            sys.exit(f"le slide di {copy['name']} non vanno:\n" + "\n".join(problems))
+        return copy | {"research": research, "hook_text": EMOJI.sub("", copy["hook"]).strip()}
+    missing = [field for field in FIELDS if not copy.get(field)]
+    if missing:
+        sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
+    known = json.loads((folder / cf / "facts.json").read_text())
+    post = {
+        "name": known["name"],
+        "place": " e ".join(known["places"]),
+        "region": region_name(known["region"]) if known.get("region") else "",
+        "site": urlsplit(known["site"]).hostname.removeprefix("www."),
+        "research": known.get("research", []),
+        "photos": known.get("photos", []),
+        **copy,
+    }
+    post["slides"] = slides_of(post)
+    post["hook_text"] = EMOJI.sub("", post["hook"]).strip()
+    post["hook_lead"], post["hook_place"], post["hook_glue"], post["hook_tail"] = split_hook(
+        post["hook_text"], known["places"]
+    )
+    if "caption" not in post:
+        where = f"📍 {post['place']}\n🔗 {post['site']}"
+        if known.get("instagram"):
+            where += f"\n👋 @{known['instagram']}"
+        blocks = [
+            f"{post['hook_text']} {post['emoji']}",
+            post["what"],
+            "\n".join(post.get("extra", [])),
+            where,
+            CLOSING,
+            HASHTAGS,
+        ]
+        post["caption"] = "\n\n".join(block for block in blocks if block)
+    return post | {"points": known["points"], "region_key": known.get("region")}
+
+
+def templates_of(post: dict) -> tuple[str, ...]:
+    """I modelli di un post, il carosello per primo e poi il reel: quelli delle startup o quelli
+    delle spiegazioni."""
+    return EXPLAINERS if post.get("format") == EXPLAINER else STARTUP_TEMPLATES
+
+
+def split_hook(hook: str, places: list[str]) -> tuple[str, str, str, str]:
+    """L'aggancio diviso attorno alla prima città della startup che nomina, che la copertina
+    evidenzia: prima, città, la punteggiatura attaccata alla città (che non va a capo da sola),
+    dopo. Se non ne nomina nessuna, tutto prima della città."""
+    found = [
+        match
+        for place in places
+        if (match := re.search(rf"\b{re.escape(place)}\b", hook, re.IGNORECASE))
+    ]
+    if not found:
+        return hook, "", "", ""
+    first = min(found, key=lambda match: match.start())
+    glue, tail = re.match(r"(\S*)(.*)", hook[first.end() :], re.DOTALL).groups()
+    return hook[: first.start()], first.group(0), glue, tail
