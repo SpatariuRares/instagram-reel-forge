@@ -6,6 +6,7 @@ import math
 import shutil
 import subprocess
 import sys
+from collections.abc import Collection
 from pathlib import Path
 
 from blocks import CATALOG, ILLUSTRATIONS
@@ -20,6 +21,9 @@ from .presenter import BASE_OUTFIT, dress
 
 # I due formati di un post, il carosello per primo e poi il reel: un progetto ciascuno.
 CAROUSEL, REEL = "carousel", "reel"
+# I pezzi di una resa: i due formati e la didascalia; `render <cf> <pezzo>` ne rifà uno solo.
+CAPTION = "caption"
+PARTS = {"reel": REEL, "carosello": CAROUSEL, "didascalia": CAPTION}
 # I file di HyperFrames di un formato, copiati nel progetto; la pagina la scrive compose.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
 
@@ -94,11 +98,14 @@ def clear_slides(folder: Path) -> None:
         slide.unlink()
 
 
-def render(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
-    """Il reel in MP4, le slide in JPEG (l'API di Instagram vuole JPEG) e la didascalia."""
+def render(
+    cf: str, content: Path = CONTENT, out: Path = OUT, parts: Collection[str] = PARTS.values()
+) -> None:
+    """Il reel in MP4, le slide in JPEG (l'API di Instagram vuole JPEG) e la didascalia, o solo i
+    pezzi in `parts`: gli altri file della resa di prima restano."""
     folder = out / cf
     post = composed(cf, content)
-    for format in (CAROUSEL, REEL):
+    for format in (f for f in (CAROUSEL, REEL) if f in parts):
         check = subprocess.run(
             ["npx", "--yes", "hyperframes", "check", "--json"],
             cwd=folder / format,
@@ -114,11 +121,20 @@ def render(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
         problems = layout_problems(json.loads(check.stdout))
         if problems:
             sys.exit(f"{cf}/{format}: qualcosa esce dal suo riquadro\n" + "\n".join(problems))
-    carousel, reel = folder / CAROUSEL, folder / REEL
-    hyperframes(reel, "render", "--output", str(folder / "reel.mp4"))
-    slow = motion.problems(motion.motion(folder / "reel.mp4"))
-    if slow:
-        sys.exit(f"{cf}/reel: troppo lento (auxio_social/motion.py)\n" + "\n".join(slow))
+    if REEL in parts:
+        hyperframes(folder / REEL, "render", "--output", str(folder / "reel.mp4"))
+        slow = motion.problems(motion.motion(folder / "reel.mp4"))
+        if slow:
+            sys.exit(f"{cf}/reel: troppo lento (auxio_social/motion.py)\n" + "\n".join(slow))
+    if CAROUSEL in parts:
+        slides(folder)
+    if CAPTION in parts:
+        (folder / "caption.txt").write_text(post["caption"] + "\n")
+
+
+def slides(folder: Path) -> None:
+    """Le slide del carosello in JPEG, al posto di quelle di prima."""
+    carousel = folder / CAROUSEL
     # Una slide al secondo: si fotografa a metà di ognuna.
     seconds = int(compose.ROOT_DURATION.search((carousel / "index.html").read_text())[2])
     snapshots = carousel / ".hyperframes/slides"
@@ -140,4 +156,3 @@ def render(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
             ],
             check=True,
         )
-    (folder / "caption.txt").write_text(post["caption"] + "\n")

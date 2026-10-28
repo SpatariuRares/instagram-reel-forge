@@ -45,6 +45,20 @@ class ExampleTest(unittest.TestCase):
             ],
         )
 
+    def test_one_part_renders_alone_and_the_caption_without_the_templates(self) -> None:
+        cf = "00000000001"
+        self.assertEqual(
+            self.run_render("render", cf, "reel"),
+            [("prepare", cf, CONTENT, OUT), ("render", cf, CONTENT, OUT, ["reel"])],
+        )
+        self.assertEqual(
+            self.run_render("render", cf, "carosello")[-1],
+            ("render", cf, CONTENT, OUT, ["carousel"]),
+        )
+        self.assertEqual(
+            self.run_render("render", cf, "didascalia"), [("render", cf, CONTENT, OUT, ["caption"])]
+        )
+
     def test_check_reads_the_texts_of_an_example_without_touching_the_templates(self) -> None:
         calls = []
         with (
