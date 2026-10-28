@@ -126,9 +126,16 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
         known = saved / "facts.json"
         research = json.loads(known.read_text()).get("research", []) if known.exists() else []
         problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
+        # Le illustrazioni approvate stanno accanto a copy.json, dove le copia la resa.
+        images = [saved / str(slide["image"]) for slide in copy["slides"] if "image" in slide]
+        problems += [f"{image.name} non è in {saved}" for image in images if not image.is_file()]
         if problems:
             sys.exit(f"le slide di {copy['name']} non vanno:\n" + "\n".join(problems))
-        return copy | {"research": research, "hook_text": _hook_text(copy["hook"])}
+        return copy | {
+            "research": research,
+            "hook_text": _hook_text(copy["hook"]),
+            "images": images,
+        }
     missing = [field for field in FIELDS if not copy.get(field)]
     if missing:
         sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")

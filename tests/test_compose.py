@@ -64,6 +64,52 @@ class ExplainTest(unittest.TestCase):
         self.assertIn('<p class="source">Fonte: registro.example</p>', source)
 
 
+class IllustrationTest(unittest.TestCase):
+    """Un'illustrazione al posto del testo: nella card, con la didascalia se c'è, nel carosello e
+    nel reel."""
+
+    SLIDES = [
+        {
+            "tag": "Il taglio",
+            "title": "A pezzi",
+            "image": "forbici.png",
+            "caption": "Tagliata & ridotta",
+            "pose": "pensa",
+        },
+        {"tag": "Poi", "title": "Senza", "image": "carta.webp", "pose": "spiega"},
+    ]
+
+    def composed(self, kind: str) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            index = project / "index.html"
+            index.write_text((paths.TEMPLATES / kind / "index.html").read_text())
+            if kind == content.EXPLAINER:
+                compose.explain(project, self.SLIDES)
+            else:
+                compose.explain_reel(project, self.SLIDES, content.first_scene(EXPLAINER_COPY))
+            return index.read_text()
+
+    def test_both_templates_show_the_drawing_in_the_card(self) -> None:
+        for kind in content.EXPLAINERS:
+            with self.subTest(kind):
+                source = self.composed(kind)
+                self.assertIn(
+                    '<figure class="card illustration-card">'
+                    '<img class="illustration" src="assets/illustrations/forbici.png" alt="">'
+                    '<figcaption class="illustration-caption">Tagliata &amp; ridotta</figcaption>'
+                    "</figure>",
+                    source,
+                )
+                self.assertIn(
+                    '<figure class="card illustration-card">'
+                    '<img class="illustration" src="assets/illustrations/carta.webp" alt="">'
+                    "</figure>",
+                    source,
+                )
+                self.assertNotIn("Un pezzo dell'azienda", source)
+
+
 class BustTest(unittest.TestCase):
     """Un'espressione a mezzo busto: sotto la card nel carosello, appoggiata al fondo nel reel."""
 

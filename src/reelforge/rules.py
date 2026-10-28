@@ -4,6 +4,7 @@ del post» e «Spiegazioni»): ognuna si ferma con l'elenco di quelle che non to
 import itertools
 import re
 import sys
+from pathlib import PurePath
 
 from .presenter import EXPRESSIONS, FIXED_POSES, POSES
 
@@ -24,6 +25,10 @@ ROW_WORDS = 8
 LIST_ROWS = (3, 5)
 FIGURE_CHARS = 6
 MAX_SLIDES = 10  # il limite di Instagram per un carosello
+# I contenuti di una slide della spiegazione, uno solo per slide: l'illustrazione è un file della
+# cartella del post, generato e approvato (README, «Le illustrazioni»).
+EXPLAINER_CONTENTS = ("text", "items", "value", "image")
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 # I fondi, mai lo stesso in due slide vicine: fisso dove i colori sono pensati per quel fondo (la
 # sagoma sul lime, la mappa e la foto sul nero), in ordine di preferenza per le altre.
@@ -155,7 +160,7 @@ def unknown_numbers(slide: dict, research: dict[str, str]) -> list[str]:
     """Le cifre dei testi di una slide che non stanno nei fatti della ricerca: nel fatto della sua
     fonte o, se la slide non ne ha, in uno qualsiasi."""
     known = research.get(slide.get("source"), " ".join(research.values()))
-    fields = ("tag", "value", "label", "text", "question", "title")
+    fields = ("tag", "value", "label", "text", "question", "title", "caption")
     said = " ".join(
         [str(slide.get(field, "")) for field in fields] + [row for _, row in slide.get("items", [])]
     )
@@ -164,17 +169,17 @@ def unknown_numbers(slide: dict, research: dict[str, str]) -> list[str]:
 
 def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) -> list[str]:
     """Le regole delle slide di una spiegazione: etichetta, titolo e posa, poi un contenuto solo
-    (`text`, `items` o la cifra `value` con `label` e `source`); il tetto di parole, le cifre solo
-    dai fatti della ricerca, il tempo di leggerla nel reel e mai la stessa posa di fila. Poi il
-    reel intero entro `max_seconds`."""
+    (`text`, `items`, la cifra `value` con `label` e `source`, o l'illustrazione `image` con la
+    `caption` facoltativa); il tetto di parole, le cifre solo dai fatti della ricerca, il tempo di
+    leggerla nel reel e mai la stessa posa di fila. Poi il reel intero entro `max_seconds`."""
     research = by_source(facts)
     problems = []
     for n, slide in enumerate(slides, start=1):
         where = f"slide {n} ({slide.get('title', '')})"
         missing = [field for field in ("tag", "title", "pose") if not slide.get(field)]
-        contents = [field for field in ("text", "items", "value") if field in slide]
+        contents = [field for field in EXPLAINER_CONTENTS if field in slide]
         if len(contents) != 1:
-            missing.append("un contenuto solo tra text, items e value")
+            missing.append("un contenuto solo tra text, items, value e image")
         elif contents == ["value"]:
             missing += [field for field in ("label", "source") if not slide.get(field)]
         if missing:
@@ -182,9 +187,16 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
             continue
         problems += [
             f"{where}: «{field}» oltre {MAX_WORDS[field]} parole"
-            for field in ("tag", "title", "label")
+            for field in ("tag", "title", "label", "caption")
             if len(str(slide.get(field, "")).split()) > MAX_WORDS[field]
         ]
+        if "image" in slide:
+            image = str(slide["image"])
+            # Solo un nome: la resa copia il file dalla cartella del post, mai da altrove.
+            if PurePath(image).name != image or image.startswith("."):
+                problems.append(f"{where}: «image» è il nome di un file nella cartella del post")
+            elif PurePath(image).suffix.lower() not in IMAGE_SUFFIXES:
+                problems.append(f"{where}: «image» è un PNG, un JPEG o un WebP")
         if "value" in slide and len(slide["value"]) > FIGURE_CHARS:
             problems.append(f"{where}: «value» oltre {FIGURE_CHARS} caratteri")
         if "source" in slide and slide["source"] not in research:
@@ -228,7 +240,8 @@ def slide_themes(slides: list[dict]) -> list[str]:
 
 def reading_seconds(slide: dict) -> int:
     """Il tempo di leggere una slide della spiegazione, in secondi interi."""
-    said = [slide["title"], *(str(slide.get(field, "")) for field in ("text", "value", "label"))]
+    fields = ("text", "value", "label", "caption")
+    said = [slide["title"], *(str(slide.get(field, "")) for field in fields)]
     words = len(" ".join([*said, *(row for _, row in slide.get("items", []))]).split())
     return round(SCENE_LEAD + words / WORDS_PER_SECOND)
 
