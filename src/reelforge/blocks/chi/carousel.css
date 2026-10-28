@@ -2,3 +2,7 @@
 .name {
   font-size: 136px;
 }
+/* Accanto alla card la presentatrice è più piccola, perché il testo resti largo. */
+.stage .presenter {
+  height: 470px;
+}
