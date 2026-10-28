@@ -87,6 +87,13 @@ def layout_problems(report: dict) -> list[str]:
     ]
 
 
+def clear_slides(folder: Path) -> None:
+    """Toglie le slide della resa di prima: se il post ne ha meno, quelle in più resterebbero, e la
+    coda carica tutte le post-N.jpg della cartella."""
+    for slide in folder.glob("post-*.jpg"):
+        slide.unlink()
+
+
 def render(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
     """Il reel in MP4, le slide in JPEG (l'API di Instagram vuole JPEG) e la didascalia."""
     folder = out / cf
@@ -117,6 +124,7 @@ def render(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
     snapshots = carousel / ".hyperframes/slides"
     times = ",".join(f"{n + 0.5}" for n in range(seconds))
     hyperframes(carousel, "snapshot", "--at", times, "--no-end", "--output", str(snapshots))
+    clear_slides(folder)
     for number, png in enumerate(sorted(snapshots.glob("frame-*.png")), start=1):
         subprocess.run(
             [
