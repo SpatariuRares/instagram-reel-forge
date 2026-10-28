@@ -4,6 +4,7 @@ import contextlib
 import io
 import unittest
 from datetime import date, time
+from pathlib import Path
 from unittest import mock
 
 import build
@@ -34,15 +35,36 @@ class ExampleTest(unittest.TestCase):
             [("prepare", "00000000001", CONTENT, OUT), ("render", "00000000001", CONTENT, OUT)],
         )
 
+    def test_the_studio_renders_on_the_folders_it_reads(self) -> None:
+        # Da un worktree lo studio legge content/ e out/ del checkout principale: la resa lì.
+        self.assertEqual(
+            self.run_render("render", "00000000001", "--content=/main/content", "--out=/main/out"),
+            [
+                ("prepare", "00000000001", Path("/main/content"), Path("/main/out")),
+                ("render", "00000000001", Path("/main/content"), Path("/main/out")),
+            ],
+        )
+
     def test_check_reads_the_texts_of_an_example_without_touching_the_templates(self) -> None:
         calls = []
         with (
             mock.patch.object(build, "composed", lambda *a: calls.append(a)),
+            mock.patch.object(build, "check_times", lambda *a: calls.append(("times", *a))),
             mock.patch.object(build, "prepare", lambda *a: self.fail("check non copia i modelli")),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             build.main(["check", "prova", "--esempio"])
-        self.assertEqual(calls, [("prova", EXAMPLES)])
+        self.assertEqual(calls, [("prova", EXAMPLES), ("times", "prova", EXAMPLES)])
+
+    def test_check_also_reads_the_times_of_the_post_in_the_calendar(self) -> None:
+        calls = []
+        with (
+            mock.patch.object(build, "composed", lambda *a: None),
+            mock.patch.object(build, "check_times", lambda *a: calls.append(a)),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            build.main(["check", "00000000001"])
+        self.assertEqual(calls, [("00000000001", CONTENT)])
 
 
 class QueueCommandTest(unittest.TestCase):

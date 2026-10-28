@@ -14,7 +14,7 @@ from blocks.gancio import HOOK_SECONDS, hook_seconds
 
 from .models import EXPLAINER, SPIEGAZIONE
 from .paths import CONTENT, DRAFTS, post_folder
-from .rules import explainer_problems, slides_of
+from .rules import caption_problems, explainer_problems, slides_of
 
 # copy.json è la parte creativa: queste chiavi ci sono sempre. Il resto (nome, luogo, regione,
 # sito, pin) viene da facts.json, e copy.json lo sovrascrive solo quando serve (la presentazione).
@@ -121,11 +121,13 @@ def spoken(names: list[str]) -> str:
     return " e ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
 
 
-def composed(cf: str, folder: Path = CONTENT) -> dict:
+def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
     """copy.json completato da facts.json, tutti e due nella cartella del post (`post_folder`): le
-    variabili dei modelli e la didascalia. Una spiegazione ha già tutto in copy.json."""
+    variabili dei modelli e la didascalia. Una spiegazione ha già tutto in copy.json. Con `copy`,
+    quello al posto di copy.json: lo studio controlla una didascalia prima di scriverla."""
     saved = post_folder(cf, folder)
-    copy = json.loads((saved / "copy.json").read_text())
+    if copy is None:
+        copy = json.loads((saved / "copy.json").read_text())
     if copy.get("format") == EXPLAINER:
         missing = [field for field in EXPLAINER_FIELDS if not copy.get(field)]
         if missing:
@@ -133,6 +135,7 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
         known = saved / "facts.json"
         research = json.loads(known.read_text()).get("research", []) if known.exists() else []
         problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
+        problems += caption_problems(copy["caption"])
         # Le illustrazioni approvate stanno accanto a copy.json, dove le copia la resa.
         images = [saved / str(slide["image"]) for slide in copy["slides"] if "image" in slide]
         problems += [f"{image.name} non è in {saved}" for image in images if not image.is_file()]
@@ -189,6 +192,8 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
             HASHTAGS,
         ]
         post["caption"] = "\n\n".join(block for block in blocks if block)
+    if problems := caption_problems(post["caption"]):
+        sys.exit(f"la didascalia di {cf} non va:\n" + "\n".join(problems))
     # La sagoma della copertina: la regione della città del gancio, se ne nomina una.
     hooked = next(
         (place_regions.get(p) for p in known["places"] if p.lower() == post["hook_place"].lower()),

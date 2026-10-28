@@ -21,6 +21,9 @@ sua resa, le sue regole e le sue misure); la pagina di ogni formato sta in socia
     queue      cosa mettere in coda per l'API di Instagram, coi controlli (ADR-0013)
     published  il controllo del giorno dopo: cosa è uscito, gli id accanto ai post, la pulizia
     insights   le statistiche dei post usciti (API di Instagram) e la tabella per l'analisi
+    studio     il server dello studio in localhost: l'app di studio/, le rese e l'API JSON
+    changes    le modifiche al programma dallo studio: anteprima, controlli e scrittura
+    repository commit e push dei file cambiati del repo dei contenuti (content/)
 
 Una tantum, con dipendenze in più: maps (in assets/geo/ italy.svg e le regioni, da Natural Earth)
 e outfit (le pose della presentatrice da un foglio di ChatGPT).

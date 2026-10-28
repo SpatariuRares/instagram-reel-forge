@@ -32,7 +32,7 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
     model = model_of(post)
     # La copertina: la sagoma della regione del gancio, o l'Italia intera senza regione.
     region = post.get("region_key")
-    variant = variant_index(cf, region) if "region_key" in post else 0
+    variant = variant_index(cf, region, content) if "region_key" in post else 0
     for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, model.reel(post))):
         project = out / cf / format
         project.mkdir(parents=True, exist_ok=True)
