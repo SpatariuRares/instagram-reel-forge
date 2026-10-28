@@ -1,0 +1,129 @@
+"""Il catalogo dei blocchi e i due modelli di esempio: ogni blocco ha la sua resa, le sue regole e
+le sue misure, e i modelli scelgono solo blocchi del catalogo."""
+
+import re
+import unittest
+
+from auxio_social import content, models, paths, presenter
+from blocks import CATALOG, FOLDER, FORMATS, Check
+
+from .examples import FACTS, FIGURE
+
+ROOT = re.compile(r"<(section|div) data-block=\"([^\"]+)\"")
+
+
+class CatalogTest(unittest.TestCase):
+    def test_every_folder_is_a_block_with_its_own_name(self) -> None:
+        folders = sorted(p.parent.name for p in FOLDER.glob("*/__init__.py"))
+        self.assertEqual(sorted(CATALOG), folders)
+        for name, block in CATALOG.items():
+            self.assertEqual(block.name, name)
+
+    def test_every_block_renders_in_a_format_with_its_root_tagged(self) -> None:
+        for name, block in CATALOG.items():
+            with self.subTest(name):
+                self.assertTrue(block.formats, "nessuna resa")
+                for format in block.formats:
+                    roots = ROOT.findall(block.part(format, "html"))
+                    self.assertEqual([root[1] for root in roots], [name])
+                # CSS e JS solo accanto alla sua resa, e lo script del reel col nome del blocco.
+                for format in FORMATS:
+                    if format not in block.formats:
+                        self.assertEqual(block.part(format, "css"), "")
+                        self.assertEqual(block.part(format, "js"), "")
+                if "reel" in block.formats:
+                    self.assertIn(f"blocks.{name} = (scene) =>", block.part("reel", "js"))
+
+    def test_a_block_in_the_reel_knows_how_long_it_lasts(self) -> None:
+        for name, block in CATALOG.items():
+            with self.subTest(name):
+                self.assertEqual(block.seconds is not None, "reel" in block.formats)
+
+    def test_the_variables_of_a_block_are_the_texts_of_its_parts(self) -> None:
+        for name, block in CATALOG.items():
+            for variable in block.variables:
+                shown = re.compile(rf'data-var-text="{variable["id"]}"[^>]*>([^<]*)<')
+                for format in block.formats:
+                    for text in shown.findall(block.part(format, "html")):
+                        with self.subTest(name, variable=variable["id"], format=format):
+                            self.assertEqual(text, variable["default"])
+
+    def test_the_poses_of_a_block_are_in_every_outfit(self) -> None:
+        outfits = [p for p in presenter.PRESENTER.iterdir() if (p / "ciao.png").exists()]
+        for name, block in CATALOG.items():
+            for pose in block.poses:
+                for outfit in outfits:
+                    with self.subTest(name, pose=pose, outfit=outfit.name):
+                        self.assertTrue((outfit / f"{pose}.png").exists())
+
+    def test_the_themes_of_a_block_are_known(self) -> None:
+        for name, block in CATALOG.items():
+            with self.subTest(name):
+                self.assertFalse(block.theme and block.themes, "fisso o a scelta, non tutti e due")
+                for theme in (block.theme, *block.themes):
+                    self.assertIn(theme, (None, "lime", "chiaro", "nero", "tenue"))
+
+    def test_each_block_checks_its_own_rules(self) -> None:
+        research = {"https://www.registro.example/dati": FACTS[0]["fact"]}
+        cases = [
+            ("numero", {"value": "1.200.000", "label": "x", "source": FIGURE["source"]}, "value"),
+            ("lista", {"title": "Tre", "items": [["💡", "Luce"]]}, "1 righe"),
+            ("foto", {"photo": 2}, "foto"),
+            ("punto", dict(FIGURE, pose="ciao"), "copertina e chiusura"),
+            ("chi", {"theme": "nero"}, "sempre «chiaro»"),
+        ]
+        for name, slide, problem in cases:
+            with self.subTest(name):
+                found = CATALOG[name].problems_of(slide, Check("slide 1", research, ["a.jpg"]))
+                self.assertTrue(any(problem in p for p in found), found)
+
+
+class ModelsTest(unittest.TestCase):
+    def test_both_models_use_only_blocks_of_the_catalog_in_their_formats(self) -> None:
+        startup = {"slides": [{"kind": kind} for kind in models.STARTUP.kinds]}
+        explainer = {"format": models.EXPLAINER, "slides": [dict(FIGURE), dict(FIGURE)]}
+        for model, post in ((models.STARTUP, startup), (models.SPIEGAZIONE, explainer)):
+            for format in FORMATS:
+                for slide in getattr(model, format)(post):
+                    with self.subTest(model.name, format=format, kind=slide["kind"]):
+                        self.assertIn(format, CATALOG[slide["kind"]].formats)
+
+    def test_a_startup_has_its_four_scenes_in_the_reel(self) -> None:
+        self.assertIs(models.model_of({}), models.STARTUP)
+        self.assertEqual(
+            [scene["kind"] for scene in models.STARTUP.reel({})], ["gancio", "chi", "dove", "sito"]
+        )
+
+    def test_an_explainer_wraps_its_points_and_alternates_them(self) -> None:
+        post = {"format": models.EXPLAINER, "slides": [{"pose": "spiega"}] * 4}
+        self.assertIs(models.model_of(post), models.SPIEGAZIONE)
+        slides = models.SPIEGAZIONE.carousel(post)
+        self.assertEqual(
+            [slide["kind"] for slide in slides], ["copertina", *["punto"] * 4, "chiusura"]
+        )
+        self.assertEqual(
+            [(s["theme"], s["side"]) for s in slides[1:-1]],
+            [
+                ("chiaro", "destra"),
+                ("nero", "sinistra"),
+                ("tenue", "destra"),
+                ("chiaro", "sinistra"),
+            ],
+        )
+
+    def test_the_previews_pass_the_rules_and_show_every_block(self) -> None:
+        shown = set()
+        for model in models.MODELS:
+            post = content.composed(model.name, paths.PREVIEW)
+            self.assertIs(models.model_of(post), model)
+            shown |= {s["kind"] for f in FORMATS for s in getattr(model, f)(post)}
+        self.assertEqual(shown, set(CATALOG))
+
+    def test_the_reel_of_an_explainer_lasts_its_scenes(self) -> None:
+        post = {"format": models.EXPLAINER, "slides": [dict(FIGURE)]}
+        # Copertina 3, la cifra 4 (il minimo), chiusura 3.
+        self.assertEqual(models.SPIEGAZIONE.reel_seconds(post), 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

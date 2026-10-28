@@ -1,0 +1,111 @@
+&.slide {
+  gap: 56px;
+}
+.body {
+  position: relative;
+}
+/* La presentatrice accanto alla card, a destra o (`stage--left`) a sinistra; a destra si
+   specchia, perché le pose guardano e indicano verso destra, cioè verso la card. */
+.stage {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+}
+.stage .card {
+  flex: 1;
+  min-width: 0;
+}
+.stage--left {
+  flex-direction: row-reverse;
+}
+.stage:not(.stage--left) .presenter {
+  transform: scaleX(-1);
+}
+/* Accanto a una lista la card è stretta: testo e figura più piccoli. */
+.stage .list {
+  padding: 40px;
+  gap: 18px;
+  font-size: 34px;
+}
+.stage:has(.list) .presenter {
+  height: 470px;
+}
+/* Un'espressione a mezzo busto (`stage--bust`): sotto la card, che prende tutta la larghezza,
+   tagliata in vita dal bordo della slide. Non si specchia: i suoi segni (un punto di domanda,
+   una batteria) si leggerebbero al contrario. */
+.stage--bust {
+  flex-direction: column;
+  align-items: stretch;
+  padding-bottom: 330px;
+}
+.stage--bust .presenter,
+.stage--bust:not(.stage--left) .presenter {
+  position: absolute;
+  bottom: -96px;
+  right: 0;
+  height: 420px;
+  transform: none;
+}
+.stage--bust.stage--left .presenter {
+  right: auto;
+  left: 0;
+}
+/* La card ha un contenuto solo: il testo, la lista, la cifra o l'illustrazione. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  list-style: none;
+  font-size: 40px;
+  line-height: 1.25;
+}
+.list li {
+  display: flex;
+  gap: 24px;
+  align-items: baseline;
+}
+.list .bullet {
+  flex: none;
+  width: 52px;
+  text-align: center;
+}
+/* Una cifra della ricerca al posto del testo: enorme, con cosa conta e la fonte. */
+.figure-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.figure {
+  font-size: 120px;
+  line-height: 0.9;
+  color: var(--color-action);
+}
+.figure-label {
+  font-size: 40px;
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+.figure-card .source {
+  font-size: 28px;
+  opacity: 0.7;
+}
+/* Un'illustrazione al posto del testo: il disegno, sul bianco come la card, e la didascalia. */
+.illustration-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 28px;
+}
+.illustration {
+  display: block;
+  width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+}
+.illustration-caption {
+  font-size: 34px;
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+  text-align: center;
+}

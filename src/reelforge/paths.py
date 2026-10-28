@@ -5,8 +5,13 @@ from pathlib import Path
 
 SOCIAL = Path(__file__).resolve().parent.parent
 FRONTEND = SOCIAL.parent / "frontend"
-TEMPLATES = SOCIAL / "templates"
-# Le fonti fisse dei modelli: sagome (geo/), suoni e brani (audio/), profilo e presentatrice
+# Il catalogo dei blocchi (una cartella per blocco, il pacchetto blocks) e la pagina dei due
+# formati, carosello e reel, con le regole comuni ai blocchi.
+BLOCKS = SOCIAL / "blocks"
+FORMATS = SOCIAL / "formats"
+# Un post d'esempio per modello, con tutti i blocchi: build.py sync li rende in out/anteprima/.
+PREVIEW = SOCIAL / "anteprima"
+# Le fonti fisse dei blocchi: sagome (geo/), suoni e brani (audio/), profilo e presentatrice
 # (brand/).
 ASSETS = SOCIAL / "assets"
 # Quello che non si rigenera: per ogni post copy.json (i testi approvati) e facts.json (i dati della

@@ -3,6 +3,7 @@
 import unittest
 
 from auxio_social import rules
+from blocks import punto
 
 from .examples import FACTS, FIGURE, startup
 
@@ -86,7 +87,7 @@ class ExplainerProblemsTest(unittest.TestCase):
     def test_the_caption_of_an_illustration_takes_reading_time(self) -> None:
         drawing = {"tag": "Il taglio", "title": "A pezzi", "image": "forbici.png", "pose": "pensa"}
         # Un secondo d'entrata, poi 6 parole al secondo: titolo e didascalia, 2 + 28 parole.
-        self.assertEqual(rules.reading_seconds(dict(drawing, caption="parola " * 28)), 6)
+        self.assertEqual(punto.reading_seconds(dict(drawing, caption="parola " * 28)), 6)
 
     def test_the_reel_stays_within_the_chosen_length(self) -> None:
         text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}

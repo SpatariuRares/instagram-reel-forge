@@ -3,13 +3,18 @@
     paths      le cartelle di social/ e i nomi dei file
     environment  le variabili d'ambiente, anche dal .env del checkout principale
     content    i testi e i fatti di un post: facts.json dall'API, copy.json composto
-    rules      il catalogo delle slide e le regole che build.py controlla
-    compose    i testi nei modelli HTML: variabili, slide, scene, pin
+    texts      le regole sui testi comuni a tutti i blocchi: parole, cifre, fonti, tempo di lettura
+    models     i modelli di esempio, «startup» e «spiegazione»: le sequenze di blocchi
+    rules      le regole dei modelli (ordine, quante slide, fondi vicini, durata del reel)
+    compose    un post nei due formati, dai blocchi: variabili, slide, scene, tempi, suoni
     geo        proiezione, sagome e pin sulla mappa
     cover      le misure della copertina che dipendono dalla startup
     assets     token, font, suoni e musica copiati nei progetti
     presenter  la presentatrice delle spiegazioni
-    render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia
+    render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia; l'anteprima
+
+Il catalogo dei blocchi è il pacchetto accanto, social/blocks/ (una cartella per blocco, con la
+sua resa, le sue regole e le sue misure); la pagina di ogni formato sta in social/formats/.
     motion     i tratti fermi e i colpi di un reel, e le soglie sotto cui è lento
     schedule   calendario e piano di Business Suite
     bucket     la coda sul bucket R2: manifesto e file delle voci, uscite del Worker, token

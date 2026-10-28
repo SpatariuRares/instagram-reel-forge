@@ -1,0 +1,204 @@
+"""Il catalogo dei blocchi di un post (README, «I blocchi»): una cartella per blocco, con la sua
+resa nel carosello (carousel.html, carousel.css) e nel reel (reel.html, reel.css, reel.js) e, in
+__init__.py, le sue regole e le sue misure (BLOCK). La pagina e le regole comuni a tutti i blocchi
+di un formato stanno in social/formats/. Aggiungere un blocco è aggiungere una cartella.
+
+Nei frammenti HTML i testi sono quelli d'esempio: build.py ci scrive quelli del post nei posti
+segnati da un commento (<!-- tag -->…<!-- /tag -->) e negli elementi con data-var-text, le variabili
+della composizione. L'elemento radice ha data-block col nome del blocco, che lega al blocco il suo
+CSS (build.py lo mette dentro :where([data-block="…"])) e il suo reel.js (blocks.<nome>).
+"""
+
+import html
+import importlib
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from auxio_social.texts import MAX_WORDS, too_long, unknown_numbers
+
+FOLDER = Path(__file__).parent
+FORMATS = ("carousel", "reel")
+# I fondi di una slide (`theme` in copy.json) e la loro classe nei frammenti.
+THEME_CLASSES = {
+    "lime": "slide--lime",
+    "chiaro": "slide--light",
+    "nero": "slide--ink",
+    "tenue": "slide--soft",
+}
+THEME = re.compile(r"slide--\w+")
+# I posti dei testi di una slide nei frammenti.
+SLOT = re.compile(
+    r"<!-- (tag|title|card|value|label|source|text|question|caption) -->(.*?)<!-- /\1 -->",
+    re.DOTALL,
+)
+# Dove la resa copia le illustrazioni di una spiegazione, dentro il progetto.
+ILLUSTRATIONS = "assets/illustrations"
+
+
+@dataclass(frozen=True)
+class Check:
+    """Quello che serve ai controlli di una slide: come chiamarla nei messaggi («slide 2 (numero)»),
+    i fatti della ricerca per URL, le foto dei Dati comunicati e la slide prima, se c'è."""
+
+    where: str
+    research: Mapping[str, str]
+    photos: list[str] = field(default_factory=list)
+    previous: Mapping | None = None
+
+
+@dataclass(frozen=True)
+class Fill:
+    """Quello che serve per scrivere una slide nel suo frammento: il formato, il progetto in cui
+    va (per le foto) e il post composto (le Sedi, per i pin)."""
+
+    format: str
+    project: Path
+    post: Mapping
+
+
+def no_problems(slide: dict, check: Check) -> list[str]:
+    return []
+
+
+def standard_fill(source: str, slide: dict, fill: Fill) -> str:
+    """I testi della slide nei loro posti (una `caption` che manca svuota il suo) e il fondo, se la
+    slide ne ha uno."""
+    shown = dict(slide, caption=slide.get("caption", ""))
+    if "source" in slide:
+        shown["source"] = urlsplit(slide["source"]).hostname.removeprefix("www.")
+    source = SLOT.sub(lambda slot: slot_html(slot[1], shown, slot[2]), source)
+    return with_theme(source, slide)
+
+
+def with_theme(source: str, slide: dict) -> str:
+    """Il fondo della slide al posto di quello d'esempio, sull'elemento radice."""
+    if "theme" not in slide:
+        return source
+    return THEME.sub(THEME_CLASSES[slide["theme"]], source, count=1)
+
+
+def slot_html(slot: str, slide: dict, default: str = "") -> str:
+    """Il testo di un posto del frammento; se la slide non lo scrive (l'etichetta), resta quello
+    d'esempio. La card mostra il contenuto della slide: una lista, una cifra, un'illustrazione o il
+    testo."""
+    if slot != "card":
+        return html.escape(str(slide[slot]), quote=False) if slot in slide else default
+    if "items" in slide:
+        rows = "".join(
+            f'<li><span class="bullet">{bullet}</span><span>{html.escape(row, quote=False)}'
+            "</span></li>"
+            for bullet, row in slide["items"]
+        )
+        return f'<ul class="card list">{rows}</ul>'
+    if "value" in slide:
+        source = urlsplit(slide["source"]).hostname.removeprefix("www.")
+        return (
+            f'<div class="card figure-card"><p class="figure display">'
+            f"{html.escape(slide['value'], quote=False)}</p>"
+            f'<p class="figure-label">{html.escape(slide["label"], quote=False)}</p>'
+            f'<p class="source">Fonte: {source}</p></div>'
+        )
+    if "image" in slide:
+        caption = slide.get("caption")
+        return (
+            '<figure class="card illustration-card">'
+            f'<img class="illustration" src="{ILLUSTRATIONS}/{html.escape(slide["image"])}" alt="">'
+            + (
+                f'<figcaption class="illustration-caption">{html.escape(caption, quote=False)}'
+                "</figcaption>"
+                if caption
+                else ""
+            )
+            + "</figure>"
+        )
+    if "text" in slide:
+        return f'<p class="card">{html.escape(slide["text"], quote=False)}</p>'
+    return default
+
+
+@dataclass(frozen=True)
+class Block:
+    """Un blocco del catalogo: le sue regole, le sue misure e come si scrive una slide nel suo
+    frammento. Le parti HTML, CSS e JS stanno nella cartella col suo nome."""
+
+    name: str
+    # Il fondo: fisso (`theme`) o, se è a scelta, il primo dei preferiti (`themes`) diverso dalle
+    # slide accanto. Un blocco senza nessuno dei due ha il fondo del suo frammento.
+    theme: str | None = None
+    themes: tuple[str, ...] = ()
+    # Al più una volta nel post.
+    once: bool = False
+    # I campi che la slide deve avere, e il tetto di parole dei suoi testi.
+    fields: tuple[str, ...] = ()
+    words: Mapping[str, int] = field(default_factory=lambda: MAX_WORDS)
+    # Le regole sue, dopo quelle comuni di una slide su una startup (standard_problems); o, in
+    # `check`, tutte le regole della slide, al posto di quelle comuni.
+    problems: Callable[[dict, Check], list[str]] = no_problems
+    check: Callable[[dict, Check], list[str]] | None = None
+    # Come si scrive una slide nel frammento del blocco, nel carosello e nel reel.
+    fill: Callable[[str, dict, Fill], str] = standard_fill
+    # Le variabili della composizione che il blocco mostra (data-var-text), coi valori d'esempio
+    # dei frammenti: build.py ci scrive quelli del post.
+    variables: tuple[dict, ...] = ()
+    # Nel reel: le pose della presentatrice che usa sempre, quanto dura la sua scena (dalla slide
+    # e dal post composto) e quando suonano i suoi effetti, se non all'ora scritta nel frammento.
+    poses: tuple[str, ...] = ()
+    seconds: Callable[[dict, Mapping], float] | None = None
+    sounds: Callable[[float], dict[str, float]] = lambda seconds: {}
+
+    @property
+    def folder(self) -> Path:
+        return FOLDER / self.name
+
+    @property
+    def formats(self) -> tuple[str, ...]:
+        """I formati in cui il blocco ha una resa: il carosello, il reel o tutti e due."""
+        return tuple(format for format in FORMATS if (self.folder / f"{format}.html").exists())
+
+    def part(self, format: str, suffix: str) -> str:
+        """Una parte del blocco in un formato (html, css o js); vuota se non c'è."""
+        path = self.folder / f"{format}.{suffix}"
+        return path.read_text() if path.exists() else ""
+
+    def problems_of(self, slide: dict, check: Check) -> list[str]:
+        """Le regole che una slide di questo blocco non rispetta."""
+        return self.check(slide, check) if self.check else self.standard_problems(slide, check)
+
+    def standard_problems(self, slide: dict, check: Check) -> list[str]:
+        """Le regole di una slide su una startup, poi quelle del blocco: i campi, il tetto di
+        parole, il fondo, e le cifre solo dai fatti della ricerca, quello della sua fonte se ne ha
+        una."""
+        where = check.where
+        missing = [name for name in self.fields if not slide.get(name)]
+        if missing:
+            return [f"{where}: manca {', '.join(missing)}"]
+        problems = too_long(slide, where, self.words)
+        theme = slide.get("theme")
+        if theme is not None and theme not in THEME_CLASSES:
+            problems.append(
+                f"{where}: fondo «{theme}» sconosciuto, sono {', '.join(THEME_CLASSES)}"
+            )
+        if self.theme and theme not in (None, self.theme):
+            problems.append(f"{where}: il fondo è sempre «{self.theme}»")
+        if "source" in slide and slide["source"] not in check.research:
+            return [*problems, f"{where}: la fonte non è tra i fatti di research in facts.json"]
+        unknown = unknown_numbers(slide, check.research)
+        if unknown:
+            problems.append(f"{where}: {', '.join(unknown)} non è nei fatti della ricerca")
+        return problems + self.problems(slide, check)
+
+
+def variable(id: str, label: str, default: str) -> dict:
+    """Una variabile della composizione di HyperFrames, col valore d'esempio del frammento."""
+    return {"id": id, "type": "string", "label": label, "default": default}
+
+
+def _catalog() -> dict[str, Block]:
+    names = sorted(path.parent.name for path in FOLDER.glob("*/__init__.py"))
+    return {name: importlib.import_module(f"{__name__}.{name}").BLOCK for name in names}
+
+
+CATALOG = _catalog()

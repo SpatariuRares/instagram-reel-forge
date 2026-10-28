@@ -1,0 +1,19 @@
+.source {
+  font-size: 30px;
+  font-weight: var(--weight-bold);
+  opacity: 0.7;
+}
+/* Un fatto della ricerca, come una citazione, con la sua fonte. */
+.quote-mark {
+  height: 120px;
+  font-size: 260px;
+  line-height: 1;
+  color: var(--color-action);
+}
+&.slide--ink .quote-mark {
+  color: var(--color-accent);
+}
+.fact {
+  font-size: 80px;
+  line-height: 1.02;
+}

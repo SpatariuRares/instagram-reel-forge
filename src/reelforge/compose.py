@@ -1,183 +1,141 @@
-"""I testi del post nei modelli HTML, dai segnaposto scritti nei commenti (<!-- slide -->,
-<!-- kind:… -->, <!-- scene -->, <!-- pin -->…): variabili, slide, scene del reel e pin."""
+"""Un post nei suoi due formati: le slide del carosello e le scene del reel, ognuna dal suo blocco
+del catalogo (social/blocks/), nella pagina del formato (social/formats/), coi testi del post, i
+tempi e la numerazione."""
 
 import html
 import json
 import re
-import urllib.request
+import textwrap
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from .assets import REEL_SECONDS
-from .geo import pins
-from .presenter import EXPRESSIONS
-from .rules import (
-    REEL_END,
-    THEME_CLASSES,
-    WIPE,
-    scene_seconds,
-    who_seconds,
-)
+from blocks import CATALOG, Block, Fill
 
-# Tra apici nei modelli scritti a mano, tra virgolette quando li salva l'app di HyperFrames.
+from .models import Model
+from .paths import FORMATS
+from .rules import WIPE
+
+# Tra apici nelle pagine scritte a mano, tra virgolette quando le salva l'app di HyperFrames.
 VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
-PIN = re.compile(r"<!-- pin -->.*?<!-- /pin -->", re.DOTALL)
-POSITION = re.compile(r' style="left: [^"]*"')
-PIN_SCALE = re.compile(r"--pin-scale: [0-9.]+")
-DENSE_PINS = 50  # oltre, i pin sono solo puntini (.pins--dense)
-DENSE_GRID = 0.05  # gradi: la cella in cui i puntini densi si fondono
-# Le slide della spiegazione: il blocco del modello, i suoi testi e la numerazione. I posti dei
-# testi valgono anche per le slide del post.
-SLIDE = re.compile(r"<!-- slide -->.*?<!-- /slide -->", re.DOTALL)
-SLOT = re.compile(
-    r"<!-- (tag|title|card|value|label|source|text|question|caption) -->(.*?)<!-- /\1 -->",
-    re.DOTALL,
-)
-# Le slide del post (README, «Le slide del post»): un blocco del modello per tipo.
-KIND = re.compile(r"<!-- kind:(\w+) -->.*?<!-- /kind -->", re.DOTALL)
 SECTION_START = re.compile(r'(<section\b[^>]*?data-start=")\d+(")')
 COUNT = re.compile(r'(class="count">)[^<]*(<)')
-ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")(\d+)"')
-# Gli sfondi delle slide della spiegazione, a turno.
-THEMES = ("slide--light", "slide--ink", "slide--soft")
-# Il reel della spiegazione: copertina e chiusura fisse, in mezzo una scena per slide, lunga quanto
-# serve a leggerla (rules.scene_seconds). Tra due scene il taglio.
-SCENE = re.compile(r"<!-- scene -->.*?<!-- /scene -->", re.DOTALL)
-CUT = re.compile(r"<!-- cut -->.*?<!-- /cut -->", re.DOTALL)
+ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
+# L'inizio e la durata della scena, sull'elemento radice del frammento.
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
-# Il reel di una startup: nel modello il gancio dura TEMPLATE_HOOK, «Chi è» TEMPLATE_WHO e il totale
-# REEL_SECONDS. Un testo più corto o più lungo cambia la sua scena e sposta tutto quello che viene
-# dopo.
-TEMPLATE_HOOK = 4
-TEMPLATE_WHO = 6.5
-START = re.compile(r'(<section\b[^>]*?data-start=")\d+(")')
-COUNT = re.compile(r'(class="count">)[^<]*(<)')
-ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")(\d+)"')
-# Gli sfondi delle slide della spiegazione, a turno.
-THEMES = ("slide--light", "slide--ink", "slide--soft")
-# Il reel della spiegazione: copertina e chiusura fisse, in mezzo una scena per slide, lunga quanto
-# serve a leggerla (rules.scene_seconds). Tra due scene il taglio.
-SCENE = re.compile(r"<!-- scene -->.*?<!-- /scene -->", re.DOTALL)
-CUT = re.compile(r"<!-- cut -->.*?<!-- /cut -->", re.DOTALL)
-TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
-# Il reel di una startup: il modello ha il gancio lungo HOOK_SECONDS[1], il massimo, e il totale
-# REEL_SECONDS. Un gancio corto accorcia la sua scena e sposta prima tutto quello che viene dopo.
-START = re.compile(r'data-start="([\d.]+)"')
-HOOK_SCENE = re.compile(r'(id="s1"[^>]*?data-duration=")[\d.]+"')
-WHO_SCENE = re.compile(r'(id="s2"[^>]*?data-duration=")[\d.]+"')
-POSE_SOUND = re.compile(r'(id="sfx-pose"[^>]*?data-start=")[\d.]+"')
-WHOLE = re.compile(r'(id="(?:root|bgm)"[^>]*?data-duration=")[\d.]+"')
-# Dove la resa copia le illustrazioni di una spiegazione, dentro il progetto.
-ILLUSTRATIONS = "assets/illustrations"
+# I suoni di un blocco: nel frammento l'ora è dall'inizio della scena («+1.35»).
+AUDIO = re.compile(r"[ \t]*<audio\b[^>]*></audio>\n?")
+OFFSET = re.compile(r'((?<![\w-])id="([^"]+)"[^>]*?data-start=")\+([\d.]+)"')
+TRACK = re.compile(r'data-track-index="(\d+)"')
+CUT = FORMATS / "reel/cut.html"
+# Dove vanno i blocchi nella pagina: il loro CSS, le slide o le scene, i loro script.
+STYLES, PARTS, SCRIPTS = "      /* blocchi */\n", "      <!-- blocchi -->\n", "      // blocchi\n"
 
 
-def fill(project: Path, copy: dict, points: list[list[float]]) -> None:
-    """I testi della startup nelle variabili e nel testo di riserva, poi i pin delle Sedi."""
-    index = project / "index.html"
-    source = place_pins(index.read_text(), points)
-    match = VARIABLES.search(source)
-    variables = json.loads(html.unescape(match[1] if match[1] is not None else match[2]))
-    for variable in variables:
-        old = variable["default"]
-        # Le variabili che copy.json non ha (le etichette) tengono il valore del modello.
-        new = copy.get(variable["id"], old)
-        variable["default"] = new
-        # Il testo dentro gli elementi con data-var-text, uguale al valore di default.
-        source = source.replace(f">{old}<", f">{html.escape(new, quote=False)}<")
-    attribute = html.escape(json.dumps(variables, ensure_ascii=False), quote=True)
-    source = VARIABLES.sub(lambda _: f"data-composition-variables='{attribute}'", source, count=1)
-    index.write_text(source)
+def carousel(project: Path, post: dict, slides: list[dict]) -> None:
+    """Le slide del carosello nel loro ordine, una al secondo, ognuna col suo numero «n/N»."""
+    used = blocks_of(slides)
+    fill = Fill("carousel", project, post)
+    parts = [CATALOG[slide["kind"]].fill(part(slide, "carousel"), slide, fill) for slide in slides]
+    source = assemble("carousel", used, parts)
+    (project / "index.html").write_text(number_slides(with_variables(source, used, post)))
 
 
-def fit_reel(project: Path, hook_scene: float, who: str) -> float:
-    """Il gancio lungo `hook_scene` secondi (content.first_scene, da cui viene anche la copertina)
-    e «Chi è» (nome e cosa fa) lungo il tempo di leggerlo (rules.who_seconds): le due scene, le
-    tendine e i suoni che vengono dopo, l'inizio delle scene nello script e la durata.
-    Restituisce la durata, per la musica."""
-    index = project / "index.html"
-    who_scene = who_seconds(who)
-    first, second = TEMPLATE_HOOK - hook_scene, TEMPLATE_WHO - who_scene
-    # Dopo una scena comincia tutto quello che parte dalla sua tendina in poi.
-    after_hook = TEMPLATE_HOOK - WIPE / 2
-    after_who = TEMPLATE_HOOK + TEMPLATE_WHO - WIPE / 2
+def reel(project: Path, post: dict, scenes: list[dict], model: Model) -> float:
+    """Le scene del reel una dopo l'altra, ognuna lunga quanto dice il suo blocco, coi suoi suoni
+    all'ora giusta e un taglio (tendina e fruscio) all'inizio di ognuna dopo la prima; poi la
+    musica e la durata. I suoni vanno in fondo, nell'ordine delle loro tracce. Restituisce la
+    durata, per la musica."""
+    used = blocks_of(scenes)
+    fill = Fill("reel", project, post)
+    page = (FORMATS / "reel/index.html").read_text()
+    sounds = AUDIO.findall(page)
+    page = AUDIO.sub("", page)
+    parts, starts, at = [], [], 0
+    for scene in scenes:
+        block = CATALOG[scene["kind"]]
+        seconds = block.seconds(scene, post)
+        source = block.fill(part(scene, "reel"), scene, fill)
+        source = TIMES.sub(f'data-start="{at:g}" data-duration="{seconds:g}"', source, count=1)
+        offsets = block.sounds(seconds)
 
-    def moved(at: float) -> float:
-        return round(at - first * (at >= after_hook) - second * (at >= after_who), 2)
+        def timed(match: re.Match, at: float = at, offsets: dict = offsets) -> str:
+            offset = offsets.get(match[2], float(match[3]))
+            return f'{match[1]}{round(at + offset, 2):g}"'
 
-    source = index.read_text()
-    source = START.sub(lambda m: f'data-start="{moved(float(m[1])):g}"', source)
-    total = round(REEL_SECONDS - first - second, 2)
-    source = HOOK_SCENE.sub(lambda m: f'{m[1]}{hook_scene:g}"', source, count=1)
-    source = WHO_SCENE.sub(lambda m: f'{m[1]}{who_scene:g}"', source, count=1)
-    source = WHOLE.sub(lambda m: f'{m[1]}{total:g}"', source)
-    # La presentatrice cambia posa a metà tra la card e il timbro: il suo suono la segue.
-    pose = round(hook_scene + who_scene / 2 - 0.45, 2)
-    source = POSE_SOUND.sub(lambda m: f'{m[1]}{pose:g}"', source, count=1)
-    source = source.replace(f"const S2 = {TEMPLATE_HOOK};", f"const S2 = {hook_scene:g};")
-    index.write_text(source.replace(f"const WHO = {TEMPLATE_WHO};", f"const WHO = {who_scene:g};"))
-    return total
-
-
-def place_pins(source: str, points: list[list[float]]) -> str:
-    """Ripete il blocco del pin del modello, uno per Sede; con tante Sedi i pin calano. I modelli
-    senza mappa (la spiegazione) restano come sono."""
-    match = PIN.search(source)
-    if match is None:
-        return source
-    dense = len(points) > DENSE_PINS
-    if dense:
-        # A questa scala un puntino copre ~5 km: i punti nella stessa cella disegnano lo stesso
-        # puntino, e migliaia di elementi in più non fanno caricare la pagina in tempo.
-        points = sorted(
-            {
-                (round(lon / DENSE_GRID) * DENSE_GRID, round(lat / DENSE_GRID) * DENSE_GRID)
-                for lon, lat in points
-            }
+        source = OFFSET.sub(timed, source)
+        sounds += AUDIO.findall(source)
+        parts.append(AUDIO.sub("", source))
+        starts.append(at)
+        at = round(at + seconds, 2)
+    for n, change in enumerate(starts[1:], start=1):
+        cut = (
+            CUT.read_text()
+            .replace('data-start="0"', f'data-start="{round(change - WIPE / 2, 2):g}"')
+            .replace('id="whoosh-1"', f'id="whoosh-{n}"')
+            .replace("--color-action", "--color-accent" if n % 2 == 0 else "--color-action")
         )
-    block = POSITION.sub("", match.group(0))
-    repeated = "".join(
-        block.replace('class="pin"', f'class="pin" style="left: {x}; top: {y}"', 1)
-        for x, y in pins(points)
+        parts.append(AUDIO.sub("", cut))
+        track = f'data-track-index="{model.cut_track(n)}"'
+        sounds += [TRACK.sub(track, whoosh) for whoosh in AUDIO.findall(cut)]
+    # La musica, la prima della pagina, lunga quanto il reel.
+    sounds[0] = TRACK.sub(
+        f'data-track-index="{model.music_track}"',
+        sounds[0].replace('data-duration="0"', f'data-duration="{at:g}"'),
     )
-    scale = 1 if len(points) <= 3 else max(0.12, (3 / len(points)) ** 0.5)
-    source = source[: match.start()] + repeated + source[match.end() :]
-    if dense:
-        source = source.replace('class="pins"', 'class="pins pins--dense"', 1)
-    return PIN_SCALE.sub(f"--pin-scale: {scale:.2f}", source, count=1)
+    sounds.sort(key=lambda sound: int(TRACK.search(sound)[1]))
+    source = assemble("reel", used, parts + sounds, page)
+    source = ROOT_DURATION.sub(lambda m: f'{m[1]}{at:g}"', with_variables(source, used, post))
+    (project / "index.html").write_text(source)
+    return at
 
 
-def compose(project: Path, slides: list[dict], photos: list[str]) -> None:
-    """Le slide del post nell'ordine di copy.json, dai blocchi del modello: i testi nei loro
-    posti, il fondo e la foto, scaricata dai Dati comunicati; poi la numerazione."""
-    index = project / "index.html"
-    source = index.read_text()
-    found = list(KIND.finditer(source))
-    blocks = {match[1]: match[0] for match in found}
-    composed = []
-    for slide in slides:
-        shown = dict(slide, caption=slide.get("caption", ""))
-        if "source" in slide:
-            shown["source"] = urlsplit(slide["source"]).hostname.removeprefix("www.")
-        block = SLOT.sub(
-            lambda slot, shown=shown: slot_html(slot[1], shown, slot[2]), blocks[slide["kind"]]
+def blocks_of(slides: list[dict]) -> list[Block]:
+    """I blocchi delle slide, una volta ciascuno, nell'ordine in cui compaiono."""
+    return [CATALOG[name] for name in dict.fromkeys(slide["kind"] for slide in slides)]
+
+
+def part(slide: dict, format: str) -> str:
+    return CATALOG[slide["kind"]].part(format, "html")
+
+
+def assemble(format: str, used: list[Block], parts: list[str], page: str | None = None) -> str:
+    """La pagina del formato coi frammenti delle slide al loro posto e, una volta per blocco, il
+    suo CSS dentro :where([data-block="…"]) (le sue regole valgono solo nelle sue slide, con la
+    loro specificità) e il suo script."""
+    page = page or (FORMATS / format / "index.html").read_text()
+    styles = "".join(
+        textwrap.indent(
+            f':where([data-block="{block.name}"]) {{\n'
+            + textwrap.indent(block.part(format, "css"), "  ")
+            + "}\n",
+            "      ",
         )
-        block = re.sub(r"slide--\w+", THEME_CLASSES[slide["theme"]], block, count=1)
-        if slide["kind"] == "numero":
-            block = block.replace("--figure-size: 420px", f"--figure-size: {figure_size(slide)}px")
-        if slide["kind"] == "foto":
-            url = photos[slide["photo"] - 1]
-            name = f"photo-{slide['photo']}{Path(urlsplit(url).path).suffix}"
-            with urllib.request.urlopen(url, timeout=60) as response:
-                (project / "assets" / name).write_bytes(response.read())
-            block = block.replace("assets/photo-1.jpg", f"assets/{name}")
-        composed.append(block)
-    source = source[: found[0].start()] + "\n      ".join(composed) + source[found[-1].end() :]
-    index.write_text(number_slides(source))
+        for block in used
+        if block.part(format, "css")
+    )
+    scripts = "".join(textwrap.indent(block.part(format, "js"), "      ") for block in used)
+    shown = "".join(textwrap.indent(source, "      ") for source in parts)
+    return (
+        page.replace(STYLES, STYLES + styles, 1)
+        .replace(PARTS, PARTS + shown, 1)
+        .replace(SCRIPTS, SCRIPTS + scripts, 1)
+    )
 
 
-def figure_size(slide: dict) -> int:
-    """La cifra della slide «numero» più piccola quanto più è lunga, sempre su una riga."""
-    return {1: 460, 2: 460, 3: 420, 4: 340}.get(len(slide["value"]), 270)
+def with_variables(source: str, used: list[Block], post: dict) -> str:
+    """Le variabili della composizione dei blocchi coi valori del post (quelle che il post non ha,
+    le etichette, tengono il valore d'esempio), nell'attributo della pagina e negli elementi che
+    le mostrano (data-var-text)."""
+    variables = {}
+    for block in used:
+        for variable in block.variables:
+            variables.setdefault(variable["id"], dict(variable))
+    for variable in variables.values():
+        variable["default"] = value = post.get(variable["id"], variable["default"])
+        shown = re.compile(rf'(data-var-text="{re.escape(variable["id"])}"[^>]*>)[^<]*(<)')
+        text = html.escape(value, quote=False)
+        source = shown.sub(lambda m, text=text: f"{m[1]}{text}{m[2]}", source)
+    attribute = html.escape(json.dumps(list(variables.values()), ensure_ascii=False), quote=True)
+    return VARIABLES.sub(lambda _: f"data-composition-variables='{attribute}'", source, count=1)
 
 
 def number_slides(source: str) -> str:
@@ -187,119 +145,3 @@ def number_slides(source: str) -> str:
     source = SECTION_START.sub(lambda m: f"{m[1]}{next(starts)}{m[2]}", source)
     source = COUNT.sub(lambda m: f"{m[1]}{next(numbers)}/{total}{m[2]}", source)
     return ROOT_DURATION.sub(lambda m: f'{m[1]}{total}"', source, count=1)
-
-
-def stage_class(n: int, slide: dict) -> str:
-    """Card e presentatrice di una slide del carosello: a destra o (slide pari) a sinistra della
-    card; un'espressione a mezzo busto sta sotto, tagliata dal bordo."""
-    side = " stage--left" if n % 2 else ""
-    return f"stage{side}{' stage--bust' if slide['pose'] in EXPRESSIONS else ''}"
-
-
-def presenter_class(n: int, slide: dict) -> str:
-    """La presentatrice di una scena del reel: a destra o (scene pari) a sinistra, intera o a
-    mezzo busto."""
-    side = " presenter--left" if n % 2 else ""
-    return f"presenter{side}{' presenter--bust' if slide['pose'] in EXPRESSIONS else ''}"
-
-
-def explain(project: Path, slides: list[dict]) -> None:
-    """Il blocco della slide del modello ripetuto, uno per slide di copy.json (`tag`, `title` e
-    `text`, `items` (coppie di emoji e riga), la cifra `value` con `label` e `source` oppure
-    l'illustrazione `image` con la `caption`, e la `pose` della presentatrice), con gli sfondi a
-    turno e la presentatrice a destra e a sinistra; poi ogni slide al suo secondo, col suo numero,
-    e la durata totale."""
-    index = project / "index.html"
-    source = index.read_text()
-    block = SLIDE.search(source)
-    repeated = "".join(
-        SLOT.sub(lambda slot, slide=slide: slot_html(slot[1], slide), block[0])
-        .replace("slide--light", THEMES[n % len(THEMES)], 1)
-        .replace("presenter/spiega.png", f"presenter/{slide['pose']}.png")
-        .replace('class="stage"', f'class="{stage_class(n, slide)}"')
-        for n, slide in enumerate(slides)
-    )
-    source = source[: block.start()] + repeated + source[block.end() :]
-    index.write_text(number_slides(source))
-
-
-def explain_reel(project: Path, slides: list[dict], cover: float) -> int:
-    """Il reel della spiegazione: dopo la copertina, lunga `cover` secondi (content.first_scene,
-    da cui viene anche la copertina della coda, la stessa del modello), la scena del modello
-    ripetuta, una per slide di copy.json, coi fondi a turno e la presentatrice a destra e a
-    sinistra, ognuna lunga quanto serve a leggerla; poi la chiusura, un taglio tra ogni scena e la
-    durata. Restituisce la durata, per la musica."""
-    index = project / "index.html"
-    source = index.read_text()
-    block = SCENE.search(source)
-    scenes, starts, at = [], [], cover
-    for n, slide in enumerate(slides):
-        seconds = scene_seconds(slide)
-        scene = (
-            SLOT.sub(lambda slot, slide=slide: slot_html(slot[1], slide), block[0])
-            .replace("slide--light", THEMES[n % len(THEMES)], 1)
-            .replace("presenter/spiega.png", f"presenter/{slide['pose']}.png")
-            .replace('class="presenter"', f'class="{presenter_class(n, slide)}"')
-        )
-        scenes.append(TIMES.sub(f'data-start="{at}" data-duration="{seconds}"', scene, count=1))
-        starts.append(at)
-        at += seconds
-    source = source[: block.start()] + "".join(scenes) + source[block.end() :]
-    # Un taglio all'inizio di ogni scena e della chiusura, la tendina a metà sul cambio.
-    cut = CUT.search(source)
-    cuts = "".join(
-        cut[0]
-        .replace('data-start="2.75"', f'data-start="{change - WIPE / 2:g}"')
-        .replace('id="whoosh-1"', f'id="whoosh-{n}"')
-        .replace("--color-action", "--color-accent" if n % 2 == 0 else "--color-action")
-        for n, change in enumerate([*starts, at], start=1)
-    )
-    source = source[: cut.start()] + cuts + source[cut.end() :]
-    total = at + REEL_END
-    for element, attribute, value in (
-        ("end", "data-start", at),
-        ("sfx-end", "data-start", at + 0.4),
-        ("bgm", "data-duration", total),
-        ("root", "data-duration", total),
-    ):
-        source = re.sub(
-            rf'(id="{element}"[^>]*?{attribute}=")[^"]*(")', rf"\g<1>{value:g}\2", source, count=1
-        )
-    index.write_text(source)
-    return total
-
-
-def slot_html(slot: str, slide: dict, default: str = "") -> str:
-    """Il testo di un posto del modello; se la slide non lo scrive (l'etichetta), resta quello
-    del modello."""
-    if slot != "card":
-        return html.escape(str(slide[slot]), quote=False) if slot in slide else default
-    if "items" in slide:
-        rows = "".join(
-            f'<li><span class="bullet">{bullet}</span><span>{html.escape(row, quote=False)}'
-            "</span></li>"
-            for bullet, row in slide["items"]
-        )
-        return f'<ul class="card list">{rows}</ul>'
-    if "value" in slide:
-        source = urlsplit(slide["source"]).hostname.removeprefix("www.")
-        return (
-            f'<div class="card figure-card"><p class="figure display">'
-            f"{html.escape(slide['value'], quote=False)}</p>"
-            f'<p class="figure-label">{html.escape(slide["label"], quote=False)}</p>'
-            f'<p class="source">Fonte: {source}</p></div>'
-        )
-    if "image" in slide:
-        caption = slide.get("caption")
-        return (
-            '<figure class="card illustration-card">'
-            f'<img class="illustration" src="{ILLUSTRATIONS}/{html.escape(slide["image"])}" alt="">'
-            + (
-                f'<figcaption class="illustration-caption">{html.escape(caption, quote=False)}'
-                "</figcaption>"
-                if caption
-                else ""
-            )
-            + "</figure>"
-        )
-    return f'<p class="card">{html.escape(slide["text"], quote=False)}</p>'

@@ -8,20 +8,22 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from blocks.copertina import SECONDS as COVER_SECONDS
+from blocks.gancio import HOOK_SECONDS, hook_seconds
+
+from .models import EXPLAINER
 from .paths import CONTENT, DRAFTS, post_folder
-from .rules import HOOK_SECONDS, REEL_COVER, explainer_problems, hook_seconds, slides_of
+from .rules import explainer_problems, slides_of
 
 # copy.json è la parte creativa: queste chiavi ci sono sempre. Il resto (nome, luogo, regione,
 # sito, pin) viene da facts.json, e copy.json lo sovrascrive solo quando serve (la presentazione).
 FIELDS = ("hook", "emoji", "what")
-# Una spiegazione («Cos'è una startup innovativa») non parla di una startup: facts.json ha solo la
-# ricerca (`research`), carosello e reel hanno i modelli suoi, e copy.json ha il resto, con le
-# fonti nella didascalia.
-EXPLAINER = "explainer"
-EXPLAINER_REEL = "explainer-reel"
-EXPLAINERS = (EXPLAINER, EXPLAINER_REEL)
+# Una spiegazione («Cos'è una startup innovativa», `"format": "explainer"`) non parla di una
+# startup: facts.json ha solo la ricerca (`research`), il modello è «spiegazione» (models.py), e
+# copy.json ha il resto, con le fonti nella didascalia.
 EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
-STARTUP_TEMPLATES = ("post", "reel")
+# I contenuti di un giorno del calendario: il carosello e il reel.
+KINDS = ("post", "reel")
 API = "http://localhost:8000/api"
 # I Comuni col nome di tutti i giorni, non quello ufficiale del Registro (README, «Tono»).
 COMMON_NAMES = {"Reggio nell'Emilia": "Reggio Emilia", "Reggio di Calabria": "Reggio Calabria"}
@@ -36,14 +38,14 @@ EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
 
 def first_scene(copy: dict | None) -> float:
     """Quanto dura la prima scena del reel, in secondi, da copy.json (anche non composto): il
-    gancio di una startup, lungo il tempo di leggerlo senza le emoji, o la copertina fissa di una
-    spiegazione. La usano la resa (`fit_reel`, `explain_reel`) e la copertina della coda. Senza
-    copy.json (None: un giorno che il calendario non ha) la più corta, che va bene per ogni reel;
-    con un copy.json senza gancio, la copertina fissa, come per una spiegazione."""
+    gancio di una startup, lungo il tempo di leggerlo senza le emoji (blocks/gancio, lo stesso della
+    resa), o la copertina fissa di una spiegazione. La usa la copertina della coda. Senza copy.json
+    (None: un giorno che il calendario non ha) la più corta, che va bene per ogni reel; con un
+    copy.json senza gancio, la copertina fissa, come per una spiegazione."""
     if copy is None:
-        return min(HOOK_SECONDS[0], REEL_COVER)
+        return min(HOOK_SECONDS[0], COVER_SECONDS)
     if copy.get("format") == EXPLAINER or not copy.get("hook"):
-        return REEL_COVER
+        return COVER_SECONDS
     return hook_seconds(_hook_text(copy["hook"]))
 
 
@@ -189,12 +191,6 @@ def composed(cf: str, folder: Path = CONTENT) -> dict:
     )
     region_key = hooked or (regions[0] if regions else None)
     return post | {"points": known["points"], "region_key": region_key}
-
-
-def templates_of(post: dict) -> tuple[str, ...]:
-    """I modelli di un post, il carosello per primo e poi il reel: quelli delle startup o quelli
-    delle spiegazioni."""
-    return EXPLAINERS if post.get("format") == EXPLAINER else STARTUP_TEMPLATES
 
 
 def split_hook(hook: str, places: list[str]) -> tuple[str, str, str, str]:

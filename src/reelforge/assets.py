@@ -1,5 +1,6 @@
 """Quello che un progetto HyperFrames copia in assets/: token e font del sito (i social non hanno
-colori propri), sagome, copertina, suoni, la presentatrice e la musica del reel."""
+colori propri), sagome, copertina, suoni e la musica del reel. La presentatrice e le illustrazioni
+le copia la resa (render.prepare), le foto il blocco foto."""
 
 import re
 import shutil
@@ -8,11 +9,9 @@ import sys
 import zlib
 from pathlib import Path
 
-from .content import EXPLAINER_REEL, EXPLAINERS
 from .cover import cover_css
 from .geo import ITALY, REGIONS
-from .paths import ASSETS, FRONTEND, TEMPLATES, slug
-from .presenter import BASE_OUTFIT, FIXED_POSES, POSES, dress
+from .paths import ASSETS, FRONTEND, slug
 
 TOKENS = FRONTEND / "src/design-system/tokens.css"
 FONTSOURCE = FRONTEND / "node_modules/@fontsource-variable"
@@ -21,61 +20,36 @@ FONTS = [
     FONTSOURCE / "wix-madefor-display/files/wix-madefor-display-latin-wght-normal.woff2",
 ]
 FONT_STACK = re.compile(r"\s*--font-(display|body):")
-# Font, reset e marchio, uguali in tutti i modelli.
+# Font, reset e marchio, uguali in tutti i formati.
 BASE_CSS = ASSETS / "base.css"
 SFX = ASSETS / "audio/sfx"
 MUSIC = ASSETS / "audio/music"
-REEL_SECONDS = 15
-# La foto d'esempio del modello: le vere vengono dai Dati comunicati (facts.json, `photos`).
-EXAMPLE_PHOTO = ASSETS / "brand/foto-esempio.jpg"
-# L'esempio dei modelli: Pedalia, a Carpi.
-TEMPLATE_REGION = "EMILIA-ROMAGNA"
-TEMPLATE_POINTS = [[10.8853, 44.7839]]
-
-
-def sync_templates() -> None:
-    """Gli asset in tutti i modelli, per l'anteprima."""
-    for project in sorted(TEMPLATES.iterdir()):
-        # La spiegazione ha l'Italia intera in copertina.
-        sync(project, *((None, []) if project.name in EXPLAINERS else ()))
-    music(TEMPLATES / "reel", "modello")
-    music(TEMPLATES / EXPLAINER_REEL, "modello")
 
 
 def sync(
-    project: Path,
-    region: str | None = TEMPLATE_REGION,
-    points: list[list[float]] = TEMPLATE_POINTS,
-    hook: str = "",
-    variant: int = 0,
+    project: Path, region: str | None, points: list[list[float]], hook: str, variant: int = 0
 ) -> None:
+    """Token, font, sagome, la copertina del post (cover.css) e i suoni nel progetto."""
     fonts = project / "assets/fonts"
     fonts.mkdir(parents=True, exist_ok=True)
     # Le pile dei font del sito hanno riserve di sistema (Arial Narrow) che il renderer non ha:
-    # i modelli dichiarano le loro, coi soli file caricati.
+    # le pagine dei formati dichiarano le loro, coi soli file caricati.
     tokens = [line for line in TOKENS.read_text().splitlines() if not FONT_STACK.match(line)]
     (project / "assets/tokens.css").write_text("\n".join(tokens) + "\n")
     shutil.copy(BASE_CSS, project / "assets/base.css")
     for font in FONTS:
         shutil.copy(font, fonts / font.name)
     shutil.copy(ITALY, project / "assets/italy.svg")
-    # Senza regione (la presentazione) la copertina mostra l'Italia intera.
+    # Senza regione (la presentazione, le spiegazioni) la copertina mostra l'Italia intera.
     shape = REGIONS / f"{slug(region)}.svg" if region else ITALY
     shutil.copy(shape, project / "assets/region.svg")
     (project / "assets/cover.css").write_text(
         cover_css(shape, region, points if region else [], hook, variant)
     )
     shutil.copytree(SFX, project / "assets/sfx", dirs_exist_ok=True)
-    if project.name in EXPLAINERS:
-        dress(project, BASE_OUTFIT, FIXED_POSES)
-    # Il reel di una startup le usa tutte, una o due per scena.
-    if project.name == "reel":
-        dress(project, BASE_OUTFIT, POSES)
-    if project.name == "post":
-        shutil.copy(EXAMPLE_PHOTO, project / "assets/photo-1.jpg")
 
 
-def music(project: Path, cf: str, seconds: int = REEL_SECONDS) -> None:
+def music(project: Path, cf: str, seconds: int) -> None:
     """Il brano del reel, a rotazione tra quelli in assets/audio/music/ lunghi almeno quanto il
     reel: sempre lo stesso per una startup."""
     tracks = [track for track in sorted(MUSIC.glob("*.mp3")) if track_seconds(track) >= seconds]

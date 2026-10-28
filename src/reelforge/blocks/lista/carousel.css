@@ -1,0 +1,19 @@
+/* Un titolo e da 3 a 5 righe, ognuna con la sua emoji. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  list-style: none;
+  font-size: 46px;
+  line-height: 1.25;
+}
+.list li {
+  display: flex;
+  gap: 24px;
+  align-items: baseline;
+}
+.list .bullet {
+  flex: none;
+  width: 60px;
+  text-align: center;
+}
