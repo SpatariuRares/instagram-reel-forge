@@ -67,6 +67,8 @@ HOOK_SCENE = re.compile(r'(id="s1"[^>]*?data-duration=")[\d.]+"')
 WHO_SCENE = re.compile(r'(id="s2"[^>]*?data-duration=")[\d.]+"')
 POSE_SOUND = re.compile(r'(id="sfx-pose"[^>]*?data-start=")[\d.]+"')
 WHOLE = re.compile(r'(id="(?:root|bgm)"[^>]*?data-duration=")[\d.]+"')
+# Dove la resa copia le illustrazioni di una spiegazione, dentro il progetto.
+ILLUSTRATIONS = "assets/illustrations"
 
 
 def fill(project: Path, copy: dict, points: list[list[float]]) -> None:
@@ -203,10 +205,10 @@ def presenter_class(n: int, slide: dict) -> str:
 
 def explain(project: Path, slides: list[dict]) -> None:
     """Il blocco della slide del modello ripetuto, uno per slide di copy.json (`tag`, `title` e
-    `text`, `items` (coppie di emoji e riga) oppure la cifra `value` con `label` e `source`, e la
-    `pose` della presentatrice), con gli
-    sfondi a turno e la presentatrice a destra e a sinistra; poi ogni slide al suo secondo, col
-    suo numero, e la durata totale."""
+    `text`, `items` (coppie di emoji e riga), la cifra `value` con `label` e `source` oppure
+    l'illustrazione `image` con la `caption`, e la `pose` della presentatrice), con gli sfondi a
+    turno e la presentatrice a destra e a sinistra; poi ogni slide al suo secondo, col suo numero,
+    e la durata totale."""
     index = project / "index.html"
     source = index.read_text()
     block = SLIDE.search(source)
@@ -286,5 +288,18 @@ def slot_html(slot: str, slide: dict, default: str = "") -> str:
             f"{html.escape(slide['value'], quote=False)}</p>"
             f'<p class="figure-label">{html.escape(slide["label"], quote=False)}</p>'
             f'<p class="source">Fonte: {source}</p></div>'
+        )
+    if "image" in slide:
+        caption = slide.get("caption")
+        return (
+            '<figure class="card illustration-card">'
+            f'<img class="illustration" src="{ILLUSTRATIONS}/{html.escape(slide["image"])}" alt="">'
+            + (
+                f'<figcaption class="illustration-caption">{html.escape(caption, quote=False)}'
+                "</figcaption>"
+                if caption
+                else ""
+            )
+            + "</figure>"
         )
     return f'<p class="card">{html.escape(slide["text"], quote=False)}</p>'

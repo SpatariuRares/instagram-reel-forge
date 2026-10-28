@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import motion
 from .assets import music, sync
-from .compose import ROOT_DURATION, compose, explain, explain_reel, fill, fit_reel
+from .compose import ILLUSTRATIONS, ROOT_DURATION, compose, explain, explain_reel, fill, fit_reel
 from .content import EXPLAINER, EXPLAINERS, composed, first_scene, templates_of
 from .cover import variant_index
 from .paths import CONTENT, OUT, TEMPLATES
@@ -34,6 +34,12 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
             sync(project, None, [], post["hook_text"])
             poses = FIXED_POSES + tuple(slide["pose"] for slide in post["slides"])
             dress(project, post.get("outfit", BASE_OUTFIT), poses)
+            illustrations = project / ILLUSTRATIONS
+            shutil.rmtree(illustrations, ignore_errors=True)
+            if post["images"]:
+                illustrations.mkdir(parents=True)
+            for image in post["images"]:
+                shutil.copy(image, illustrations / image.name)
             fill(project, post, [])
             if kind == EXPLAINER:
                 explain(project, post["slides"])

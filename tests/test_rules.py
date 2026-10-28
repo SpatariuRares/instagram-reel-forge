@@ -32,7 +32,7 @@ class ExplainerProblemsTest(unittest.TestCase):
                 "slide 1 (Quante sono): 1.300 non è nei fatti della ricerca",
                 "slide 2 (Quante sono): la fonte non è tra i fatti di research in facts.json",
                 "slide 3 (Dal 2025): 2025, 2025 non è nei fatti della ricerca",
-                "slide 4 (Due contenuti): manca un contenuto solo tra text, items e value",
+                "slide 4 (Due contenuti): manca un contenuto solo tra text, items, value e image",
                 "slide 5 (Troppe parole): nel reel non si legge in 9 secondi",
                 "slide 6 (Di nuovo): la stessa posa della slide prima",
             ],
@@ -57,6 +57,36 @@ class ExplainerProblemsTest(unittest.TestCase):
                 "slide 3 (Tre): «salta» non è una posa né un'espressione",
             ],
         )
+
+    def test_an_illustration_is_a_content_like_the_others(self) -> None:
+        drawing = {"tag": "Il taglio", "title": "A pezzi", "image": "forbici.png", "pose": "pensa"}
+        captioned = dict(drawing, caption="La bandiera tagliata a strisce", pose="spiega")
+        self.assertEqual(rules.explainer_problems([drawing, captioned], FACTS, 40), [])
+        self.assertEqual(
+            rules.explainer_problems(
+                [
+                    dict(drawing, image="../segreti.png", title="Fuori"),
+                    dict(drawing, image="forbici.gif", title="Formato", pose="spiega"),
+                    dict(drawing, caption="parola " * 13, title="Lunga"),
+                    dict(drawing, text="E un testo.", title="Due", pose="spiega"),
+                    dict(drawing, caption="Ne restano 1.300", title="Cifra"),
+                ],
+                FACTS,
+                40,
+            ),
+            [
+                "slide 1 (Fuori): «image» è il nome di un file nella cartella del post",
+                "slide 2 (Formato): «image» è un PNG, un JPEG o un WebP",
+                "slide 3 (Lunga): «caption» oltre 12 parole",
+                "slide 4 (Due): manca un contenuto solo tra text, items, value e image",
+                "slide 5 (Cifra): 1.300 non è nei fatti della ricerca",
+            ],
+        )
+
+    def test_the_caption_of_an_illustration_takes_reading_time(self) -> None:
+        drawing = {"tag": "Il taglio", "title": "A pezzi", "image": "forbici.png", "pose": "pensa"}
+        # Un secondo d'entrata, poi 6 parole al secondo: titolo e didascalia, 2 + 28 parole.
+        self.assertEqual(rules.reading_seconds(dict(drawing, caption="parola " * 28)), 6)
 
     def test_the_reel_stays_within_the_chosen_length(self) -> None:
         text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
