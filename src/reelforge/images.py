@@ -27,13 +27,16 @@ API_KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY")
 LOGGED_IN = "Logged in using ChatGPT"
 # Lo stile delle illustrazioni: il tratto della presentatrice (il suo foglio va allegato solo per
 # quello), nessuna persona, niente scritte né marchi, e il fondo bianco della card che le ospita.
+# Un disegno è un asset della libreria, non di un post solo: mostra il concetto, e il testo del
+# post lo mette la card.
 ILLUSTRATION_STYLE = (
     "The attached image is ONLY a reference for the drawing style: modern flat 2D illustration, "
     "bold clean black outlines, simple cel shading with at most one shadow tone, crisp vector "
     "look. Do NOT draw the character from the reference, and draw no people at all. No text, no "
     "letters, no numbers, no logos, no brand marks. Square image, one centered illustration with "
     "generous empty margin around it, on a plain pure white background. Do not use lime or "
-    "yellow-green.\n\nSUBJECT: "
+    "yellow-green. It is a reusable stock asset: draw the general idea, with no detail tied to "
+    "one specific date, event or post.\n\nSUBJECT: "
 )
 
 
