@@ -1,0 +1,24 @@
+/* La copertina: marchio in alto, l'Italia della presentazione (social/assets/geo/regions/layouts.json,
+   ITALIA) sotto l'aggancio, la presentatrice che saluta, «Scorri» e l'adesivo in fondo. */
+.body {
+  position: relative;
+}
+.cover-presenter {
+  position: absolute;
+  left: 70px;
+  top: 170px;
+  height: 570px;
+}
+&#p1 {
+  justify-content: flex-start;
+  gap: 0;
+}
+&#p1 .top,
+&#p1 .body,
+&#p1 .foot {
+  position: relative;
+  z-index: 1;
+}
+&#p1 .body {
+  margin-top: var(--body-mt, auto);
+}

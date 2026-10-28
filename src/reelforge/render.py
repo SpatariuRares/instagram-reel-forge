@@ -1,0 +1,143 @@
+"""Da copy.json ai progetti HyperFrames in out/<cf>/, uno per formato (fill), poi il reel in MP4,
+le slide in JPEG e la didascalia (render); l'anteprima dei modelli (sync)."""
+
+import json
+import math
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from blocks import CATALOG, ILLUSTRATIONS
+
+from . import compose, motion
+from .assets import music, sync
+from .content import composed
+from .cover import variant_index
+from .models import MODELS, model_of
+from .paths import CONTENT, FORMATS, OUT, PREVIEW
+from .presenter import BASE_OUTFIT, dress
+
+# I due formati di un post, il carosello per primo e poi il reel: un progetto ciascuno.
+CAROUSEL, REEL = "carousel", "reel"
+# I file di HyperFrames di un formato, copiati nel progetto; la pagina la scrive compose.
+PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
+
+
+def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
+    """Il post di content/<cf>/ nei suoi due formati, in out/<cf>/carousel/ e out/<cf>/reel/:
+    i blocchi che sceglie il suo modello, coi testi composti; una prova legge e scrive tutto in
+    examples/<nome>/."""
+    post = composed(cf, content)
+    model = model_of(post)
+    # La copertina: la sagoma della regione del gancio, o l'Italia intera senza regione.
+    region = post.get("region_key")
+    variant = variant_index(cf, region, content) if "region_key" in post else 0
+    for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, model.reel(post))):
+        project = out / cf / format
+        project.mkdir(parents=True, exist_ok=True)
+        for name in PROJECT_FILES:
+            shutil.copy(FORMATS / format / name, project / name)
+        sync(project, region, post.get("points", []), post["hook_text"], variant)
+        poses = tuple(
+            dict.fromkeys(
+                pose
+                for slide in slides
+                for pose in (*CATALOG[slide["kind"]].poses, *filter(None, [slide.get("pose")]))
+            )
+        )
+        if poses:
+            dress(project, post.get("outfit", BASE_OUTFIT), poses)
+        if "images" in post:
+            # Le illustrazioni approvate stanno accanto a copy.json (content.composed).
+            illustrations = project / ILLUSTRATIONS
+            shutil.rmtree(illustrations, ignore_errors=True)
+            if post["images"]:
+                illustrations.mkdir(parents=True)
+            for image in post["images"]:
+                shutil.copy(image, illustrations / image.name)
+        if format == CAROUSEL:
+            compose.carousel(project, post, slides)
+        else:
+            music(project, cf, math.ceil(compose.reel(project, post, slides, model)))
+        print(project)
+
+
+def preview() -> None:
+    """L'anteprima dei modelli: i post d'esempio di anteprima/, con tutti i blocchi del catalogo,
+    nei due formati in out/anteprima/<modello>/, da aprire con `npx hyperframes preview`."""
+    for model in MODELS:
+        prepare(model.name, PREVIEW, OUT / "anteprima")
+
+
+def hyperframes(project: Path, *args: str) -> None:
+    subprocess.run(
+        ["npx", "--yes", "hyperframes", *args], cwd=project, check=True, capture_output=True
+    )
+
+
+def layout_problems(report: dict) -> list[str]:
+    """I testi tagliati o fuori posto che il controllo di HyperFrames segnala come avvisi, non
+    solo come errori: per esempio la card del reel di una spiegazione che non sta nella sua fascia,
+    sopra la presentatrice. Gli `info` sono gli ingressi animati, che passano."""
+    return [
+        f"{finding['time']:.1f} s, {finding.get('selector', '')}: {finding['message']}"
+        for finding in report.get("layout", {}).get("findings", [])
+        if finding["severity"] in ("warning", "error")
+    ]
+
+
+def clear_slides(folder: Path) -> None:
+    """Toglie le slide della resa di prima: se il post ne ha meno, quelle in più resterebbero, e la
+    coda carica tutte le post-N.jpg della cartella."""
+    for slide in folder.glob("post-*.jpg"):
+        slide.unlink()
+
+
+def render(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
+    """Il reel in MP4, le slide in JPEG (l'API di Instagram vuole JPEG) e la didascalia."""
+    folder = out / cf
+    post = composed(cf, content)
+    for format in (CAROUSEL, REEL):
+        check = subprocess.run(
+            ["npx", "--yes", "hyperframes", "check", "--json"],
+            cwd=folder / format,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if check.returncode != 0:
+            sys.exit(
+                f"{cf}/{format}: il controllo di HyperFrames non passa "
+                "(vedi .hyperframes/artifacts/checks/)"
+            )
+        problems = layout_problems(json.loads(check.stdout))
+        if problems:
+            sys.exit(f"{cf}/{format}: qualcosa esce dal suo riquadro\n" + "\n".join(problems))
+    carousel, reel = folder / CAROUSEL, folder / REEL
+    hyperframes(reel, "render", "--output", str(folder / "reel.mp4"))
+    slow = motion.problems(motion.motion(folder / "reel.mp4"))
+    if slow:
+        sys.exit(f"{cf}/reel: troppo lento (auxio_social/motion.py)\n" + "\n".join(slow))
+    # Una slide al secondo: si fotografa a metà di ognuna.
+    seconds = int(compose.ROOT_DURATION.search((carousel / "index.html").read_text())[2])
+    snapshots = carousel / ".hyperframes/slides"
+    times = ",".join(f"{n + 0.5}" for n in range(seconds))
+    hyperframes(carousel, "snapshot", "--at", times, "--no-end", "--output", str(snapshots))
+    clear_slides(folder)
+    for number, png in enumerate(sorted(snapshots.glob("frame-*.png")), start=1):
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                str(png),
+                "-q:v",
+                "2",
+                str(folder / f"post-{number}.jpg"),
+            ],
+            check=True,
+        )
+    (folder / "caption.txt").write_text(post["caption"] + "\n")

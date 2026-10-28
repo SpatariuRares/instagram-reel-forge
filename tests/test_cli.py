@@ -1,0 +1,175 @@
+"""I comandi di build.py: una prova (--esempio) non tocca mai content/ e out/ dei post veri."""
+
+import contextlib
+import io
+import unittest
+from datetime import date, time
+from pathlib import Path
+from unittest import mock
+
+import build
+from auxio_social.bucket import StoreError
+from auxio_social.paths import CONTENT, EXAMPLES, OUT
+
+
+class ExampleTest(unittest.TestCase):
+    def run_render(self, *argv: str) -> list:
+        calls = []
+        with (
+            mock.patch.object(build, "prepare", lambda *a: calls.append(("prepare", *a))),
+            mock.patch.object(build, "render", lambda *a: calls.append(("render", *a))),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            build.main(list(argv))
+        return calls
+
+    def test_an_example_reads_and_writes_only_in_examples(self) -> None:
+        self.assertEqual(
+            self.run_render("render", "prova", "--esempio"),
+            [("prepare", "prova", EXAMPLES, EXAMPLES), ("render", "prova", EXAMPLES, EXAMPLES)],
+        )
+
+    def test_a_real_post_stays_in_content_and_out(self) -> None:
+        self.assertEqual(
+            self.run_render("render", "00000000001"),
+            [("prepare", "00000000001", CONTENT, OUT), ("render", "00000000001", CONTENT, OUT)],
+        )
+
+    def test_the_studio_renders_on_the_folders_it_reads(self) -> None:
+        # Da un worktree lo studio legge content/ e out/ del checkout principale: la resa lì.
+        self.assertEqual(
+            self.run_render("render", "00000000001", "--content=/main/content", "--out=/main/out"),
+            [
+                ("prepare", "00000000001", Path("/main/content"), Path("/main/out")),
+                ("render", "00000000001", Path("/main/content"), Path("/main/out")),
+            ],
+        )
+
+    def test_check_reads_the_texts_of_an_example_without_touching_the_templates(self) -> None:
+        calls = []
+        with (
+            mock.patch.object(build, "composed", lambda *a: calls.append(a)),
+            mock.patch.object(build, "check_times", lambda *a: calls.append(("times", *a))),
+            mock.patch.object(build, "prepare", lambda *a: self.fail("check non copia i modelli")),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            build.main(["check", "prova", "--esempio"])
+        self.assertEqual(calls, [("prova", EXAMPLES), ("times", "prova", EXAMPLES)])
+
+    def test_check_also_reads_the_times_of_the_post_in_the_calendar(self) -> None:
+        calls = []
+        with (
+            mock.patch.object(build, "composed", lambda *a: None),
+            mock.patch.object(build, "check_times", lambda *a: calls.append(a)),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            build.main(["check", "00000000001"])
+        self.assertEqual(calls, [("00000000001", CONTENT)])
+
+
+class QueueCommandTest(unittest.TestCase):
+    def test_queue_reads_the_two_days(self) -> None:
+        calls = []
+        with mock.patch.object(build, "write_queue", lambda *a: calls.append(a)):
+            build.main(["queue", "2026-11-20", "2026-11-26"])
+        self.assertEqual(calls, [(date(2026, 11, 20), date(2026, 11, 26))])
+
+    def test_queue_stops_on_a_day_that_is_not_a_date(self) -> None:
+        with (
+            mock.patch.object(build, "write_queue", lambda *a: self.fail("niente coda")),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            build.main(["queue", "20/11", "2026-11-26"])
+        self.assertIn("scrivi le due date", str(stop.exception.code))
+
+    def test_queue_of_a_post_without_its_hour_asks_for_the_hour_not_for_dates(self) -> None:
+        with (
+            mock.patch.object(build, "write_queue", lambda *a: self.fail("niente coda")),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            build.main(["queue", "00000000001", "2026-11-25"])
+        self.assertIn("manca l'ora", str(stop.exception.code))
+        self.assertNotIn("le due date", str(stop.exception.code))
+
+    def test_plan_stops_on_a_day_that_is_not_a_date(self) -> None:
+        with (
+            mock.patch.object(build, "write_plan", lambda *a: self.fail("niente piano")),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            build.main(["plan", "2026-11-13", "26/11"])
+        self.assertIn("scrivi le due date", str(stop.exception.code))
+
+    def test_queue_of_a_post_reads_the_day_and_the_hours_of_reel_and_carousel(self) -> None:
+        calls = []
+        with mock.patch.object(build, "write_off_calendar", lambda *a: calls.append(a)):
+            build.main(["queue", "00000000001", "2026-11-25", "13:00", "20:15"])
+            build.main(["queue", "cos-e-una-startup", "2026-11-25", "09:00"])
+        self.assertEqual(
+            calls,
+            [
+                ("00000000001", date(2026, 11, 25), (time(13, 0), time(20, 15))),
+                ("cos-e-una-startup", date(2026, 11, 25), (time(9, 0),)),
+            ],
+        )
+
+    def test_queue_of_a_post_stops_on_an_hour_that_is_not_an_hour(self) -> None:
+        with (
+            mock.patch.object(build, "write_off_calendar", lambda *a: self.fail("niente coda")),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            build.main(["queue", "00000000001", "2026-11-25", "13", "20:15"])
+        self.assertIn("scrivi il giorno come 2026-11-25 e le ore come 12:30", stop.exception.code)
+
+
+class PublishedCommandTest(unittest.TestCase):
+    def run_published(self, *argv: str) -> list:
+        calls = []
+        with mock.patch.object(build, "check_published", lambda *a, **k: calls.append((a, k))):
+            build.main(["published", *argv])
+        return calls
+
+    def test_published_reads_one_day_or_two_and_cleans_only_on_request(self) -> None:
+        day, other = date(2026, 11, 20), date(2026, 11, 22)
+        self.assertEqual(self.run_published("2026-11-20"), [((day, day), {"cleanup": False})])
+        self.assertEqual(
+            self.run_published("2026-11-20", "2026-11-22", "--pulisci"),
+            [((day, other), {"cleanup": True})],
+        )
+
+    def test_published_without_days_reads_yesterday(self) -> None:
+        [((first, last), _)] = self.run_published()
+        self.assertEqual(first, last)
+        self.assertEqual(first, build.yesterday())
+
+    def test_published_stops_on_a_day_that_is_not_a_date(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.run_published("ieri")
+        self.assertIn("scrivi i giorni come 2026-11-20", str(stop.exception.code))
+
+
+class StoreErrorTest(unittest.TestCase):
+    """R2 che rifiuta o non risponde: queue e published si fermano col codice di R2, senza
+    traceback né credenziali."""
+
+    @staticmethod
+    def refused(*_, **__) -> None:
+        raise StoreError("AccessDenied")
+
+    def test_queue_and_published_stop_with_the_code_of_r2(self) -> None:
+        commands = [
+            ("write_queue", ["queue", "2026-11-20", "2026-11-26"]),
+            ("write_off_calendar", ["queue", "00000000001", "2026-11-25", "13:00"]),
+            ("check_published", ["published", "2026-11-20", "--pulisci"]),
+        ]
+        for name, argv in commands:
+            with (
+                self.subTest(argv=argv),
+                mock.patch.object(build, name, self.refused),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                build.main(argv)
+            self.assertEqual(
+                stop.exception.code,
+                "R2 ha rifiutato la richiesta o non risponde (AccessDenied): controlla le chiavi "
+                "R2_* e i bucket nel .env della root (ADR-0013), poi rilancia",
+            )

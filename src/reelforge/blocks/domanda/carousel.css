@@ -1,0 +1,18 @@
+/* Una domanda sola, a tutta pagina, prima della risposta. */
+.question {
+  position: relative;
+  font-size: 136px;
+  line-height: 0.98;
+}
+.ghost-mark {
+  position: absolute;
+  right: -60px;
+  bottom: -260px;
+  font-size: 1300px;
+  line-height: 1;
+  opacity: 0.1;
+}
+&.slide--ink .swipe {
+  background: var(--color-accent);
+  color: var(--color-action);
+}
