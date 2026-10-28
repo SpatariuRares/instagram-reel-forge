@@ -8,10 +8,11 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from blocks import CATALOG
 from blocks.copertina import SECONDS as COVER_SECONDS
 from blocks.gancio import HOOK_SECONDS, hook_seconds
 
-from .models import EXPLAINER
+from .models import EXPLAINER, SPIEGAZIONE
 from .paths import CONTENT, DRAFTS, post_folder
 from .rules import explainer_problems, slides_of
 
@@ -39,12 +40,16 @@ EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
 def first_scene(copy: dict | None) -> float:
     """Quanto dura la prima scena del reel, in secondi, da copy.json (anche non composto): il
     gancio di una startup, lungo il tempo di leggerlo senza le emoji (blocks/gancio, lo stesso della
-    resa), o la copertina fissa di una spiegazione. La usa la copertina della coda. Senza copy.json
-    (None: un giorno che il calendario non ha) la più corta, che va bene per ogni reel; con un
-    copy.json senza gancio, la copertina fissa, come per una spiegazione."""
+    resa), o la copertina di una spiegazione, quella fissa o l'immagine che la fa (lo dice il suo
+    blocco). La usa la copertina della coda. Senza copy.json (None: un giorno che il calendario non
+    ha) la più corta, che va bene per ogni reel; con un copy.json senza gancio, la copertina fissa,
+    come per una spiegazione."""
     if copy is None:
         return min(HOOK_SECONDS[0], COVER_SECONDS)
-    if copy.get("format") == EXPLAINER or not copy.get("hook"):
+    if copy.get("format") == EXPLAINER:
+        cover = SPIEGAZIONE.reel(copy)[0]
+        return CATALOG[cover["kind"]].seconds(cover, copy)
+    if not copy.get("hook"):
         return COVER_SECONDS
     return hook_seconds(_hook_text(copy["hook"]))
 

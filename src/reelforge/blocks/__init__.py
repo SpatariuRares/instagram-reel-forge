@@ -14,7 +14,7 @@ import importlib
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 from urllib.parse import urlsplit
 
 from auxio_social.texts import MAX_WORDS, too_long, unknown_numbers
@@ -36,6 +36,10 @@ SLOT = re.compile(
 )
 # Dove la resa copia le illustrazioni di una spiegazione, dentro il progetto.
 ILLUSTRATIONS = "assets/illustrations"
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+# Un'immagine che ha già dentro la presentatrice (un meme): la slide non la mostra una seconda volta
+# (README, «Le immagini a tutta pagina»).
+IMAGE_HAS_PRESENTER = "image_has_presenter"
 
 
 @dataclass(frozen=True)
@@ -60,6 +64,18 @@ class Fill:
 
 
 def no_problems(slide: dict, check: Check) -> list[str]:
+    return []
+
+
+def image_problems(slide: dict, where: str) -> list[str]:
+    """Le regole dell'immagine di una slide (`image`): solo il nome di un PNG, un JPEG o un WebP
+    della cartella del post, dove lo cerca `content.composed`; la resa lo copia da lì, mai da
+    altrove."""
+    image = str(slide["image"])
+    if PurePath(image).name != image or image.startswith("."):
+        return [f"{where}: «image» è il nome di un file nella cartella del post"]
+    if PurePath(image).suffix.lower() not in IMAGE_SUFFIXES:
+        return [f"{where}: «image» è un PNG, un JPEG o un WebP"]
     return []
 
 
@@ -131,6 +147,9 @@ class Block:
     themes: tuple[str, ...] = ()
     # Al più una volta nel post.
     once: bool = False
+    # Può aprire il post: come prima slide fa da copertina, al posto di quella del modello
+    # (models.py), e la sua resa lo sa dal campo `cover` che le aggiunge il modello.
+    opens: bool = False
     # I campi che la slide deve avere, e il tetto di parole dei suoi testi.
     fields: tuple[str, ...] = ()
     words: Mapping[str, int] = field(default_factory=lambda: MAX_WORDS)

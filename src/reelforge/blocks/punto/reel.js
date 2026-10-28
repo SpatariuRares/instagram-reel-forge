@@ -28,8 +28,12 @@ blocks.punto = (scene) => {
       );
     }
   }
-  enter(q('.presenter'), at + 0.3);
-  for (let t = at + 2.5; t < at + seconds - 0.8; t += 2.5) hop(q('.presenter'), t);
+  // La presentatrice, se la slide la mostra (`"presenter": false` la toglie).
+  const presenter = q('.presenter');
+  if (presenter) {
+    enter(presenter, at + 0.3);
+    for (let t = at + 2.5; t < at + seconds - 0.8; t += 2.5) hop(presenter, t);
+  }
   if (seconds >= 4) tl.to(card, { rotation: 1, scale: 1.02, duration: 0.35, ease: 'back.out(3)' }, at + seconds - 1.3);
   tl.fromTo(q('.ghost'), { rotation: 0 }, { rotation: -14, duration: seconds, ease: 'none' }, at);
 };

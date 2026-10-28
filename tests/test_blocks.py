@@ -71,6 +71,7 @@ class CatalogTest(unittest.TestCase):
             ("foto", {"photo": 2}, "foto"),
             ("punto", dict(FIGURE, pose="ciao"), "copertina e chiusura"),
             ("chi", {"theme": "nero"}, "sempre «chiaro»"),
+            ("immagine", {"image": "meme.png", "title": "Il piano", "pose": "pensa"}, "pose"),
         ]
         for name, slide, problem in cases:
             with self.subTest(name):
@@ -111,6 +112,29 @@ class ModelsTest(unittest.TestCase):
             ],
         )
 
+    def test_a_first_image_is_the_cover_of_an_explainer(self) -> None:
+        meme = {"kind": "immagine", "image": "meme.png", "title": "EU Inc, il piano"}
+        post = {"format": models.EXPLAINER, "slides": [meme, {"pose": "spiega"}, dict(meme)]}
+        for format in FORMATS:
+            slides = getattr(models.SPIEGAZIONE, format)(post)
+            with self.subTest(format):
+                self.assertEqual(
+                    [slide["kind"] for slide in slides],
+                    ["immagine", "punto", "immagine", "chiusura"],
+                )
+                # La copertina su lime; le slide dopo coi fondi a turno, dal primo, come prima.
+                self.assertEqual(slides[0], dict(meme, cover=True, theme="lime"))
+                self.assertEqual([s["theme"] for s in slides[1:3]], ["chiaro", "nero"])
+                self.assertNotIn("cover", slides[2])
+        # Una prima slide che non apre il post lascia la copertina con l'Italia.
+        later = dict(post, slides=[{"pose": "spiega"}, meme])
+        self.assertEqual(models.SPIEGAZIONE.carousel(later)[0], {"kind": "copertina"})
+
+    def test_a_slide_can_choose_the_side_of_the_presenter(self) -> None:
+        post = {"format": models.EXPLAINER, "slides": [{"side": "sinistra"}, {}, {}]}
+        sides = [slide["side"] for slide in models.SPIEGAZIONE.carousel(post)[1:-1]]
+        self.assertEqual(sides, ["sinistra", "sinistra", "destra"])
+
     def test_the_previews_pass_the_rules_and_show_every_block(self) -> None:
         shown = set()
         for model in models.MODELS:
@@ -123,6 +147,9 @@ class ModelsTest(unittest.TestCase):
         post = {"format": models.EXPLAINER, "slides": [dict(FIGURE)]}
         # Copertina 3, la cifra 4 (il minimo), chiusura 3.
         self.assertEqual(models.SPIEGAZIONE.reel_seconds(post), 10)
+        # Un'immagine come copertina resta 4 secondi.
+        meme = {"kind": "immagine", "image": "meme.png", "title": "Il piano"}
+        self.assertEqual(models.SPIEGAZIONE.reel_seconds(dict(post, slides=[meme, FIGURE])), 11)
 
 
 if __name__ == "__main__":

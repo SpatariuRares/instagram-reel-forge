@@ -12,9 +12,13 @@ from blocks import CATALOG
 EXPLAINER = "explainer"
 # Senza `slides` in copy.json, le slide di sempre di una startup; il reel ha sempre queste scene.
 DEFAULT_SLIDES = ({"kind": "gancio"}, {"kind": "chi"}, {"kind": "dove"}, {"kind": "sito"})
-# I fondi dei punti di una spiegazione, a turno, e il lato della presentatrice, alterno.
+# Il blocco di una slide di una spiegazione che non ne sceglie uno (`kind`).
+POINT = "punto"
+# I fondi delle slide di una spiegazione, a turno, e il lato della presentatrice, alterno; la
+# copertina sempre su lime.
 POINT_THEMES = ("chiaro", "nero", "tenue")
 SIDES = ("destra", "sinistra")
+COVER_THEME = "lime"
 
 
 @dataclass(frozen=True)
@@ -36,13 +40,20 @@ class Model:
         return sum(CATALOG[scene["kind"]].seconds(scene, post) for scene in self.reel(post))
 
 
-def points(post: dict) -> list[dict]:
-    """I punti di una spiegazione, uno per slide di copy.json, coi fondi a turno e la
-    presentatrice a destra e a sinistra."""
-    return [
-        dict(slide, kind="punto", theme=POINT_THEMES[n % 3], side=SIDES[n % 2])
-        for n, slide in enumerate(post["slides"])
+def explained(post: dict) -> list[dict]:
+    """Le slide di una spiegazione: la copertina, una per voce di `slides` di copy.json (un punto,
+    se non sceglie un altro blocco), coi fondi a turno e la presentatrice a destra e a sinistra se
+    la slide non sceglie il lato, e la chiusura. Una prima slide di un blocco che può aprire il post
+    (un'immagine) è la copertina, su lime, al posto di `copertina`."""
+    slides = [{"kind": POINT, **slide} for slide in post.get("slides", [])]
+    cover = {"kind": "copertina"}
+    if slides and getattr(CATALOG.get(slides[0]["kind"]), "opens", False):
+        cover = dict(slides.pop(0), cover=True, theme=COVER_THEME)
+    middle = [
+        {"side": SIDES[n % 2], **slide, "theme": POINT_THEMES[n % 3]}
+        for n, slide in enumerate(slides)
     ]
+    return [cover, *middle, {"kind": "chiusura"}]
 
 
 STARTUP = Model(
@@ -55,8 +66,9 @@ STARTUP = Model(
 )
 SPIEGAZIONE = Model(
     name="spiegazione",
-    carousel=lambda post: [{"kind": "copertina"}, *points(post), {"kind": "chiusura"}],
-    reel=lambda post: [{"kind": "copertina"}, *points(post), {"kind": "chiusura"}],
+    carousel=explained,
+    reel=explained,
+    kinds=(POINT, "immagine"),
     music_track=4,
 )
 MODELS = (STARTUP, SPIEGAZIONE)

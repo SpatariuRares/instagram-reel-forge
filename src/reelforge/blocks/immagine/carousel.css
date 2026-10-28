@@ -1,0 +1,34 @@
+/* L'immagine a tutta larghezza: il marchio con l'etichetta, piccoli, poi il titolo e l'immagine,
+   che prende tutto lo spazio che resta. Esce dai margini fino a 34 px dal bordo: la griglia del
+   profilo taglia 34 px per lato dei post 4:5 (1080 px su 1012), e lì l'immagine si vede ancora
+   intera. Il titolo breve (blocks/immagine) sta su una riga; uno largo, tutto maiuscolo, va a capo
+   e l'immagine si stringe, invece di uscire dal bordo. */
+&.slide {
+  justify-content: flex-start;
+  gap: 36px;
+}
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.lead .tag {
+  padding: 10px 22px;
+  font-size: 28px;
+}
+.tag:empty {
+  display: none;
+}
+.title {
+  line-height: 1.05;
+}
+.picture {
+  flex: 1;
+  min-height: 0;
+  width: 1012px;
+  margin: 0 -62px;
+  object-fit: contain;
+}
+.foot {
+  margin-top: 0;
+}

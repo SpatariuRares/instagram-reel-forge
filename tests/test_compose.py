@@ -122,6 +122,68 @@ class IllustrationTest(unittest.TestCase):
             self.assertNotIn("Un pezzo dell'azienda", source)
 
 
+class ImageTest(unittest.TestCase):
+    """Un'immagine a tutta larghezza: come prima slide è la copertina, con l'etichetta del post e
+    «Scorri» nel carosello; dentro il post, solo il suo titolo e la sua etichetta."""
+
+    MEME = {"kind": "immagine", "image": "meme.png", "title": "EU Inc, il piano"}
+    POST = explainer(
+        dict(MEME, image_has_presenter=True),
+        {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"},
+        {"kind": "immagine", "image": "carta.webp", "title": "Poi"},
+    ) | {"tag_hook": "Da sapere & basta"}
+
+    def test_the_cover_is_the_image_instead_of_italy(self) -> None:
+        source = carousel(self.POST)
+        self.assertNotIn('data-block="copertina"', source)
+        self.assertEqual(source.count('<section data-block="immagine"'), 2)
+        self.assertIn('src="assets/illustrations/meme.png"', source)
+        self.assertIn('src="assets/illustrations/carta.webp"', source)
+        self.assertIn('class="title display">EU Inc, il piano</h2>', source)
+        # L'etichetta del post nella copertina; «Scorri» solo lì; la slide dopo senza etichetta.
+        self.assertIn('class="tag">Da sapere &amp; basta</span>', source)
+        self.assertIn('class="tag"></span>', source)
+        self.assertEqual(source.count("Scorri →"), 1)
+        self.assertNotIn("<!-- cover -->", source)
+        self.assertIn('class="slide slide--lime clip"', source)
+        for n in range(1, 5):
+            self.assertIn(f'class="count">{n}/4<', source)
+
+    def test_the_reel_opens_on_the_image_for_four_seconds(self) -> None:
+        total, source = reel(self.POST)
+        # L'immagine 4 s, il punto 4, l'immagine dopo 4, la chiusura 3.
+        self.assertEqual(total, 15)
+        self.assertRegex(source, r'data-block="immagine"[^>]*data-start="0" data-duration="4"')
+        self.assertRegex(source, r'data-block="immagine"[^>]*data-start="8" data-duration="4"')
+        self.assertNotIn('data-block="copertina"', source)
+        self.assertNotIn("Scorri", source)
+        self.assertEqual(source.count("blocks.immagine = "), 1)
+        self.assertEqual(content.first_scene(self.POST), 4)
+
+
+class NoPresenterTest(unittest.TestCase):
+    """Una slide senza la presentatrice (`"presenter": false`): la card prende tutto il posto."""
+
+    POST = explainer(
+        {
+            "tag": "In breve",
+            "title": "Il piano",
+            "image": "meme.png",
+            "image_has_presenter": True,
+            "presenter": False,
+        },
+        {"tag": "Poi", "title": "Senza", "text": "Si vede.", "pose": "spiega"},
+    )
+
+    def test_both_formats_drop_the_presenter_of_that_slide_only(self) -> None:
+        for format, source in (("carousel", carousel(self.POST)), ("reel", reel(self.POST)[1])):
+            with self.subTest(format):
+                points = source.split('<section data-block="punto"')[1:]
+                self.assertNotIn('class="presenter', points[0])
+                self.assertIn('src="assets/presenter/spiega.png"', points[1])
+                self.assertIn('src="assets/illustrations/meme.png"', points[0])
+
+
 class BustTest(unittest.TestCase):
     """Un'espressione a mezzo busto: sotto la card nel carosello, appoggiata al fondo nel reel."""
 

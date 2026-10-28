@@ -8,7 +8,7 @@ import sys
 
 from blocks import CATALOG, THEME_CLASSES, Check
 
-from .models import DEFAULT_SLIDES, SPIEGAZIONE, STARTUP
+from .models import DEFAULT_SLIDES, POINT, SPIEGAZIONE, STARTUP
 from .texts import by_source
 
 MAX_SLIDES = 10  # il limite di Instagram per un carosello
@@ -68,15 +68,21 @@ def slide_problems(slides: list[dict], post: dict) -> list[str]:
 
 
 def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) -> list[str]:
-    """Le regole del modello «spiegazione»: quelle di ogni punto (blocks/punto), mai la stessa
-    posa di fila, poi il reel intero entro `max_seconds`."""
+    """Le regole del modello «spiegazione»: ogni slide un blocco tra i suoi (un punto, se non lo
+    sceglie), con le regole del blocco (mai la stessa posa di fila), poi il reel intero entro
+    `max_seconds`."""
     research = by_source(facts)
-    point = CATALOG["punto"]
     problems = []
     for n, slide in enumerate(slides, start=1):
         where = f"slide {n} ({slide.get('title', '')})"
+        kind = slide.get("kind", POINT)
+        if kind not in SPIEGAZIONE.kinds:
+            problems.append(
+                f"{where}: tipo «{kind}» sconosciuto, sono {', '.join(SPIEGAZIONE.kinds)}"
+            )
+            continue
         previous = slides[n - 2] if n > 1 else None
-        problems += point.problems_of(slide, Check(where, research, previous=previous))
+        problems += CATALOG[kind].problems_of(slide, Check(where, research, previous=previous))
     if not problems and (seconds := reel_seconds(slides)) > max_seconds:
         problems.append(
             f"il reel dura {seconds} secondi, oltre i {max_seconds} di reel_seconds: "
@@ -103,7 +109,8 @@ def slide_themes(slides: list[dict]) -> list[str]:
 
 
 def reel_seconds(slides: list[dict]) -> int:
-    """Quanto dura il reel della spiegazione: copertina, una scena per slide e chiusura."""
+    """Quanto dura il reel della spiegazione: la copertina (o l'immagine che la fa), una scena per
+    slide e la chiusura."""
     return SPIEGAZIONE.reel_seconds({"slides": slides})
 
 

@@ -164,6 +164,9 @@ class FirstSceneTest(unittest.TestCase):
             # Un copy.json senza gancio, o una spiegazione: la copertina fissa.
             ({}, 3),
             ({"format": "explainer", "hook": hook}, 3),
+            # Una spiegazione che si apre con un'immagine: la sua scena.
+            ({"format": "explainer", "slides": [{"kind": "immagine", "image": "m.png"}]}, 4),
+            ({"format": "explainer", "slides": [{"pose": "spiega"}]}, 3),
             # Il gancio di una startup, senza l'emoji: 14 parole arrivano al massimo.
             ({"hook": hook}, 4),
             ({"hook": "Lampade da sole? 💡"}, 3),

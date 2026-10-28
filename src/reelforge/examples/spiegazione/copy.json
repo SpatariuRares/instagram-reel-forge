@@ -36,6 +36,13 @@
       "title": "Si matura col tempo",
       "text": "Le opzioni diventano tue un po' alla volta, se resti in azienda.",
       "pose": "sorpresa"
+    },
+    {
+      "kind": "immagine",
+      "tag": "Chi spiega",
+      "title": "Le sue pose",
+      "image": "pose.webp",
+      "image_has_presenter": true
     }
   ]
 }

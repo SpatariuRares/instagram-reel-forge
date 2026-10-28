@@ -1,0 +1,22 @@
+/* L'immagine a tutta larghezza della zona sicura (il 6% ai lati, 65 px), sotto l'etichetta e il
+   titolo: la fascia finisce dove parte quella bassa di Instagram, e l'immagine prende lo spazio che
+   resta, senza tagli. Il titolo breve (blocks/immagine) sta su una riga; uno largo, tutto
+   maiuscolo, va a capo e l'immagine si stringe, invece di uscire dal bordo. */
+.picture-band {
+  left: 65px;
+  right: 65px;
+  gap: 36px;
+}
+.tag:empty {
+  display: none;
+}
+.title {
+  font-size: 120px;
+  line-height: 1.05;
+}
+.picture {
+  flex: 0 1 auto;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+}

@@ -84,6 +84,75 @@ class ExplainerProblemsTest(unittest.TestCase):
             ],
         )
 
+    def test_a_slide_shows_the_presenter_once(self) -> None:
+        meme = {"tag": "In breve", "title": "Il piano", "image": "meme.png", "pose": "pensa"}
+        alone = {"tag": "In breve", "title": "Il piano", "image": "meme.png", "presenter": False}
+        self.assertEqual(
+            rules.explainer_problems(
+                [
+                    dict(meme, image_has_presenter=True),
+                    dict(alone, image_has_presenter=True, title="Da sola"),
+                    dict(alone, title="Senza posa"),
+                    dict(meme, title="Lato", side="sopra", pose="spiega"),
+                    dict(meme, title="Sì o no", presenter="no", pose="indica"),
+                    {
+                        "tag": "Cos'è",
+                        "title": "Testo",
+                        "text": "Una legge.",
+                        "image_has_presenter": True,
+                    },
+                ],
+                FACTS,
+                60,
+            ),
+            [
+                "slide 1 (Il piano): la presentatrice è già nell'immagine e una slide la mostra "
+                'una volta sola: scrivi "presenter": false',
+                "slide 4 (Lato): «side» è destra o sinistra",
+                "slide 5 (Sì o no): «presenter» è true o false",
+                "slide 6 (Testo): manca pose",
+            ],
+        )
+        self.assertEqual(
+            punto.presenter_problems(
+                {"text": "Una legge.", "image_has_presenter": True}, "slide 1"
+            ),
+            ["slide 1: «image_has_presenter» vale solo con «image»"],
+        )
+
+    def test_an_image_slide_is_only_its_picture_and_its_title(self) -> None:
+        meme = {"kind": "immagine", "image": "meme.png", "title": "EU Inc, il piano"}
+        self.assertEqual(
+            rules.explainer_problems([dict(meme, image_has_presenter=True), FIGURE], FACTS, 40), []
+        )
+        self.assertEqual(
+            rules.explainer_problems(
+                [
+                    dict(meme, title="Un titolo troppo lungo per davvero"),
+                    dict(meme, title="Lunghissimissimissimo"),
+                    dict(meme, title="Senza posa", pose="pensa", text="E un testo."),
+                    dict(meme, title="Fuori", image="../meme.png"),
+                    dict(meme, title="Nel 2025"),
+                    {"kind": "immagine", "title": "Vuota"},
+                    dict(meme, kind="meme", title="Meme"),
+                ],
+                FACTS,
+                60,
+            ),
+            [
+                "slide 1 (Un titolo troppo lungo per davvero): «title» oltre 5 parole",
+                "slide 1 (Un titolo troppo lungo per davvero): «title» oltre 20 caratteri, "
+                "non sta su una riga",
+                "slide 2 (Lunghissimissimissimo): «title» oltre 20 caratteri, non sta su una riga",
+                "slide 3 (Senza posa): «immagine» mostra solo l'immagine e il titolo, senza pose, "
+                "text",
+                "slide 4 (Fuori): «image» è il nome di un file nella cartella del post",
+                "slide 5 (Nel 2025): 2025 non è nei fatti della ricerca",
+                "slide 6 (Vuota): manca image",
+                "slide 7 (Meme): tipo «meme» sconosciuto, sono punto, immagine",
+            ],
+        )
+
     def test_the_caption_of_an_illustration_takes_reading_time(self) -> None:
         drawing = {"tag": "Il taglio", "title": "A pezzi", "image": "forbici.png", "pose": "pensa"}
         # Un secondo d'entrata, poi 6 parole al secondo: titolo e didascalia, 2 + 28 parole.
