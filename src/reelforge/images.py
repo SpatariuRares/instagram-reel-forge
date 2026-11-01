@@ -11,16 +11,19 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from .paths import OUT
 from .presenter import BASE_OUTFIT, PRESENTER
 
-# Mai direttamente tra le pose o nel contenuto: lì si copiano solo dopo l'approvazione.
-IMAGES = OUT / "immagini"
+# Solo bozze, una cartella per tipo: mai direttamente tra gli asset, le pose o il contenuto, dove
+# si copiano solo dopo l'approvazione (README, «Le illustrazioni»). Le altre cartelle di
+# bozze/ (riferimenti/, prompt/) le riempie chi lavora a mano.
+IMAGES = PRESENTER / "bozze"
+SHEETS, MEMES, ILLUSTRATIONS = "fogli", "meme", "illustrazioni"
+KINDS = (SHEETS, MEMES, ILLUSTRATIONS)
 # Un'immagine richiede circa un minuto e mezzo: oltre i dieci, Codex è fermo.
 TIMEOUT = 600
 # Il file che Codex copia nella sua cartella di lavoro, una per immagine.
 DRAWN = "image.png"
-# Il nome del file in out/immagini/, controllato prima di spendere la quota.
+# Il nome del file nella cartella del suo tipo, controllato prima di spendere la quota.
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 # Le chiavi che `codex exec` userebbe al posto del login ChatGPT, pagando ogni immagine.
 API_KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY")
@@ -40,7 +43,7 @@ ILLUSTRATION_STYLE = (
 )
 
 
-def illustration(name: str, subject: str, out: Path = IMAGES) -> Path:
+def illustration(name: str, subject: str, out: Path = IMAGES / ILLUSTRATIONS) -> Path:
     """L'illustrazione di una slide della spiegazione, nello stile della presentatrice. Il fondo
     esce quasi bianco (#FDFDFD): portato al bianco della card, non se ne vede il riquadro."""
     style = [PRESENTER / BASE_OUTFIT / "foglio.webp"]
@@ -55,7 +58,7 @@ def illustration(name: str, subject: str, out: Path = IMAGES) -> Path:
     return image
 
 
-def generate(prompt: str, references: Sequence[Path], name: str, out: Path = IMAGES) -> Path:
+def generate(prompt: str, references: Sequence[Path], name: str, out: Path) -> Path:
     """Un'immagine dal `prompt` con le immagini di riferimento, in `out/<name>.png`. Si ferma
     se Codex manca, se non è collegato a ChatGPT (una chiave API spenderebbe) o se non disegna."""
     if not NAME.fullmatch(name):

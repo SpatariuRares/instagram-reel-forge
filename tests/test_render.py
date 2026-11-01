@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from auxio_social import render
 
@@ -27,6 +28,23 @@ class LayoutProblemsTest(unittest.TestCase):
 
     def test_a_clean_report_has_no_problems(self) -> None:
         self.assertEqual(render.layout_problems({"layout": {"findings": []}}), [])
+
+
+class PartsTest(unittest.TestCase):
+    def test_only_the_caption_rewrites_the_caption_and_leaves_the_rest(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(render, "composed", lambda *a: {"caption": "Nuova"}),
+            mock.patch.object(render.subprocess, "run", lambda *a, **k: self.fail(a)),
+        ):
+            folder = Path(tmp) / "00000000001"
+            folder.mkdir()
+            for name in ("post-1.jpg", "reel.mp4", "caption.txt"):
+                (folder / name).write_text("prima")
+            render.render("00000000001", Path(tmp), Path(tmp), [render.CAPTION])
+            self.assertEqual((folder / "caption.txt").read_text(), "Nuova\n")
+            self.assertEqual((folder / "reel.mp4").read_text(), "prima")
+            self.assertEqual((folder / "post-1.jpg").read_text(), "prima")
 
 
 class ClearSlidesTest(unittest.TestCase):

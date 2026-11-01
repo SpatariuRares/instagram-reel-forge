@@ -204,6 +204,32 @@
         flex: none;
         height: 560px;
       }
+      /* La presentatrice accanto alla card, a destra o (`stage--left`) a sinistra; a destra si
+         specchia, perché le pose guardano e indicano verso destra, cioè verso la card. */
+      .stage {
+        display: flex;
+        align-items: flex-end;
+        gap: 24px;
+      }
+      .stage .card {
+        flex: 1;
+        min-width: 0;
+      }
+      .stage--left {
+        flex-direction: row-reverse;
+      }
+      .stage:not(.stage--left) .presenter {
+        transform: scaleX(-1);
+      }
+      /* L'invito e la presentatrice che festeggia, sulla stessa riga. */
+      .end-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+      }
+      .end-row .presenter {
+        height: 600px;
+      }
       /* Le chiusure: l'invito, il «seguici» e la mappa che arriva. */
       .cta {
         font-size: 128px;
