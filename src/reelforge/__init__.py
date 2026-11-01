@@ -16,6 +16,8 @@
 Il catalogo dei blocchi è il pacchetto accanto, social/blocks/ (una cartella per blocco, con la
 sua resa, le sue regole e le sue misure); la pagina di ogni formato sta in social/formats/.
     motion     i tratti fermi e i colpi di un reel, e le soglie sotto cui è lento
+    loudness   il volume di un reel dopo la resa: misura EBU R128 e correzione al livello dei social
+    promo      i reel promozionali fatti a mano: da social/promo/<nome>/ a out/<nome>/ e la resa
     schedule   calendario e piano di Business Suite
     bucket     la coda sul bucket R2: manifesto e file delle voci, uscite del Worker, token
     queue      cosa mettere in coda per l'API di Instagram, coi controlli (ADR-0013)
