@@ -33,6 +33,8 @@ CLOSING = (
     "Ogni giorno una startup italiana da scoprire: seguici! 🗺️ La mappa arriva presto su auxio.it"
 )
 HASHTAGS = "#startupitaliane #startupinnovative #lavoroinstartup #auxio"
+# Una Startup segnalata (ADR-0015) non è nel Registro: non è una startup innovativa per legge.
+REPORTED_HASHTAGS = "#startupitaliane #lavoroinstartup #auxio"
 # Le emoji (e i loro modificatori): nelle grafiche l'emoji del settore è un adesivo a parte.
 EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
 
@@ -93,6 +95,8 @@ def facts(cf: str) -> None:
     found = {
         "cf": cf,
         "name": detail["name"],
+        # Segnalata (ADR-0015): fuori dal Registro, i testi non la chiamano startup innovativa.
+        "reported": detail.get("reported", False),
         "places": places,
         "region": detail["region"],
         "place_regions": place_regions,
@@ -189,7 +193,7 @@ def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
             "\n".join(post.get("extra", [])),
             where,
             CLOSING,
-            HASHTAGS,
+            REPORTED_HASHTAGS if known.get("reported") else HASHTAGS,
         ]
         post["caption"] = "\n\n".join(block for block in blocks if block)
     if problems := caption_problems(post["caption"]):

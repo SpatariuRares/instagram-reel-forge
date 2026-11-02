@@ -40,6 +40,18 @@ class ComposedTest(unittest.TestCase):
             caption = content.composed("00000000001", folder)["caption"]
             self.assertIn("👋 @lumen\n", caption)
 
+    def test_a_reported_startup_is_not_tagged_as_innovative(self) -> None:
+        """Una Startup segnalata (ADR-0015) non è nel Registro: niente #startupinnovative."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            write_post(folder, "00000000001")
+            self.assertIn("#startupinnovative", content.composed("00000000001", folder)["caption"])
+            facts = folder / "00000000001/facts.json"
+            facts.write_text(json.dumps(json.loads(facts.read_text()) | {"reported": True}))
+            caption = content.composed("00000000001", folder)["caption"]
+            self.assertNotIn("#startupinnovative", caption)
+            self.assertTrue(caption.endswith("#startupitaliane #lavoroinstartup #auxio"))
+
     def test_new_facts_keep_the_profile_linked_from_the_site(self) -> None:
         detail = {
             "name": "Officine Lumen",
