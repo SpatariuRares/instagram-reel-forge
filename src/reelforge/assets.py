@@ -30,6 +30,18 @@ def sync(
     project: Path, region: str | None, points: list[list[float]], hook: str, variant: int = 0
 ) -> None:
     """Token, font, sagome, la copertina del post (cover.css) e i suoni nel progetto."""
+    base(project)
+    # Senza regione (la presentazione, le spiegazioni) la copertina mostra l'Italia intera.
+    shape = REGIONS / f"{slug(region)}.svg" if region else ITALY
+    shutil.copy(shape, project / "assets/region.svg")
+    (project / "assets/cover.css").write_text(
+        cover_css(shape, region, points if region else [], hook, variant)
+    )
+
+
+def base(project: Path) -> None:
+    """Quello che ogni progetto copia, di un post o promozionale: token e font del sito, reset e
+    marchio, la sagoma dell'Italia, i suoni."""
     fonts = project / "assets/fonts"
     fonts.mkdir(parents=True, exist_ok=True)
     # Le pile dei font del sito hanno riserve di sistema (Arial Narrow) che il renderer non ha:
@@ -40,12 +52,6 @@ def sync(
     for font in FONTS:
         shutil.copy(font, fonts / font.name)
     shutil.copy(ITALY, project / "assets/italy.svg")
-    # Senza regione (la presentazione, le spiegazioni) la copertina mostra l'Italia intera.
-    shape = REGIONS / f"{slug(region)}.svg" if region else ITALY
-    shutil.copy(shape, project / "assets/region.svg")
-    (project / "assets/cover.css").write_text(
-        cover_css(shape, region, points if region else [], hook, variant)
-    )
     shutil.copytree(SFX, project / "assets/sfx", dirs_exist_ok=True)
 
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from blocks import CATALOG, ILLUSTRATIONS
 
-from . import compose, motion
+from . import compose, loudness, motion
 from .assets import music, sync
 from .content import composed
 from .cover import variant_index
@@ -106,30 +106,40 @@ def render(
     folder = out / cf
     post = composed(cf, content)
     for format in (f for f in (CAROUSEL, REEL) if f in parts):
-        check = subprocess.run(
-            ["npx", "--yes", "hyperframes", "check", "--json"],
-            cwd=folder / format,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if check.returncode != 0:
-            sys.exit(
-                f"{cf}/{format}: il controllo di HyperFrames non passa "
-                "(vedi .hyperframes/artifacts/checks/)"
-            )
-        problems = layout_problems(json.loads(check.stdout))
-        if problems:
-            sys.exit(f"{cf}/{format}: qualcosa esce dal suo riquadro\n" + "\n".join(problems))
+        check(folder / format, f"{cf}/{format}")
     if REEL in parts:
-        hyperframes(folder / REEL, "render", "--output", str(folder / "reel.mp4"))
-        slow = motion.problems(motion.motion(folder / "reel.mp4"))
-        if slow:
-            sys.exit(f"{cf}/reel: troppo lento (auxio_social/motion.py)\n" + "\n".join(slow))
+        render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel")
     if CAROUSEL in parts:
         slides(folder)
     if CAPTION in parts:
         (folder / "caption.txt").write_text(post["caption"] + "\n")
+
+
+def check(project: Path, label: str) -> None:
+    """Il controllo di HyperFrames, e i testi tagliati che segnala solo come avvisi."""
+    done = subprocess.run(
+        ["npx", "--yes", "hyperframes", "check", "--json"],
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        sys.exit(f"{label}: il controllo di HyperFrames non passa (.hyperframes/artifacts/checks/)")
+    problems = layout_problems(json.loads(done.stdout))
+    if problems:
+        sys.exit(f"{label}: qualcosa esce dal suo riquadro\n" + "\n".join(problems))
+
+
+def render_reel(project: Path, target: Path, label: str) -> None:
+    """Il reel in MP4, portato al livello dei social; si ferma se resta fuori livello o è lento."""
+    hyperframes(project, "render", "--output", str(target))
+    level = loudness.problems(loudness.normalize(target))
+    if level:
+        sys.exit(f"{label}: audio fuori livello (auxio_social/loudness.py)\n" + "\n".join(level))
+    slow = motion.problems(motion.motion(target))
+    if slow:
+        sys.exit(f"{label}: troppo lento (auxio_social/motion.py)\n" + "\n".join(slow))
 
 
 def slides(folder: Path) -> None:
