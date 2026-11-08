@@ -29,9 +29,7 @@ API = "http://localhost:8000/api"
 # I Comuni col nome di tutti i giorni, non quello ufficiale del Registro (README, «Tono»).
 COMMON_NAMES = {"Reggio nell'Emilia": "Reggio Emilia", "Reggio di Calabria": "Reggio Calabria"}
 REGION_NAMES = {"VALLE D'AOSTA/VALLÉE D'AOSTE": "Valle d'Aosta", "VALLE D'AOSTA": "Valle d'Aosta"}
-CLOSING = (
-    "Ogni giorno una startup italiana da scoprire: seguici! 🗺️ La mappa arriva presto su auxio.it"
-)
+CLOSING = "Ogni giorno una startup italiana da scoprire: seguici! 🗺️ La mappa è su auxio.it"
 HASHTAGS = "#startupitaliane #startupinnovative #lavoroinstartup #auxio"
 # Una Startup segnalata (ADR-0015) non è nel Registro, e una PMI innovativa o un incubatore sono
 # in un'altra sezione (ADR-0016): nessuna delle due è una startup innovativa per legge.

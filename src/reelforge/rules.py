@@ -17,6 +17,9 @@ MAX_SLIDES = 10  # il limite di Instagram per un carosello
 MAX_CAPTION_CHARS = 2200
 MAX_HASHTAGS = 30
 HASHTAG = re.compile(r"#\w+")
+# Le frasi che non sono più vere e non escono più, in minuscolo: la mappa è online dal 2026-11-01.
+# Le cerca `stale`: nella didascalia (caption_problems) e nei testi fissi dei blocchi (test_blocks).
+STALE_PHRASES = ("la mappa arriva presto",)
 # La tendina tra due scene del reel: attraversa lo schermo in WIPE secondi ed è tutta sopra a
 # metà, sul taglio, quindi entra mezzo WIPE prima della fine della scena.
 WIPE = 0.5
@@ -125,11 +128,17 @@ def cover_ms(first_scene: float) -> int:
     return round((first_scene - WIPE / 2 - COVER_MARGIN) * 1000)
 
 
+def stale(text: str) -> list[str]:
+    """Le frasi superate (STALE_PHRASES) che il testo contiene, senza badare alle maiuscole."""
+    return [phrase for phrase in STALE_PHRASES if phrase in text.lower()]
+
+
 def caption_problems(caption: str) -> list[str]:
-    """Perché la didascalia non esce su Instagram: vuota, troppo lunga, troppi hashtag."""
+    """Perché la didascalia non esce su Instagram: vuota, troppo lunga, troppi hashtag, una frase
+    che non è più vera."""
     if not caption.strip():
         return ["la didascalia è vuota"]
-    problems = []
+    problems = [f"la didascalia dice «{phrase}», che non è più vero" for phrase in stale(caption)]
     if len(caption) > MAX_CAPTION_CHARS:
         problems.append(
             f"la didascalia ha {len(caption)} caratteri, più di {MAX_CAPTION_CHARS} (il limite "

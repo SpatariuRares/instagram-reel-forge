@@ -250,5 +250,13 @@ class SlidesTest(unittest.TestCase):
         self.assertIn("slide 2 e 3: tutte e due su «nero»", problems)
 
 
+class CaptionProblemsTest(unittest.TestCase):
+    def test_a_caption_announcing_the_map_as_coming_soon_is_refused(self) -> None:
+        caption = "Una startup al giorno: seguici! 🗺️ La mappa arriva presto su auxio.it"
+        problems = rules.caption_problems(caption)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("«la mappa arriva presto»", problems[0])
+
+
 if __name__ == "__main__":
     unittest.main()

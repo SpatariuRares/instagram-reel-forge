@@ -5,6 +5,7 @@ import re
 import unittest
 
 from auxio_social import content, models, paths, presenter
+from auxio_social.rules import stale
 from blocks import CATALOG, FOLDER, FORMATS, Check
 
 from .examples import FACTS, FIGURE
@@ -33,6 +34,12 @@ class CatalogTest(unittest.TestCase):
                         self.assertEqual(block.part(format, "js"), "")
                 if "reel" in block.formats:
                     self.assertIn(f"blocks.{name} = (scene) =>", block.part("reel", "js"))
+
+    def test_no_block_shows_a_phrase_that_is_no_longer_true(self) -> None:
+        for name, block in CATALOG.items():
+            for format in block.formats:
+                with self.subTest(f"{name} ({format})"):
+                    self.assertEqual(stale(block.part(format, "html")), [])
 
     def test_a_block_in_the_reel_knows_how_long_it_lasts(self) -> None:
         for name, block in CATALOG.items():

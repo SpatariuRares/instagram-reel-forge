@@ -1,8 +1,25 @@
 """Una startup e una spiegazione inventate, per i test, e gli esempi del bucket privato."""
 
 import json
+import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest import mock
+
+from auxio_social import schedule
+
+# Il confine tra Business Suite e coda nei test: le date dei casi (19/11 in Business Suite, 20/11
+# in coda) sono scritte su questo, non sul LAST_BUSINESS_SUITE_DAY di produzione, che cambia.
+LAST_BUSINESS_SUITE_DAY = date(2026, 11, 19)
+
+
+def pin_business_suite() -> None:
+    """Da chiamare in setUpModule: fissa il confine dei test finché il modulo gira."""
+    patcher = mock.patch.object(schedule, "LAST_BUSINESS_SUITE_DAY", LAST_BUSINESS_SUITE_DAY)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+
 
 # Gli esempi canonici dei file del bucket privato (ADR-0013), letti anche dai test del Worker in
 # frontend/publisher/__tests__/contract.spec.ts: un formato che cambia cambia qui, per tutti e due.
