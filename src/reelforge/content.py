@@ -161,19 +161,10 @@ def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
     if copy["what_key"] not in copy["what"]:
         sys.exit(f"copy.json di {cf}: what_key «{copy['what_key']}» non è in what")
     known = json.loads((saved / "facts.json").read_text())
-    # Le regioni delle Sedi, nell'ordine dei luoghi; senza, quella del Registro.
-    place_regions = known.get("place_regions", {})
-    regions = [
-        region
-        for region in dict.fromkeys(
-            place_regions.get(place) or known.get("region") for place in known["places"]
-        )
-        if region
-    ]
     post = {
         "name": known["name"],
         "place": spoken(known["places"]),
-        "region": spoken([region_name(region) for region in regions]),
+        "region": spoken([region_name(region) for region in regions_of(known)]),
         "site": urlsplit(known["site"]).hostname.removeprefix("www."),
         "research": known.get("research", []),
         "photos": known.get("photos", []),
@@ -201,13 +192,33 @@ def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
         post["caption"] = "\n\n".join(block for block in blocks if block)
     if problems := caption_problems(post["caption"]):
         sys.exit(f"la didascalia di {cf} non va:\n" + "\n".join(problems))
-    # La sagoma della copertina: la regione della città del gancio, se ne nomina una.
+    return post | {"points": known["points"], "region_key": cover_region(known, copy)}
+
+
+def regions_of(facts: dict) -> list[str]:
+    """Le regioni delle Sedi, una volta sola e nell'ordine dei luoghi: una startup può averne in
+    più regioni. Senza, quella del Registro."""
+    return [region for region in dict.fromkeys(_place_regions(facts).values()) if region]
+
+
+def cover_region(facts: dict, copy: dict) -> str | None:
+    """La sagoma della copertina, dal copy.json com'è scritto: la regione della Sede nella città
+    del gancio, se ne nomina una, se no quella del primo luogo. Una spiegazione non ha regione
+    (l'Italia). La usano composed e il turno delle copertine (cover.variant_index)."""
+    if copy.get("format") == EXPLAINER:
+        return None
+    place_regions = _place_regions(facts)
+    hook_place = split_hook(_hook_text(copy.get("hook", "")), facts["places"])[1].lower()
     hooked = next(
-        (place_regions.get(p) for p in known["places"] if p.lower() == post["hook_place"].lower()),
-        None,
+        (region for place, region in place_regions.items() if place.lower() == hook_place), None
     )
-    region_key = hooked or (regions[0] if regions else None)
-    return post | {"points": known["points"], "region_key": region_key}
+    return hooked or next(iter(regions_of(facts)), None)
+
+
+def _place_regions(facts: dict) -> dict[str, str | None]:
+    """La regione della Sede di ogni luogo, nell'ordine dei luoghi; senza, quella del Registro."""
+    known = facts.get("place_regions", {})
+    return {place: known.get(place) or facts.get("region") for place in facts["places"]}
 
 
 def split_hook(hook: str, places: list[str]) -> tuple[str, str, str, str]:

@@ -167,6 +167,19 @@ class ComposedTest(unittest.TestCase):
         # La sagoma della copertina è la regione della città del gancio.
         self.assertEqual(post["region_key"], "EMILIA-ROMAGNA")
 
+    def test_the_cover_region_comes_from_the_copy_as_written(self) -> None:
+        # Una regola sola per composed e per il turno delle copertine (cover.variant_index): dal
+        # copy.json com'è, gancio con le emoji; una spiegazione è senza regione.
+        known = {
+            "places": ["Cesena", "Milano"],
+            "region": "LOMBARDIA",
+            "place_regions": {"Cesena": "EMILIA-ROMAGNA", "Milano": "LOMBARDIA"},
+        }
+        hooked = {"hook": "Lampade che si accendono? A Milano. 💡"}
+        self.assertEqual(content.cover_region(known, hooked), "LOMBARDIA")
+        self.assertEqual(content.cover_region(known, {"hook": "Lampade? 💡"}), "EMILIA-ROMAGNA")
+        self.assertIsNone(content.cover_region(known, hooked | {"format": "explainer"}))
+
     def test_three_places_read_as_a_list(self) -> None:
         self.assertEqual(content.spoken(["Cesena", "Milano", "Modena"]), "Cesena, Milano e Modena")
         self.assertEqual(content.spoken(["Cesena", "Milano"]), "Cesena e Milano")
