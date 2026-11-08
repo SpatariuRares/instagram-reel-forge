@@ -33,7 +33,8 @@ CLOSING = (
     "Ogni giorno una startup italiana da scoprire: seguici! 🗺️ La mappa arriva presto su auxio.it"
 )
 HASHTAGS = "#startupitaliane #startupinnovative #lavoroinstartup #auxio"
-# Una Startup segnalata (ADR-0015) non è nel Registro: non è una startup innovativa per legge.
+# Una Startup segnalata (ADR-0015) non è nel Registro, e una PMI innovativa o un incubatore sono
+# in un'altra sezione (ADR-0016): nessuna delle due è una startup innovativa per legge.
 REPORTED_HASHTAGS = "#startupitaliane #lavoroinstartup #auxio"
 # Le emoji (e i loro modificatori): nelle grafiche l'emoji del settore è un adesivo a parte.
 EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
@@ -97,6 +98,8 @@ def facts(cf: str) -> None:
         "name": detail["name"],
         # Segnalata (ADR-0015): fuori dal Registro, i testi non la chiamano startup innovativa.
         "reported": detail.get("reported", False),
+        # La sezione del Registro (ADR-0016): solo `startup` è una startup innovativa.
+        "section": detail.get("section", "startup"),
         "places": places,
         "region": detail["region"],
         "place_regions": place_regions,
@@ -193,7 +196,7 @@ def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
             "\n".join(post.get("extra", [])),
             where,
             CLOSING,
-            REPORTED_HASHTAGS if known.get("reported") else HASHTAGS,
+            HASHTAGS if is_innovative_startup(known) else REPORTED_HASHTAGS,
         ]
         post["caption"] = "\n\n".join(block for block in blocks if block)
     if problems := caption_problems(post["caption"]):
@@ -221,3 +224,9 @@ def split_hook(hook: str, places: list[str]) -> tuple[str, str, str, str]:
     first = min(found, key=lambda match: match.start())
     glue, tail = re.match(r"(\S*)(.*)", hook[first.end() :], re.DOTALL).groups()
     return hook[: first.start()], first.group(0), glue, tail
+
+
+def is_innovative_startup(facts: dict) -> bool:
+    """Una startup innovativa per legge: nel Registro (non segnalata) e nella sua sezione startup.
+    I `facts.json` scritti prima dell'ADR-0016 non hanno `section`: erano tutte startup."""
+    return not facts.get("reported") and facts.get("section", "startup") == "startup"
