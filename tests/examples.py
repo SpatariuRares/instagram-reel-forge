@@ -2,7 +2,7 @@
 
 import json
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -12,6 +12,28 @@ from auxio_social import schedule
 # Il confine tra Business Suite e coda nei test: le date dei casi (19/11 in Business Suite, 20/11
 # in coda) sono scritte su questo, non sul LAST_BUSINESS_SUITE_DAY di produzione, che cambia.
 LAST_BUSINESS_SUITE_DAY = date(2026, 11, 19)
+
+
+# I tipi delle voci di calendario dei casi che provano reel e carosello insieme (spostamenti, ore,
+# «il reel prima del carosello»): dal 2026-11-14 una voce senza `kinds` è solo il reel
+# (content.DEFAULT_KINDS), e il post c'è solo se la voce lo chiede.
+MIXED = ["reel", "post"]
+
+
+def mixed(days: list[dict]) -> list[dict]:
+    """Le voci `days` con reel e post, tranne quelle che scrivono già i loro `kinds`."""
+    return [{"kinds": MIXED} | day for day in days]
+
+
+def mixed_days(first: str, last: str) -> list[dict]:
+    """Una voce con reel e post per ogni giorno da `first` a `last`, senza post (`cf` None) e col
+    nome della cartella di da-pubblicare/ dei casi: per quelli che leggono solo le cartelle."""
+    start, end = date.fromisoformat(first), date.fromisoformat(last)
+    days = (start + timedelta(days=n) for n in range((end - start).days + 1))
+    return [
+        {"cf": None, "name": "Officine Lumen", "date": day.isoformat(), "kinds": MIXED}
+        for day in days
+    ]
 
 
 def pin_business_suite() -> None:

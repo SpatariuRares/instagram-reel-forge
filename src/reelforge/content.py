@@ -23,8 +23,12 @@ FIELDS = ("hook", "emoji", "what")
 # startup: facts.json ha solo la ricerca (`research`), il modello è «spiegazione» (models.py), e
 # copy.json ha il resto, con le fonti nella didascalia.
 EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
-# I contenuti di un giorno del calendario: il carosello e il reel.
+# I tipi di contenuto che una voce del calendario può avere: il reel e il post (un'immagine o, per i
+# contenuti di prima, un carosello).
 KINDS = ("post", "reel")
+# I tipi di una voce che non li scrive (`kinds` in calendar.json): solo il reel. Il carosello
+# gemello del reel non si fa più (decisione del 2026-11-14): un post esce solo se la voce lo chiede.
+DEFAULT_KINDS = ("reel",)
 API = "http://localhost:8000/api"
 # I Comuni col nome di tutti i giorni, non quello ufficiale del Registro (README, «Tono»).
 COMMON_NAMES = {"Reggio nell'Emilia": "Reggio Emilia", "Reggio di Calabria": "Reggio Calabria"}
