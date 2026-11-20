@@ -98,8 +98,9 @@ def facts(cf: str) -> None:
     found = {
         "cf": cf,
         "name": detail["name"],
-        # Segnalata (ADR-0015): fuori dal Registro, i testi non la chiamano startup innovativa.
-        "reported": detail.get("reported", False),
+        # Segnalata (ADR-0015) o trovata (#379): fuori dal Registro, i testi non la chiamano
+        # startup innovativa.
+        "reported": detail.get("reported", False) or detail.get("origin", "registry") != "registry",
         # La sezione del Registro (ADR-0016): solo `startup` è una startup innovativa.
         "section": detail.get("section", "startup"),
         "places": places,

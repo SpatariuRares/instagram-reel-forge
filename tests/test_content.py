@@ -92,6 +92,31 @@ class ComposedTest(unittest.TestCase):
         self.assertIsNone(known["instagram"])
         self.assertEqual(known["instagram_site"], site)
 
+    def test_a_found_startup_is_written_as_outside_the_registry(self) -> None:
+        """Una Startup trovata nelle notizie (#383) non è nel Registro, come una segnalata."""
+        detail = {
+            "name": "Viaggiamo",
+            "origin": "found",
+            "reported": False,
+            "municipality": "MILANO",
+            "region": "LOMBARDIA",
+            "locations": [],
+            "site": {"url": "https://www.viaggiamo.example/"},
+            "description": {"text": "Viaggi di gruppo."},
+            "communicated": {"catalog": {}},
+        }
+        answers = {"/startups/00000000001": detail, "/startups": {"features": []}}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            with (
+                mock.patch.object(content, "CONTENT", folder),
+                mock.patch.object(content, "get_json", answers.get),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                content.facts("00000000001")
+            facts = json.loads(next(folder.rglob("facts.json")).read_text())
+        self.assertFalse(content.is_innovative_startup(facts))
+
     def test_the_post_is_found_in_the_folder_of_its_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
