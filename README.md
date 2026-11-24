@@ -104,12 +104,45 @@ The render needs `npx hyperframes`, `ffmpeg` and `ffprobe`. A project that exten
 with its own commands imports only the public API, `reelforge.api` (`ready`, `options`, `run`, …):
 the rest of the package is internal.
 
+## Claude Code plugin
+
+The repository is also a Claude Code plugin, `instagram-reel-forge`, and its own marketplace. The
+plugin and the package share one version (`.claude-plugin/plugin.json` and `pyproject.toml`) and
+are released together with one `v*` tag.
+
+| Path | What it holds |
+| --- | --- |
+| `.claude-plugin/plugin.json` | the plugin manifest |
+| `.claude-plugin/marketplace.json` | the marketplace, with this repository as its only plugin |
+| `hooks/hooks.json`, `hooks/check-post.sh` | the check hook |
+| `skills/`, `agents/` | the plugin's skills and agents |
+
+Install the command and the plugin at the same tag:
+
+```sh
+uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.1.0
+claude plugin marketplace add SpatariuRares/instagram-reel-forge@v0.1.0
+claude plugin install instagram-reel-forge@instagram-reel-forge
+```
+
+`claude --plugin-dir <checkout>` loads the plugin from a local checkout instead, for development.
+
+The plugin calls the `reelforge` on PATH. After a Write or Edit of a post's `copy.json` or
+`facts.json`, the hook finds the project's `reelforge.toml` walking up from the edited file (or,
+for content kept in another repository, from the session folder) and runs `reelforge check
+<post>` only when the file is in a post folder of `folders.content` or `folders.examples`
+(`<folder>/<post>/` or `<folder>/<state>/<post>/`, with the state names of `[states]`; examples
+get `--example`). Broken rules go back to the writer, agents included (exit 2, on stderr);
+anything else is silent. Without `reelforge` on PATH the hook says how to install it. The logic is
+`reelforge hook-check` (`src/reelforge/hook.py`), which reads the hook payload on stdin.
+
 ## Development
 
 ```sh
 uv sync
 uv run python -m unittest discover -s tests -t .
 uv run ruff check . && uv run ruff format --check .
+claude plugin validate .   # the plugin manifest and the marketplace, when claude is installed
 ```
 
 The tests use no network and no HyperFrames. They run on the test project of this repo

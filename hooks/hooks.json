@@ -1,0 +1,17 @@
+{
+  "description": "After a Write or Edit of a post's copy.json or facts.json, reelforge check on that post; broken rules go back to the writer.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/check-post.sh",
+            "timeout": 90
+          }
+        ]
+      }
+    ]
+  }
+}

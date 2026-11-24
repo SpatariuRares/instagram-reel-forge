@@ -1,0 +1,14 @@
+{
+  "name": "instagram-reel-forge",
+  "description": "The instagram-reel-forge plugin, from the repository of the engine it drives.",
+  "owner": {
+    "name": "Spatariu Rares"
+  },
+  "plugins": [
+    {
+      "name": "instagram-reel-forge",
+      "source": "./",
+      "description": "Reels first, also carousels and single-image posts."
+    }
+  ]
+}

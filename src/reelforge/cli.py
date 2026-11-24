@@ -26,6 +26,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # pack: sheets (of the presenter), memes or illustrations
     outfit <sheet> <name>   # (extra dependencies) from the 3×2 sheet the cut-out poses
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
+    hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
+                            # the PostToolUse payload on stdin; exit 2 with the broken rules
 
 With `--example` texts and renders all live in <examples>/<name>/, never with the real posts;
 with `--content=<dir>` and `--out=<dir>` the chosen content and renders in place of the project's.
@@ -39,7 +41,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import brand, images, loudness, motion, outfit, paths, states
+from . import brand, hook, images, loudness, motion, outfit, paths, states
 from .config import ConfigError, project
 from .content import composed
 from .facts import FactsError
@@ -151,8 +153,12 @@ def run(args: list[str], content: Path, out: Path) -> bool:
 def main(argv: list[str] | None = None) -> None:
     """The entry point of the engine, the `reelforge` command: a command (without arguments,
     those of the command line), or the list of the commands."""
+    argv = sys.argv[1:] if argv is None else argv
+    # The plugin hook finds its project from the edited file, not from the current folder.
+    if argv == ["hook-check"]:
+        hook.main()
     ready()
-    args, content, out = options(sys.argv[1:] if argv is None else argv)
+    args, content, out = options(argv)
     if not run(args, content, out):
         sys.exit(USAGE)
 
