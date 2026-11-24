@@ -1,12 +1,12 @@
-"""Il movimento di un reel, misurato sui fotogrammi: i tratti fermi, i colpi e le soglie sotto cui
-il reel è lento (la critica dei reel, .claude/skills/auxio-critica). `render` si ferma se una non
-passa; la critica legge le stesse misure con `reelforge motion`.
+"""The motion of a reel, measured on the frames: the still stretches, the beats and the thresholds
+under which the reel is slow. `render` stops if one fails; a reel review reads the same measures
+with `reelforge motion`.
 
-Sui fotogrammi in grigio a 10 al secondo e 108×192, un pixel cambia se la sua luminosità si sposta
-di oltre il 10% dal fotogramma prima. Un tratto è fermo quando per almeno 1 s cambia meno dello
-0,05% dei pixel (meno di una parola che si accende); un colpo è un fotogramma in cui cambia oltre
-l'1% (un ingresso, un adesivo, un taglio). La media della luminosità non basta: un adesivo che salta
-fuori la sposta meno dell'1%, come se fosse fermo.
+On grey frames at 10 per second and 108×192, a pixel changes if its brightness moves by more than
+10% from the frame before. A stretch is still when for at least 1 s less than 0.05% of the pixels
+change (less than a word lighting up); a beat is a frame in which more than 1% changes (an
+entrance, a sticker, a cut). The mean brightness is not enough: a sticker popping out moves it
+less than 1%, as if it were still.
 """
 
 import subprocess
@@ -15,12 +15,12 @@ from pathlib import Path
 
 FPS = 10
 WIDTH, HEIGHT = 108, 192
-PIXEL = 25  # su 255
+PIXEL = 25  # out of 255
 STILL = 0.0005
 BEAT = 0.01
 STILL_MIN = 1.0
-# Le soglie: nei primi 3 s nessun fermo oltre 1 s, poi nessuno oltre 1,5 s tranne la chiusura (2 s,
-# Instagram riparte da capo), al più un quarto del reel fermo, un colpo almeno ogni 3 s.
+# The thresholds: in the first 3 s no still over 1 s, then none over 1.5 s except the closing
+# (2 s, Instagram starts over), at most a quarter of the reel still, a beat at least every 3 s.
 OPENING, OPENING_STILL = 3.0, 1.0
 MAX_STILL, END_STILL = 1.5, 2.0
 MAX_FROZEN = 0.25
@@ -32,7 +32,7 @@ class Motion:
     duration: float
     stills: list[tuple[float, float]]
     beats: list[float]
-    quiet: float  # il tratto più lungo senza colpi, dalla fine di una serie all'inizio della dopo
+    quiet: float  # the longest stretch without beats, from the end of a run to the next start
 
     @property
     def frozen(self) -> float:
@@ -40,7 +40,7 @@ class Motion:
 
 
 def measure(changed: list[float], duration: float) -> Motion:
-    """Le misure dalla quota di pixel cambiati in ogni fotogramma rispetto al precedente."""
+    """The measures from the share of pixels changed in each frame against the previous one."""
     stills, start = [], None
     for n, share in enumerate([*changed, 1.0]):
         if share < STILL:
@@ -90,35 +90,35 @@ def motion(reel: Path) -> Motion:
 
 
 def problems(measured: Motion) -> list[str]:
-    """Le soglie che il reel non passa, una riga ciascuna."""
+    """The thresholds the reel fails, one line each."""
     found = []
     for begin, end in measured.stills:
         length = end - begin
         if begin < OPENING and length > OPENING_STILL:
-            found.append(f"fermo da {begin:.1f} s per {length:.1f} s nei primi {OPENING:g} s")
+            found.append(f"still from {begin:.1f} s for {length:.1f} s in the first {OPENING:g} s")
         elif end >= measured.duration - 1 / FPS:
             if length > END_STILL:
-                found.append(f"chiusura ferma per {length:.1f} s, al più {END_STILL:g}")
+                found.append(f"closing still for {length:.1f} s, at most {END_STILL:g}")
         elif length > MAX_STILL:
-            found.append(f"fermo da {begin:.1f} s per {length:.1f} s, al più {MAX_STILL:g}")
+            found.append(f"still from {begin:.1f} s for {length:.1f} s, at most {MAX_STILL:g}")
     if measured.frozen > MAX_FROZEN * measured.duration:
         share = measured.frozen / measured.duration
-        found.append(f"fermo per il {share:.0%} del reel, al più il {MAX_FROZEN:.0%}")
+        found.append(f"still for {share:.0%} of the reel, at most {MAX_FROZEN:.0%}")
     if measured.quiet > MAX_QUIET:
-        found.append(f"{measured.quiet:.1f} s senza un colpo, al più {MAX_QUIET:g}")
+        found.append(f"{measured.quiet:.1f} s without a beat, at most {MAX_QUIET:g}")
     return found
 
 
 def report(measured: Motion) -> str:
-    """Le misure da leggere, per la critica."""
-    lines = [f"durata: {measured.duration:.1f}s"]
-    lines += [f"fermo: da {begin:.1f}s per {end - begin:.1f}s" for begin, end in measured.stills]
+    """The measures to read, for a review."""
+    lines = [f"duration: {measured.duration:.1f}s"]
+    lines += [f"still: from {begin:.1f}s for {end - begin:.1f}s" for begin, end in measured.stills]
     longest = max((end - begin for begin, end in measured.stills), default=0)
     lines.append(
-        f"fermo in tutto: {measured.frozen:.1f}s su {measured.duration:.1f}s "
-        f"({measured.frozen / measured.duration:.0%}), il tratto più lungo {longest:.1f}s"
+        f"still in all: {measured.frozen:.1f}s of {measured.duration:.1f}s "
+        f"({measured.frozen / measured.duration:.0%}), the longest stretch {longest:.1f}s"
     )
-    lines.append("colpi a: " + " ".join(f"{t:.1f}" for t in measured.beats) + " s")
-    lines.append(f"il tratto più lungo senza colpi: {measured.quiet:.1f}s")
-    lines += [f"non passa: {problem}" for problem in problems(measured)] or ["soglie: passano"]
+    lines.append("beats at: " + " ".join(f"{t:.1f}" for t in measured.beats) + " s")
+    lines.append(f"the longest stretch without beats: {measured.quiet:.1f}s")
+    lines += [f"fails: {problem}" for problem in problems(measured)] or ["thresholds: pass"]
     return "\n".join(lines)

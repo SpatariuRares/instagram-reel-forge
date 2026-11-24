@@ -1,4 +1,4 @@
-/* L'evidenziatore lime: passa sulle parole del fatto forte (what_key) quando entrano. */
+/* The lime highlighter: it runs over the words of the key fact (what_key) as they come in. */
 #what-card .key {
   background: linear-gradient(var(--color-accent), var(--color-accent)) left / 0% 100% no-repeat;
 }

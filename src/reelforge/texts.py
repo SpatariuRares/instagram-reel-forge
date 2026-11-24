@@ -1,42 +1,43 @@
-"""Le regole sui testi che valgono per tutti i blocchi (README, «I blocchi»): il tetto di parole di
-ogni campo, le cifre solo dai fatti della ricerca, le fonti, e il tempo di leggere un testo nel
-reel. I blocchi le usano nei loro controlli; non conoscono il catalogo."""
+"""The text rules that hold for all blocks: the word limit of each field,
+figures only from the research facts, the sources, and the time to read a text in the reel. The
+blocks use them in their checks; they do not know the catalog. None of them depends on the content
+language: words are split on spaces and figures match both «1.200» and «1,200»."""
 
 import re
 
-# Il tetto di parole di ogni campo di una slide, uguale in tutti i blocchi che lo hanno.
+# The word limit of each field of a slide, the same in all the blocks that have it.
 MAX_WORDS = {"tag": 3, "label": 8, "text": 25, "question": 14, "title": 6, "caption": 12}
-# Le emoji (e i loro modificatori): nelle grafiche l'emoji del settore è un adesivo a parte.
+# Emoji (and their modifiers): in the graphics the emoji of the topic is a separate sticker.
 EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
-# Un hashtag, nella didascalia e tra quelli fissi del brand pack.
+# A hashtag, in the caption and among the fixed ones of the brand pack.
 HASHTAG = re.compile(r"#\w+")
-# Una cifra di un testo: 3, 1.200, 4,5.
+# A figure of a text: 3, 1.200, 4,5.
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
-# I campi in cui una slide può scrivere una cifra.
+# The fields in which a slide can write a figure.
 FIGURE_FIELDS = ("tag", "value", "label", "text", "question", "title", "caption")
-# Nel reel di una startup il gancio e «Chi è» restano quanto serve a leggerli: 3,5 parole al
-# secondo, come la critica dei reel (.claude/skills/auxio-critica), mezzo secondo per l'entrata e
-# mezzo per l'ultimo colpo (la risposta, il timbro della card).
+# In the reel of a company the hook and the «who» scene stay as long as it takes to read them:
+# 3.5 words per second, half a second for the entrance and half for the last beat (the answer,
+# the stamp of the card).
 HOOK_WORDS_PER_SECOND = 3.5
 
 
 def hook_text(hook: str) -> str:
-    """Il gancio senza le emoji: nelle grafiche l'emoji è un adesivo a parte."""
+    """The hook without the emoji: in the graphics the emoji is a separate sticker."""
     return EMOJI.sub("", hook).strip()
 
 
 def too_long(slide: dict, where: str, words: dict[str, int]) -> list[str]:
-    """I campi della slide oltre il loro tetto di parole."""
+    """The fields of the slide over their word limit."""
     return [
-        f"{where}: «{field}» oltre {limit} parole"
+        f"{where}: «{field}» over {limit} words"
         for field, limit in words.items()
         if len(str(slide.get(field, "")).split()) > limit
     ]
 
 
 def by_source(facts: list[dict]) -> dict[str, str]:
-    """I fatti della ricerca per URL: quelli della stessa pagina insieme, così nessuno si perde
-    dietro l'ultimo."""
+    """The research facts by URL: those of the same page together, so none gets lost behind the
+    last one."""
     research: dict[str, str] = {}
     for fact in facts:
         research[fact["url"]] = f"{research.get(fact['url'], '')} {fact['fact']}".strip()
@@ -44,8 +45,8 @@ def by_source(facts: list[dict]) -> dict[str, str]:
 
 
 def unknown_numbers(slide: dict, research: dict[str, str]) -> list[str]:
-    """Le cifre dei testi di una slide che non stanno nei fatti della ricerca: nel fatto della sua
-    fonte o, se la slide non ne ha, in uno qualsiasi."""
+    """The figures in the texts of a slide that are not in the research facts: in the fact of its
+    source or, if the slide has none, in any of them."""
     known = research.get(slide.get("source"), " ".join(research.values()))
     said = " ".join(
         [str(slide.get(field, "")) for field in FIGURE_FIELDS]
@@ -55,6 +56,6 @@ def unknown_numbers(slide: dict, research: dict[str, str]) -> list[str]:
 
 
 def reading_scene(text: str, bounds: tuple[float, float]) -> float:
-    """Quanto resta in scena un testo del reel di una startup, al decimo di secondo."""
+    """How long a text of the reel of a company stays on screen, to the tenth of a second."""
     low, high = bounds
     return min(max(round(len(text.split()) / HOOK_WORDS_PER_SECOND + 1, 1), low), high)

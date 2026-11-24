@@ -1,4 +1,4 @@
-"""Le regole delle slide: il catalogo del post e le spiegazioni."""
+"""The slide rules: the post catalogue and the explainers."""
 
 import unittest
 
@@ -14,7 +14,7 @@ class ExplainerProblemsTest(unittest.TestCase):
         self.assertEqual(rules.explainer_problems([FIGURE, text], FACTS, 40), [])
 
     def test_two_facts_from_the_same_page_both_count(self) -> None:
-        # Due fatti sulla stessa URL: la cifra del primo non si perde dietro il secondo.
+        # Two facts on the same URL: the figure of the first is not lost behind the second.
         later = {"url": FACTS[0]["url"], "fact": "Un altro fatto della stessa pagina."}
         self.assertEqual(rules.explainer_problems([FIGURE], [*FACTS, later], 40), [])
 
@@ -30,12 +30,13 @@ class ExplainerProblemsTest(unittest.TestCase):
         self.assertEqual(
             rules.explainer_problems(slides, FACTS, 40),
             [
-                "slide 1 (Quante sono): 1.300 non è nei fatti della ricerca",
-                "slide 2 (Quante sono): la fonte non è tra i fatti di research in facts.json",
-                "slide 3 (Dal 2025): 2025, 2025 non è nei fatti della ricerca",
-                "slide 4 (Due contenuti): manca un contenuto solo tra text, items, value e image",
-                "slide 5 (Troppe parole): nel reel non si legge in 9 secondi",
-                "slide 6 (Di nuovo): la stessa posa della slide prima",
+                "slide 1 (Quante sono): 1.300 is not in the research facts",
+                "slide 2 (Quante sono): the source is not among the research facts in facts.json",
+                "slide 3 (Dal 2025): 2025, 2025 is not in the research facts",
+                "slide 4 (Due contenuti): a single content among text, items, value and image "
+                "missing",
+                "slide 5 (Troppe parole): in the reel it cannot be read in 9 seconds",
+                "slide 6 (Di nuovo): the same pose as the slide before",
             ],
         )
 
@@ -54,8 +55,8 @@ class ExplainerProblemsTest(unittest.TestCase):
                 [text("sorpresa", "Uno"), text("sorpresa", "Due"), text("salta", "Tre")], FACTS, 40
             ),
             [
-                "slide 2 (Due): la stessa posa della slide prima",
-                "slide 3 (Tre): «salta» non è una posa né un'espressione",
+                "slide 2 (Due): the same pose as the slide before",
+                "slide 3 (Tre): «salta» is neither a pose nor an expression",
             ],
         )
 
@@ -76,11 +77,11 @@ class ExplainerProblemsTest(unittest.TestCase):
                 40,
             ),
             [
-                "slide 1 (Fuori): «image» è il nome di un file nella cartella del post",
-                "slide 2 (Formato): «image» è un PNG, un JPEG o un WebP",
-                "slide 3 (Lunga): «caption» oltre 12 parole",
-                "slide 4 (Due): manca un contenuto solo tra text, items, value e image",
-                "slide 5 (Cifra): 1.300 non è nei fatti della ricerca",
+                "slide 1 (Fuori): «image» is the name of a file in the post folder",
+                "slide 2 (Formato): «image» is a PNG, a JPEG or a WebP",
+                "slide 3 (Lunga): «caption» over 12 words",
+                "slide 4 (Due): a single content among text, items, value and image missing",
+                "slide 5 (Cifra): 1.300 is not in the research facts",
             ],
         )
 
@@ -106,18 +107,18 @@ class ExplainerProblemsTest(unittest.TestCase):
                 60,
             ),
             [
-                "slide 1 (Il piano): la presentatrice è già nell'immagine e una slide la mostra "
-                'una volta sola: scrivi "presenter": false',
-                "slide 4 (Lato): «side» è destra o sinistra",
-                "slide 5 (Sì o no): «presenter» è true o false",
-                "slide 6 (Testo): manca pose",
+                "slide 1 (Il piano): the presenter is already in the image and a slide shows her "
+                'only once: write "presenter": false',
+                "slide 4 (Lato): «side» is destra or sinistra",
+                "slide 5 (Sì o no): «presenter» is true or false",
+                "slide 6 (Testo): pose missing",
             ],
         )
         self.assertEqual(
             punto.presenter_problems(
                 {"text": "Una legge.", "image_has_presenter": True}, "slide 1"
             ),
-            ["slide 1: «image_has_presenter» vale solo con «image»"],
+            ["slide 1: «image_has_presenter» only works with «image»"],
         )
 
     def test_an_image_slide_is_only_its_picture_and_its_title(self) -> None:
@@ -140,41 +141,42 @@ class ExplainerProblemsTest(unittest.TestCase):
                 60,
             ),
             [
-                "slide 1 (Un titolo troppo lungo per davvero): «title» oltre 5 parole",
-                "slide 1 (Un titolo troppo lungo per davvero): «title» oltre 20 caratteri, "
-                "non sta su una riga",
-                "slide 2 (Lunghissimissimissimo): «title» oltre 20 caratteri, non sta su una riga",
-                "slide 3 (Senza posa): «immagine» mostra solo l'immagine e il titolo, senza pose, "
-                "text",
-                "slide 4 (Fuori): «image» è il nome di un file nella cartella del post",
-                "slide 5 (Nel 2025): 2025 non è nei fatti della ricerca",
-                "slide 6 (Vuota): manca image",
-                "slide 7 (Meme): tipo «meme» sconosciuto, sono punto, immagine",
+                "slide 1 (Un titolo troppo lungo per davvero): «title» over 5 words",
+                "slide 1 (Un titolo troppo lungo per davvero): «title» over 20 characters, "
+                "it does not fit a line",
+                "slide 2 (Lunghissimissimissimo): «title» over 20 characters, it does not fit a "
+                "line",
+                "slide 3 (Senza posa): «immagine» shows only the image and the title, without "
+                "pose, text",
+                "slide 4 (Fuori): «image» is the name of a file in the post folder",
+                "slide 5 (Nel 2025): 2025 is not in the research facts",
+                "slide 6 (Vuota): image missing",
+                "slide 7 (Meme): unknown kind «meme», they are punto, immagine",
             ],
         )
 
     def test_the_caption_of_an_illustration_takes_reading_time(self) -> None:
         drawing = {"tag": "Il taglio", "title": "A pezzi", "image": "forbici.png", "pose": "pensa"}
-        # Un secondo d'entrata, poi 6 parole al secondo: titolo e didascalia, 2 + 28 parole.
+        # One second to enter, then 6 words a second: title and caption, 2 + 28 words.
         self.assertEqual(punto.reading_seconds(dict(drawing, caption="parola " * 28)), 6)
 
     def test_the_reel_stays_within_the_chosen_length(self) -> None:
         text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
         slides = [FIGURE, text, dict(FIGURE, pose="pensa")]
-        # Copertina 3, tre scene da 4 (il minimo), chiusura 3: 18 secondi.
+        # Cover 3, three scenes of 4 (the minimum), closing 3: 18 seconds.
         self.assertEqual(rules.reel_seconds(slides), 18)
         self.assertEqual(rules.explainer_problems(slides, FACTS, 18), [])
         self.assertEqual(
             rules.explainer_problems(slides, FACTS, 15),
             [
-                "il reel dura 18 secondi, oltre i 15 di reel_seconds: "
-                "accorcia i testi o togli una slide"
+                "the reel lasts 18 seconds, more than the 15 of reel_seconds: "
+                "shorten the texts or remove a slide"
             ],
         )
 
 
 class SlideThemesTest(unittest.TestCase):
-    """I fondi delle slide di un modello del brand pack (la scheda di prova): rules.slide_themes."""
+    """The slide backgrounds of a brand pack model (the test profile post): rules.slide_themes."""
 
     def test_a_free_slide_takes_a_background_unlike_its_neighbours(self) -> None:
         slides = [
@@ -185,7 +187,7 @@ class SlideThemesTest(unittest.TestCase):
             {"kind": "lista"},
         ]
         themes = rules.slide_themes(slides)
-        # I fondi fissi dei blocchi restano; gli altri cambiano da una slide all'altra.
+        # The fixed backgrounds of the blocks stay; the others change from one slide to the next.
         self.assertEqual((themes[1], themes[3]), ("chiaro", "nero"))
         for before, after in zip(themes, themes[1:], strict=False):
             self.assertNotEqual(before, after, themes)

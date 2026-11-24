@@ -1,7 +1,7 @@
-"""Le cartelle e i nomi dei file. Quelle del progetto (contenuti, rese, prove, brand pack, stati,
-riferimento) vengono da reelforge.toml (config.py), lette al primo uso e non all'import (#410):
-importare il motore non legge niente. Quelle del motore (blocchi, formati, esempi, asset) sono
-dati del pacchetto, accanto ai suoi moduli."""
+"""The folders and the file names. The project's ones (content, renders, examples, brand pack,
+states, reference) come from reelforge.toml (config.py), read on first use and not on import:
+importing the engine reads nothing. The engine's ones (blocks, formats, examples, assets)
+are package data, next to its modules."""
 
 import re
 from pathlib import Path
@@ -9,29 +9,30 @@ from pathlib import Path
 from .config import project
 
 PACKAGE = Path(__file__).resolve().parent
-# Il catalogo dei blocchi (una cartella per blocco, il pacchetto reelforge.blocks) e la pagina dei
-# due formati, carosello e reel, con le regole comuni ai blocchi.
+# The catalog of the blocks (one folder per block, the reelforge.blocks package) and the page of
+# the two formats, carousel and reel, with the rules shared by the blocks.
 BLOCKS = PACKAGE / "blocks"
 FORMATS = PACKAGE / "formats"
-# Un post d'esempio per modello del motore, con tutti i blocchi: `reelforge sync` li rende in
-# out/anteprima/. Quelli dei modelli del brand pack li porta il brand pack (`[models].examples`).
+# One example post per engine model, with all the blocks: `reelforge sync` renders them in
+# out/preview/. Those of the brand pack models come with the brand pack (`[models].examples`).
 PREVIEW = PACKAGE / "examples"
-# Le fonti fisse dei blocchi del motore: il CSS comune (base.css) e gli effetti sonori (audio/sfx/,
-# quelli di un brand pack che non ne dichiara di suoi).
+# The fixed sources of the engine blocks: the shared CSS (base.css) and the sound effects
+# (audio/sfx/, those of a brand pack that declares none of its own).
 ASSETS = PACKAGE / "assets"
-# Le cartelle del progetto, da reelforge.toml, lette quando servono (`paths.CONTENT`):
-# - BRAND, il brand pack (brand.toml, letto da brand.py): nome e logo, token, font, suoni e la
-#   presentatrice;
-# - CONTENT, quello che non si rigenera: per ogni post copy.json (i testi approvati) e facts.json
-#   (i dati e la ricerca, con le URL delle fonti), di solito un repo git a parte, coi suoi commit;
-# - DRAFTS, APPROVED, PUBLISHED (STATES, in quest'ordine): ogni post sta in una cartella del suo
-#   stato, i testi ancora da approvare, quelli approvati che aspettano l'uscita, quelli usciti;
-# - OUT, quello che si rigenera da content/ e dai modelli, non versionato: i progetti HyperFrames
-#   e le rese;
-# - EXAMPLES, le prove (un caso di test per un controllo, un modello da provare): testi e rese
-#   insieme in examples/<nome>/, mai in content/ o out/ coi post veri (--esempio);
-# - REFERENCE, facoltativa (None senza), la copia versionata dei progetti degli esempi con cui
-#   reference.py li confronta.
+# The project folders, from reelforge.toml, read when needed (`paths.CONTENT`):
+# - BRAND, the brand pack (brand.toml, read by brand.py): name and logo, tokens, fonts, sounds and
+#   the presenter;
+# - CONTENT, what is not regenerated: for each post copy.json (the approved texts) and facts.json
+#   (the data and the research, with the URLs of the sources), usually a separate git repo, with
+#   its commits;
+# - DRAFTS, APPROVED, PUBLISHED (STATES, in this order): each post sits in a folder of its state,
+#   the texts still to approve, the approved ones waiting to go out, the published ones;
+# - OUT, what is regenerated from content/ and the models, not versioned: the HyperFrames
+#   projects and the renders;
+# - EXAMPLES, the trial posts (a test case for a check, a model to try): texts and renders
+#   together in examples/<name>/, never in content/ or out/ with the real posts (--example);
+# - REFERENCE, optional (None without), the versioned copy of the example projects that
+#   reference.py compares them with.
 _FROM_CONFIG = {
     "BRAND": lambda config: config.brand,
     "CONTENT": lambda config: config.content,
@@ -46,7 +47,7 @@ _FROM_CONFIG = {
 
 
 def __getattr__(name: str) -> object:
-    """Le cartelle del progetto, da reelforge.toml al primo uso (PEP 562)."""
+    """The project folders, from reelforge.toml on first use (PEP 562)."""
     if name in _FROM_CONFIG:
         return _FROM_CONFIG[name](project())
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -57,8 +58,9 @@ def slug(name: str) -> str:
 
 
 def post_folder(cf: str, content: Path | None = None) -> Path:
-    """La cartella del post `cf` (codice fiscale o slug), in quella del suo stato. Senza, quella
-    diretta in `content` (quella del progetto, senza): le prove di examples/ non hanno stati."""
+    """The folder of the post `cf` (an identifier or a slug), inside the folder of its state.
+    Without one, the folder directly in `content` (the project's, without): the trial posts of
+    examples/ have no states."""
     content = project().content if content is None else content
     for state in project().states:
         if (folder := content / state / cf).is_dir():
@@ -67,8 +69,8 @@ def post_folder(cf: str, content: Path | None = None) -> Path:
 
 
 def post_folders(content: Path | None = None) -> list[Path]:
-    """Le cartelle di tutti i post (quelle con copy.json), di ogni stato, in `content` (quella del
-    progetto, senza)."""
+    """The folders of all the posts (those with copy.json), of every state, in `content` (the
+    project's, without)."""
     content = project().content if content is None else content
     patterns = ["*/copy.json", *(f"{state}/*/copy.json" for state in project().states)]
     return sorted(copy.parent for pattern in patterns for copy in content.glob(pattern))

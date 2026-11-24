@@ -1,12 +1,13 @@
-"""Immagine: un'immagine a tutta larghezza (un meme, un'illustrazione), senza card né presentatrice
-ritagliata, col titolo su una riga sopra. Le scritte, se ci sono, sono già nell'immagine: il blocco
-mostra solo quella. Come prima slide di una spiegazione è la copertina, al posto di `copertina`:
-l'etichetta del post (`tag_hook`) piccola, col marchio, e nel carosello «Scorri →» in fondo
-(README, «Le immagini a tutta pagina»). Nel reel resta 4 secondi, il tempo di guardarla."""
+"""Immagine («image»): a full-width image (a meme, an illustration), with no card and no cut-out
+presenter, with the title on one line above. Any lettering is already in the image: the block
+shows only that. As the first slide of an explainer it is the cover, in place of `copertina`: the
+post tag (`tag_hook`) small, with the brand, and in the carousel the swipe hint at the bottom.
+In the reel it stays 4 seconds, the time to look at it."""
 
 import html
 import re
 
+from reelforge.language import text
 from reelforge.texts import too_long, unknown_numbers
 
 from .. import (
@@ -21,46 +22,45 @@ from .. import (
     with_theme,
 )
 
-# Il titolo sta su una riga, nel carosello e nel reel: al più 5 parole e 20 caratteri.
+# The title fits on one line, in the carousel and in the reel: at most 5 words and 20 characters.
 WORDS = {"tag": 3, "title": 5}
 TITLE_CHARS = 20
-# Solo l'immagine, il titolo e l'etichetta: niente testo, lista, cifra, didascalia né posa.
+# Only the image, the title and the tag: no text, list, figure, caption or pose.
 FIELDS = ("kind", "image", "title", "tag", IMAGE_HAS_PRESENTER)
 SECONDS = 4
-# L'etichetta della copertina se il post non ne sceglie una (`tag_hook`), come in `copertina`.
-COVER_TAG = "Da sapere"
-# L'immagine d'esempio dei frammenti, e «Scorri», che c'è solo nella copertina.
+# The sample image of the fragments, and the swipe hint, which only the cover has.
 SAMPLE = f"{ILLUSTRATIONS}/meme.png"
 COVER_ONLY = re.compile(r"[ \t]*<!-- cover -->.*?<!-- /cover -->\n?", re.DOTALL)
 
 
 def image_slide_problems(slide: dict, check: Check) -> list[str]:
-    """Le regole di un'immagine: il file (`image`) e il titolo, su una riga, l'etichetta
-    facoltativa, le cifre del titolo solo dai fatti della ricerca, e nessun altro campo: le scritte
-    stanno nell'immagine e la presentatrice, se c'è, anche."""
+    """The rules of an image: the file (`image`) and the title, on one line, the optional tag,
+    figures in the title only from the research facts, and no other field: the lettering is in
+    the image and so is the presenter, if any."""
     where = check.where
     missing = [name for name in ("image", "title") if not slide.get(name)]
     if missing:
-        return [f"{where}: manca {', '.join(missing)}"]
+        return [f"{where}: {', '.join(missing)} missing"]
     problems = too_long(slide, where, WORDS) + image_problems(slide, where)
     if len(slide["title"]) > TITLE_CHARS:
-        problems.append(f"{where}: «title» oltre {TITLE_CHARS} caratteri, non sta su una riga")
+        problems.append(f"{where}: «title» over {TITLE_CHARS} characters, it does not fit a line")
     extra = [name for name in slide if name not in FIELDS]
     if extra:
         problems.append(
-            f"{where}: «immagine» mostra solo l'immagine e il titolo, senza {', '.join(extra)}"
+            f"{where}: «immagine» shows only the image and the title, without {', '.join(extra)}"
         )
     unknown = unknown_numbers(slide, check.research)
     if unknown:
-        problems.append(f"{where}: {', '.join(unknown)} non è nei fatti della ricerca")
+        problems.append(f"{where}: {', '.join(unknown)} is not in the research facts")
     return problems
 
 
 def fill(source: str, slide: dict, fill: Fill) -> str:
-    """L'immagine nel frammento, col titolo e il fondo. L'etichetta è quella della slide o, nella
-    copertina, quella del post; senza, non c'è. «Scorri» solo nella copertina."""
+    """The image in the fragment, with the title and the background. The tag is the slide's or,
+    on the cover, the post's (`tag_hook`, or the default one of the content language); without,
+    there is none. The swipe hint only on the cover."""
     cover = slide.get("cover", False)
-    tag = slide.get("tag") or (fill.post.get("tag_hook", COVER_TAG) if cover else "")
+    tag = slide.get("tag") or (fill.post.get("tag_hook", text("tag_hook")) if cover else "")
     shown = dict(slide, tag=tag)
     source = SLOT.sub(lambda slot: slot_html(slot[1], shown, slot[2]), source)
     source = with_theme(source, slide).replace(

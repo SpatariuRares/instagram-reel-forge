@@ -1,4 +1,4 @@
-"""Un'azienda e una spiegazione inventate, per i test del motore."""
+"""A made-up company and explainer, for the engine tests."""
 
 import json
 from pathlib import Path
@@ -15,7 +15,7 @@ FIGURE = {
 
 
 def company(*slides: dict, photos: tuple[str, ...] = ()) -> dict:
-    """Un post composto per un'azienda inventata, con un fatto della ricerca."""
+    """A composed post for a made-up company, with one research fact."""
     post = {
         "name": "Officine Lumen",
         "research": [
@@ -27,9 +27,9 @@ def company(*slides: dict, photos: tuple[str, ...] = ()) -> dict:
 
 
 def write_post(folder: Path, cf: str, state: str = "") -> None:
-    """I testi di una scheda (il modello di default del brand pack di prova) in
-    content/<stato>/<cf>/, come li scrivono `reelforge facts` e le skill; senza stato direttamente
-    in `folder`, come una prova di examples/."""
+    """The texts of a profile post (the default model of the test brand pack) in
+    content/<state>/<cf>/, as `reelforge facts` and the skills write them; without a state directly
+    in `folder`, like an example of examples/."""
     target = folder / state / cf
     target.mkdir(parents=True)
     facts = {

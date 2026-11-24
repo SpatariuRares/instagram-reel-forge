@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="it" data-resolution="portrait" data-composition-variables='[]'>
+<html lang="{{text:lang}}" data-resolution="portrait" data-composition-variables='[]'>
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=1080, height=1920">
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
-    <!-- Token del marchio: build.py li copia dal file di `tokens` del brand pack (brand.toml) -->
+    <!-- Brand tokens: the engine copies them from the `tokens` file of the brand pack (brand.toml) -->
     <link rel="stylesheet" href="assets/tokens.css">
-    <!-- Pile dei font, reset e marchio, comuni ai formati: build.py li copia da social/assets/base.css -->
+    <!-- Font stacks, reset and brand, shared by the formats: the engine copies them from its base.css -->
     <link rel="stylesheet" href="assets/base.css">
-    <!-- Le misure della copertina che dipendono dal post: le scrive il brand pack, o build.py senza -->
+    <!-- The measures of the cover that depend on the post: the brand pack writes them, or the engine without -->
     <link rel="stylesheet" href="assets/cover.css">
     <style>
-      /* font */
+      /* fonts */
       html,
       body {
         width: 1080px;
@@ -21,12 +21,13 @@
         color: var(--color-text);
         font-family: var(--font-body);
       }
-      /* Le regole comuni ai blocchi del reel (social/blocks/): quelle di un blocco solo stanno nel
-         suo reel.css, che build.py mette qui sotto dentro :where([data-block="…"]), così valgono
-         solo nelle sue scene e con la loro specificità. */
-      /* Ogni scena a colore pieno, coi fondi delle slide. Le parole stanno tra 270 e 1248 px e
-         lontano dai bordi (il 14% in alto, il 35% in basso e il 6% ai lati, le zone di Meta): lì
-         sopra c'è l'interfaccia di Instagram. Sotto, solo la presentatrice e l'adesivo. */
+      /* The rules shared by the blocks of the reel: those of a single block live in its reel.css,
+         which the engine puts below inside :where([data-block="…"]), so they hold only in its
+         scenes and with their specificity. */
+      /* Every scene in full colour, with the backgrounds of the slides. The words stay between 270
+         and 1248 px and away from the edges (14% at the top, 35% at the bottom and 6% on the
+         sides, Meta's zones): the Instagram interface sits there. Below, only the presenter and
+         the sticker. */
       .scene {
         position: absolute;
         inset: 0;
@@ -52,7 +53,7 @@
         --mark-outline: var(--color-accent);
         --mark-fill: var(--color-action);
       }
-      /* La fascia del testo, sopra la presentatrice. */
+      /* The text band, above the presenter. */
       .band {
         position: absolute;
         left: 80px;
@@ -64,17 +65,17 @@
         justify-content: center;
         gap: 40px;
       }
-      /* Una fascia che taglia (`band--clip`): il testo sta tutto sopra la presentatrice (top
-         1290px, sale di 22px quando ondeggia); se non ci sta, deborda e il controllo di
-         HyperFrames si ferma. */
+      /* A clipping band (`band--clip`): the text stays all above the presenter (top 1290px,
+         rising 22px when she sways); if it does not fit, it overflows and the HyperFrames check
+         stops. */
       .band--clip {
         z-index: 1;
         top: 330px;
         height: 920px;
         overflow: hidden;
       }
-      /* Ruota attorno all'angolo in alto a sinistra: attorno al centro l'angolo in basso
-         uscirebbe di 2px dal bordo sinistro della fascia, che taglia. */
+      /* It rotates around the top left corner: around the centre the bottom corner would go 2px
+         past the left edge of the band, which clips. */
       .band--clip .tag {
         transform-origin: left top;
       }
@@ -94,8 +95,8 @@
       .brand span {
         font-size: 50px;
       }
-      /* La foglia del marchio, enorme e sbiadita, come texture di fondo; `ghost--corner` in alto a
-         destra. */
+      /* The leaf of the mark, huge and faded, as a background texture; `ghost--corner` at the top
+         right. */
       .ghost {
         position: absolute;
         width: 1000px;
@@ -137,10 +138,10 @@
         box-shadow: 0 18px 40px rgb(17 21 10 / 0.22);
         border: 7px solid var(--color-action);
       }
-      /* La presentatrice (social/assets/brand/presentatrice, una PNG per posa, l'outfit da
-         copy.json): in basso, a destra o (`presenter--left`) a sinistra. Le pose guardano verso
-         destra: a destra si specchia, verso il testo. GSAP muove il contenitore, lo specchio sta
-         sull'immagine. */
+      /* The presenter (from the brand pack, one PNG per pose, the outfit from copy.json): at the
+         bottom, on the right or (`presenter--left`) on the left. The poses look to the right: on
+         the right she is mirrored, towards the text. GSAP moves the container, the mirror is on
+         the image. */
       .presenter {
         position: absolute;
         top: 1290px;
@@ -158,9 +159,9 @@
       .presenter--left img {
         transform: none;
       }
-      /* Un'espressione a mezzo busto (`presenter--bust`): appoggiata al fondo, tagliata in vita,
-         più bassa della figura intera, quindi il testo ha 80 px in più. Non si specchia: i suoi
-         segni (un punto di domanda, una batteria) si leggerebbero al contrario. */
+      /* A half-length expression (`presenter--bust`): resting on the bottom edge, cut at the
+         waist, lower than the full figure, so the text has 80 px more. It is not mirrored: its
+         marks (a question mark, a battery) would read backwards. */
       .presenter--bust {
         top: 1370px;
       }
@@ -168,8 +169,8 @@
         height: 550px;
         transform: none;
       }
-      /* Due pose sovrapposte (`presenter--stack`), in basso a sinistra, sotto il testo, dove
-         Instagram mette la didascalia trasparente e non i pulsanti: lo script le scambia. */
+      /* Two stacked poses (`presenter--stack`), at the bottom left, under the text, where
+         Instagram puts the transparent caption and not the buttons: the script swaps them. */
       .presenter--stack {
         right: auto;
         left: 40px;
@@ -185,20 +186,20 @@
       .presenter--stack img + img {
         opacity: 0;
       }
-      /* L'aggancio delle copertine: da assets/cover.css, come nel carosello (più piccolo per gli
-         agganci lunghi), ma più grande; l'interlinea abbastanza larga perché il riquadro della
-         città, se va a capo, non copra le aste della riga sopra. */
+      /* The hook of the covers: from assets/cover.css, as in the carousel (smaller for long
+         hooks), but bigger; the line height wide enough that a highlighted box, if it wraps, does
+         not cover the ascenders of the line above. */
       #hook-text {
         font-size: calc(var(--hook-size, 100px) * 1.2);
         line-height: 1;
       }
-      /* Le parole che entrano una alla volta: lo script le divide, il posto lo tengono da subito. */
+      /* The words that come in one at a time: the script splits them, they keep their place at once. */
       .word {
         display: inline-block;
       }
-      /* La grafica delle copertine come nel carosello: la sagoma del brand pack dove la mette la
-         sua composizione (riportata in scala nella zona sicura del reel). Il brand pack ne scrive
-         le misure in assets/cover.css. */
+      /* The art of the covers as in the carousel: the brand pack shape where its composition puts
+         it (scaled into the safe zone of the reel). The brand pack writes its measures in
+         assets/cover.css. */
       .art-frame {
         position: absolute;
         left: var(--reel-art-x, 80px);
@@ -206,51 +207,51 @@
         width: var(--reel-art-w, 850px);
         aspect-ratio: var(--art-ratio);
       }
-      /* Scura sul lime; più chiara dove la copre la scritta, perché il testo nero resti
-         leggibile. */
+      /* Dark on the lime; lighter where the lettering covers it, so the black text stays
+         readable. */
       .art-shape {
         position: absolute;
         inset: 0;
         background: var(--art-color, var(--lime-900));
         mask: url('assets/art.svg') center / 100% 100% no-repeat;
       }
-      /* Le onde: da un punto sulla grafica, dai pin sulla mappa. */
+      /* The waves: from a point on the art, from the pins of a brand pack block. */
       .ring {
         width: 320px;
         height: 320px;
         margin: -160px 0 0 -160px;
         border: 6px solid var(--color-accent);
       }
-      /* Le tendine tra le scene. */
+      /* The wipes between the scenes. */
       .wipe {
         position: absolute;
         z-index: 2;
         inset: 0;
       }
-      /* blocchi */
+      /* blocks */
     </style>
   </head>
   <body>
-    <!-- Il marchio del brand pack, disegnato una volta: i colori vengono da --mark-outline e --mark-fill. -->
+    <!-- The brand pack mark, drawn once: the colours come from --mark-outline and --mark-fill. -->
     <svg data-hf-id="hf-p3r6" width="0" height="0" style="position: absolute" aria-hidden="true">
-      <!-- simbolo del marchio -->
+      <!-- brand symbol -->
     </svg>
-    <!-- build.py ci mette le scene dei blocchi del post, ognuna lunga quanto serve a leggerla, e il
-         taglio (cut.html: tendina e fruscio) tra una scena e l'altra; poi i tempi, la durata e
-         quella della musica. -->
+    <!-- The engine puts here the scenes of the blocks of the post, each as long as it takes to
+         read it, and the cut (cut.html: wipe and whoosh) between one scene and the next; then the
+         times, the duration and that of the music. -->
     <div data-hf-id="hf-qv3y" id="root" data-composition-id="main" data-start="0" data-duration="0" data-width="1080" data-height="1920">
-      <!-- blocchi -->
-      <!-- Musica (build.py la sceglie da social/assets/audio/music/, lunga abbastanza) ed effetti (social/assets/audio/sfx/, Pixabay). -->
+      <!-- blocks -->
+      <!-- Music (the engine picks it from the brand pack tracks, long enough) and effects (the brand pack or engine sounds). -->
       <audio data-hf-id="hf-o2hm" id="bgm" class="clip" data-start="0" data-duration="0" data-track-index="3" src="assets/music.mp3" data-volume="0.8" data-fade-in="0.2" data-fade-out="1.2"></audio>
     </div>
     <script>
-      // La curva d'uscita del sito (cubic-bezier(0.16, 1, 0.3, 1)) è vicina a expo.out.
+      // The exit curve cubic-bezier(0.16, 1, 0.3, 1) is close to expo.out.
       const ease = 'expo.out';
       const tl = gsap.timeline({ paused: true });
       const start = (el) => parseFloat(el.dataset.start);
       const length = (el) => parseFloat(el.dataset.duration);
-      // Le entrate comuni ai blocchi: l'etichetta che ruota, un titolo che sbatte, un testo che sale,
-      // un adesivo che salta fuori.
+      // The entrances shared by the blocks: the tag that rotates, a title that slams in, a text
+      // that rises, a sticker that pops out.
       const tag = (target, at) =>
         tl.fromTo(target, { opacity: 0, x: -40, rotation: 0 }, { opacity: 1, x: 0, rotation: -3, duration: 0.5, ease }, at);
       const slam = (target, at) =>
@@ -264,8 +265,9 @@
           { scale: 1, rotation, duration: 0.6, ease: 'back.out(2.2)' },
           at,
         );
-      // La presentatrice sale dal basso; un saltino è un colpo che non cambia la scena (al posto del
-      // dondolio, che l'occhio non nota); cambiare posa è uno scatto, con un piccolo salto.
+      // The presenter rises from the bottom; a hop is a beat that does not change the scene
+      // (instead of the sway, which the eye does not notice); changing pose is a snap, with a
+      // small jump.
       const enter = (target, at) =>
         tl.fromTo(target, { opacity: 0, y: 320 }, { opacity: 1, y: 0, duration: 0.7, ease: 'back.out(1.3)' }, at);
       const hop = (target, at) =>
@@ -276,10 +278,10 @@
         tl.set(after, { opacity: 1 }, at);
         tl.fromTo(after, { y: -28 }, { y: 0, duration: 0.35, ease: 'back.out(3)' }, at);
       };
-      // Divide un testo in parole, ognuna nel suo span: il testo resta quello di copy.json e prende
-      // il suo posto da subito, la timeline decide quando ogni parola si vede. Prima toglie il
-      // legame con la variabile: il runtime lo riapplica a ogni modifica e riscriverebbe il testo
-      // sopra le parole; quello giusto è già nell'HTML, lo scrive build.py.
+      // Splits a text into words, each in its span: the text stays the one of copy.json and takes
+      // its place at once, the timeline decides when each word shows. First it removes the binding
+      // to the variable: the runtime applies it again on every change and would write the text
+      // over the words; the right one is already in the HTML, written by the engine.
       const splitWords = (el) => {
         el.removeAttribute('data-var-text');
         const parts = el.textContent.split(/(\s+)/).filter(Boolean).map((part) => {
@@ -293,12 +295,12 @@
         return parts.filter((part) => part.nodeType === Node.ELEMENT_NODE);
       };
 
-      // Le animazioni di ogni blocco (il suo reel.js), una funzione per nome che riceve la scena.
+      // The animations of each block (its reel.js), one function per name that receives the scene.
       const blocks = {};
-      // blocchi
+      // blocks
 
       document.querySelectorAll('#root > [data-block]').forEach((scene) => blocks[scene.dataset.block]?.(scene));
-      // Le tendine attraversano lo schermo dal basso: tutte sopra a metà, sul taglio.
+      // The wipes cross the screen from the bottom: covering it all halfway, on the cut.
       document.querySelectorAll('.wipe').forEach((wipe) =>
         tl.fromTo(wipe, { yPercent: 100 }, { yPercent: -100, duration: 0.5, ease: 'power2.inOut' }, start(wipe)),
       );

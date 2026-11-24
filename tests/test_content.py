@@ -1,5 +1,5 @@
-"""Il post composto dai testi versionati in content/<cf>/: copy.json e facts.json, dal modello del
-post (qui la scheda del brand pack di prova, o la spiegazione del motore)."""
+"""The post composed from the versioned texts in content/<cf>/: copy.json and facts.json, by the
+post's model (here the card model of the test brand pack, or the engine's explainer)."""
 
 import json
 import tempfile
@@ -39,24 +39,24 @@ class ComposedTest(unittest.TestCase):
             copy.write_text(json.dumps({"emoji": "💡", "what": "Lampade.", "slides": [{}]}))
             with self.assertRaises(SystemExit) as stop:
                 content.composed("00000000001", folder)
-        self.assertIn("copy.json di 00000000001 senza hook", str(stop.exception.code))
+        self.assertIn("copy.json of 00000000001 without hook", str(stop.exception.code))
 
 
 class FirstSceneTest(unittest.TestCase):
-    """Quanto dura la prima scena del reel, da cui vengono la resa e la copertina della coda."""
+    """How long the first scene of the reel lasts, which the render and the queue cover rely on."""
 
     def test_the_first_scene_of_each_kind_of_copy(self) -> None:
         hook = "Lampade che si accendono da sole quando entri in casa? Le fanno in bottega. 💡"
         cases = [
-            # Un giorno senza copy.json: la scena più corta.
+            # A day without copy.json: the shortest scene.
             (None, 3),
-            # Un copy.json senza gancio, o una spiegazione: la copertina fissa.
+            # A copy.json without a hook, or an explainer: the fixed cover.
             ({}, 3),
             ({"format": "explainer", "hook": hook}, 3),
-            # Una spiegazione che si apre con un'immagine: la sua scena.
+            # An explainer that opens with an image: its scene.
             ({"format": "explainer", "slides": [{"kind": "immagine", "image": "m.png"}]}, 4),
             ({"format": "explainer", "slides": [{"pose": "spiega"}]}, 3),
-            # Una scheda si apre con la copertina, lunga o corta che sia il gancio.
+            # A card opens with the cover, however long or short the hook is.
             ({"hook": hook}, 3),
         ]
         for copy, seconds in cases:

@@ -1,10 +1,10 @@
-"""I modelli (README, «I modelli»): come un post diventa una sequenza di blocchi del catalogo
-(reelforge/blocks/ e i blocchi del brand pack), nel carosello e nel reel. Il motore ha il modello
-della spiegazione (`"format": "explainer"` in copy.json), «spiegazione»; gli altri li porta il
-brand pack, uno per file con `MODEL` nella cartella di `[models]` di brand.toml (#407), e un post
-senza `format` usa il suo modello di default. Un modello sceglie i blocchi e le loro opzioni (il
-fondo, il lato della presentatrice) e compone il post dai testi e dai fatti: come sono fatti i
-blocchi lo dicono i blocchi."""
+"""The models: how a post becomes a sequence of blocks of the catalog
+(reelforge/blocks/ and the brand pack blocks), in the carousel and in the reel. The engine has the
+explainer model (`"format": "explainer"` in copy.json), «spiegazione»; the others come with the
+brand pack, one per file with `MODEL` in the `[models]` folder of brand.toml, and a post
+without `format` uses its default model. A model picks the blocks and their options (the
+background, the side of the presenter) and composes the post from texts and facts: how the blocks
+are made is up to the blocks."""
 
 import importlib.util
 import sys
@@ -20,10 +20,10 @@ from . import brand
 from .texts import hook_text
 
 EXPLAINER = "explainer"
-# Il blocco di una slide di una spiegazione che non ne sceglie uno (`kind`).
+# The block of a slide of an explainer that does not pick one (`kind`).
 POINT = "punto"
-# I fondi delle slide di una spiegazione, a turno, e il lato della presentatrice, alterno; la
-# copertina sempre su lime.
+# The backgrounds of the slides of an explainer, in turn, and the side of the presenter,
+# alternating; the cover always on lime.
 POINT_THEMES = ("chiaro", "nero", "tenue")
 SIDES = ("destra", "sinistra")
 COVER_THEME = "lime"
@@ -32,37 +32,37 @@ COVER_THEME = "lime"
 @dataclass(frozen=True)
 class Model:
     name: str
-    # Le slide del carosello e le scene del reel, dal post composto: ognuna col suo blocco
-    # (`kind`) e i suoi testi.
+    # The slides of the carousel and the scenes of the reel, from the composed post: each with
+    # its block (`kind`) and its texts.
     carousel: Callable[[dict], list[dict]]
     reel: Callable[[dict], list[dict]]
-    # Il post composto da copy.json (`copy`) e dai fatti della cartella del post: il nome, la
-    # cartella e copy.json. Si ferma con le regole che non tornano.
+    # The post composed from copy.json (`copy`) and the facts of the post folder: the name, the
+    # folder and copy.json. Stops with the rules that do not hold.
     compose: Callable[[str, Path, dict], dict]
-    # I blocchi che le slide di copy.json possono scegliere, nell'ordine dei messaggi.
+    # The blocks the slides of copy.json can pick, in the order of the messages.
     kinds: tuple[str, ...] = ()
-    # Le tracce della musica e del fruscio di ogni taglio: HyperFrames mescola i suoni
-    # nell'ordine della pagina, che il motore mette per traccia, e un altro ordine cambia l'audio.
+    # The tracks of the music and of the whoosh of each cut: HyperFrames mixes the sounds in
+    # page order, which the engine sets by track, and another order changes the audio.
     music_track: int = 3
     cut_track: Callable[[int], int] = lambda n: 3
 
     def reel_seconds(self, post: dict) -> float:
-        """Quanto dura il reel: la somma delle sue scene."""
+        """How long the reel lasts: the sum of its scenes."""
         return sum(CATALOG[scene["kind"]].seconds(scene, post) for scene in self.reel(post))
 
     def first_scene(self, copy: dict) -> float:
-        """Quanto dura la prima scena del reel, da copy.json anche non composto: la chiede al suo
-        blocco, col gancio senza le emoji (vuoto, se copy.json non ne ha uno)."""
+        """How long the first scene of the reel lasts, from copy.json even uncomposed: it asks its
+        block, with the hook without emoji (empty, if copy.json has none)."""
         post = copy | {"hook_text": hook_text(copy.get("hook", ""))}
         scene = self.reel(post)[0]
         return CATALOG[scene["kind"]].seconds(scene, post)
 
 
 def explained(post: dict) -> list[dict]:
-    """Le slide di una spiegazione: la copertina, una per voce di `slides` di copy.json (un punto,
-    se non sceglie un altro blocco), coi fondi a turno e la presentatrice a destra e a sinistra se
-    la slide non sceglie il lato, e il blocco di chiusura del brand pack, se ne ha uno. Una prima
-    slide di un blocco che può aprire il post (un'immagine) è la copertina, su lime, al posto di
+    """The slides of an explainer: the cover, one per item of `slides` in copy.json (a point, if
+    it does not pick another block), with the backgrounds in turn and the presenter right and left
+    if the slide does not pick the side, and the closing block of the brand pack, if it has one. A
+    first slide of a block that can open the post (an image) is the cover, on lime, in place of
     `copertina`."""
     slides = [{"kind": POINT, **slide} for slide in post.get("slides", [])]
     cover = {"kind": "copertina"}
@@ -77,7 +77,7 @@ def explained(post: dict) -> list[dict]:
 
 
 def _explainer(cf: str, folder: Path, copy: dict) -> dict:
-    # Le regole della spiegazione leggono questo modulo: si importano solo quando servono.
+    # The explainer rules read this module: imported only when needed.
     from .content import explainer
 
     return explainer(cf, folder, copy)
@@ -95,8 +95,8 @@ SPIEGAZIONE = Model(
 
 @cache
 def _pack_models(folder: Path) -> tuple[Model, ...]:
-    """I modelli della cartella `folder` di un brand pack, uno per file con `MODEL`, letti una
-    volta per processo."""
+    """The models of the `folder` of a brand pack, one per file with `MODEL`, read once per
+    process."""
     prefix = f"_brand_models_{zlib.crc32(str(folder).encode()):08x}"
     found = []
     for file in sorted(folder.glob("*.py")):
@@ -105,22 +105,22 @@ def _pack_models(folder: Path) -> tuple[Model, ...]:
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
         if not isinstance(getattr(module, "MODEL", None), Model):
-            raise brand.BrandError(f"{file}: un modello del brand pack ha MODEL, un Model")
+            raise brand.BrandError(f"{file}: a brand pack model has MODEL, a Model")
         if module.MODEL.name == SPIEGAZIONE.name:
-            raise brand.BrandError(f"{file}: «{SPIEGAZIONE.name}» è già il modello del motore")
+            raise brand.BrandError(f"{file}: «{SPIEGAZIONE.name}» is already the engine model")
         found.append(module.MODEL)
     return tuple(found)
 
 
 def all_models() -> tuple[Model, ...]:
-    """I modelli del progetto: quelli del brand pack, poi la spiegazione."""
+    """The models of the project: those of the brand pack, then the explainer."""
     folder = brand.current().models
     return (*(_pack_models(folder) if folder else ()), SPIEGAZIONE)
 
 
 def model_of(post: dict) -> Model:
-    """Il modello di un post, da copy.json (anche non composto): la spiegazione o il modello di
-    default del brand pack (`[models].default` di brand.toml)."""
+    """The model of a post, from copy.json (even uncomposed): the explainer or the default model
+    of the brand pack (`[models].default` of brand.toml)."""
     if post.get("format") == EXPLAINER:
         return SPIEGAZIONE
     default = brand.current().default_model
@@ -128,6 +128,6 @@ def model_of(post: dict) -> Model:
         if model.name == default:
             return model
     sys.exit(
-        f"il brand pack non ha il modello di un post senza «format» ([models].default di "
+        f"the brand pack lacks the model of a post without «format» ([models].default of "
         f"brand.toml: «{default}»)"
     )

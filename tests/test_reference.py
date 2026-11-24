@@ -1,15 +1,15 @@
-"""Il riferimento dei progetti HyperFrames degli esempi (#402): un post d'esempio per modello, con
-tutti i blocchi (la spiegazione del motore, reelforge/examples/, e la scheda del brand pack di
-prova, tests/fixture/brand/esempi/), rigenerato nei suoi formati e confrontato con la copia
-versionata in tests/riferimento/ (`folders.reference` del reelforge.toml della radice). Niente MP4,
-niente rete, niente HyperFrames vero.
+"""The reference of the HyperFrames projects of the examples: one example post per model, with
+every block (the engine's explainer, reelforge/examples/, and the profile post of the test brand
+pack, tests/fixture/brand/esempi/), regenerated in its formats and compared with the versioned copy
+in tests/riferimento/ (`folders.reference` of the root reelforge.toml). No MP4, no network, no real
+HyperFrames.
 
-Prima del confronto si toglie solo quello che cambia senza significato (reelforge/reference.py):
-i font del brand pack, che in un progetto vero possono stare fuori dal repo, entrano come
-segnaposto con lo stesso nome; la musica del reel, che dipende dai brani scaricati a mano e da
-ffmpeg, non entra (la durata è già in index.html); i file binari (immagini, suoni, font) si
-confrontano per dimensione e SHA-256, in un solo elenco. Date, percorsi assoluti e ordini
-variabili nei progetti non ce ne sono: meta.json ha una data fissa, copiata dal formato.
+Before the comparison only what changes without meaning is removed (reelforge/reference.py): the
+brand pack fonts, which in a real project may live outside the repo, come in as placeholders with
+the same name; the reel music, which depends on tracks downloaded by hand and on ffmpeg, stays out
+(the duration is already in index.html); binary files (images, sounds, fonts) are compared by size
+and SHA-256, in a single list. The projects hold no dates, absolute paths or varying orders:
+meta.json has a fixed date, copied from the format.
 """
 
 import contextlib
@@ -30,31 +30,32 @@ class ReferenceTest(unittest.TestCase):
         differences = reference.differences()
         if differences:
             self.fail(
-                "i progetti dell'anteprima non sono più quelli del riferimento\n\n"
+                "the preview projects no longer match the reference\n\n"
                 + "\n".join(differences)
-                + "\nSe la differenza è voluta: uv run reelforge riferimento"
+                + "\nIf the difference is intended: uv run reelforge reference"
             )
 
     def test_a_changed_fixed_text_of_a_block_fails_with_its_file_and_lines(self) -> None:
         original = Block.part
 
         def changed(block: Block, format: str, suffix: str) -> str:
-            """Il frammento della chiusura con una parola in più nel suo ultimo testo fisso."""
+            """The closing fragment with one extra word in its last fixed text."""
             source = original(block, format, suffix)
             if block.name != "chiusura" or suffix != "html":
                 return source
             head, _, tail = source.rpartition("</span>")
             return f"{head} CAMBIATO</span>{tail}"
 
-        # Contro un riferimento appena scritto, così conta solo il cambio qui sotto.
+        # Against a freshly written reference, so only the change below counts.
         with tempfile.TemporaryDirectory() as folder:
             target = reference.write(Path(folder) / "riferimento")
             with mock.patch.object(Block, "part", changed):
                 differences = reference.differences(target)
         diff = "\n".join(differences)
-        # La chiusura sta nei due formati della spiegazione (la scheda non ce l'ha).
+        # The closing is in both formats of the explainer (the profile post has none).
         for format in ("carousel", "reel"):
-            self.assertIn(f"--- riferimento/spiegazione/{format}/index.html", diff)
+            self.assertIn(f"--- reference/spiegazione/{format}/index.html", diff)
+            self.assertIn(f"+++ projects/spiegazione/{format}/index.html", diff)
         self.assertRegex(diff, r"@@ -\d+(,\d+)? \+\d+(,\d+)? @@")
         self.assertRegex(diff, r"(?m)^-\s+<span [^>]*>[^<]*</span>$")
         self.assertRegex(diff, r"(?m)^\+\s+<span [^>]*>[^<]* CAMBIATO</span>$")
@@ -63,14 +64,14 @@ class ReferenceTest(unittest.TestCase):
     def test_the_update_command_rewrites_the_reference_and_then_it_matches(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "riferimento"
-            # Un file che i progetti non hanno più: l'aggiornamento lo toglie.
+            # A file the projects no longer have: the update removes it.
             (target / "vecchio").mkdir(parents=True)
             (target / "vecchio/index.html").write_text("<p>prima</p>\n")
             with (
                 mock.patch.object(cli, "write_reference", lambda: reference.write(target)),
                 contextlib.redirect_stdout(io.StringIO()) as shown,
             ):
-                cli.main(["riferimento"])
+                cli.main(["reference"])
             self.assertEqual(shown.getvalue(), f"{target}\n")
             self.assertFalse((target / "vecchio").exists())
             self.assertTrue((target / "scheda/reel/index.html").is_file())
@@ -82,12 +83,12 @@ class ReferenceTest(unittest.TestCase):
             mock.patch.object(paths, "project", lambda: replace(project(), reference=None)),
             self.assertRaises(SystemExit) as stop,
         ):
-            cli.main(["riferimento"])
+            cli.main(["riferimento"])  # the old name still works as an alias
         self.assertIn("folders.reference", str(stop.exception.code))
 
 
 class ExamplesTest(unittest.TestCase):
-    """L'esempio di ogni modello: quelli del brand pack dalla sua cartella, gli altri dal motore."""
+    """The example of each model: the brand pack ones from its folder, the rest from the engine."""
 
     def test_each_model_takes_its_example_from_where_it_is(self) -> None:
         folders = {model.name: render.examples_of(model) for model in models.all_models()}

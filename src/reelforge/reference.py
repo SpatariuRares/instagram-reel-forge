@@ -1,9 +1,9 @@
-"""Il riferimento dei progetti HyperFrames degli esempi (#402): un post d'esempio per modello
-(quelli del motore in reelforge/examples/, quelli del brand pack in `[models].examples`), con tutti
-i blocchi, composto nei suoi formati, senza MP4, e una copia versionata nella cartella
-`folders.reference` di reelforge.toml con cui confrontarli. Protegge il montaggio: un blocco, un
-formato o un modello che cambia l'HTML, il CSS o gli asset copiati fa fallire il test del
-riferimento con il diff; se il cambio è voluto, `reelforge riferimento` riscrive la copia."""
+"""The reference of the HyperFrames projects of the examples: one example post per model (the
+engine ones in reelforge/examples/, the brand pack ones in `[models].examples`), with all the
+blocks, composed in its formats, without MP4, and a versioned copy in the `folders.reference`
+folder of reelforge.toml to compare them with. It protects the assembly: a block, a format or a
+model that changes the HTML, the CSS or the copied assets makes the reference test fail with the
+diff; if the change is intended, `reelforge reference` rewrites the copy."""
 
 import difflib
 import hashlib
@@ -20,49 +20,49 @@ from . import brand, paths, render
 from .config import ConfigError
 from .models import all_models
 
-# I file di testo si versionano interi; gli altri (immagini, suoni, font) solo come riga di
-# questo elenco, con dimensione e SHA-256: il diff dice quale è cambiato senza pesare sul repo.
+# Text files are versioned whole; the others (images, sounds, fonts) only as a line of this list,
+# with size and SHA-256: the diff says which one changed without weighing on the repo.
 TEXT = {".html", ".css", ".js", ".json", ".svg", ".md", ".txt"}
 BINARIES = "binari.txt"
-# Il segnaposto dei font del brand pack: quelli di un progetto possono stare fuori dal repo (per
-# Auxio in frontend/node_modules, che la CI non ha) e cambiano con npm, non col montaggio. Il
-# riferimento controlla quali font si copiano, non i byte; il testo del segnaposto resta questo,
-# perché i riferimenti salvati ne hanno l'impronta.
+# The stand-in for the brand pack fonts: those of a project may live outside the repo (in
+# node_modules, which the CI may not have) and change with npm, not with the assembly. The
+# reference checks which fonts are copied, not their bytes; the text of the stand-in stays this
+# one, because the saved references carry its fingerprint.
 FONT_STAND_IN = b"segnaposto: il font vero viene da frontend/node_modules\n"
 
 
 def folder() -> Path:
-    """La cartella del riferimento del progetto, `folders.reference` di reelforge.toml; si ferma
-    con ConfigError se il progetto non ne dichiara una."""
+    """The reference folder of the project, `folders.reference` of reelforge.toml; stops with
+    ConfigError if the project declares none."""
     if paths.REFERENCE is None:
         raise ConfigError(
-            "manca folders.reference in reelforge.toml: la cartella del riferimento dei progetti "
-            "degli esempi"
+            "folders.reference is missing in reelforge.toml: the folder of the reference of the "
+            "example projects"
         )
     return paths.REFERENCE
 
 
 def differences(target: Path | None = None) -> list[str]:
-    """Cosa cambia tra i progetti dell'anteprima rigenerati adesso e il riferimento in `target`:
-    un diff unificato per file di testo (file e righe), una riga per file che manca o è in più.
-    Vuota se sono uguali. Senza `target`, il riferimento del progetto."""
+    """What changes between the preview projects regenerated now and the reference in `target`:
+    a unified diff per text file (files and lines), one line per file missing or extra. Empty if
+    they are the same. Without `target`, the project's reference."""
     with tempfile.TemporaryDirectory() as scratch:
         now = snapshot(generate(Path(scratch)))
     before = stored(folder() if target is None else target)
     found = []
     for name in sorted(before.keys() | now.keys()):
         if name not in now:
-            found.append(f"{name}: c'è nel riferimento, non nei progetti")
+            found.append(f"{name}: in the reference, not in the projects")
         elif name not in before:
-            found.append(f"{name}: c'è nei progetti, non nel riferimento")
+            found.append(f"{name}: in the projects, not in the reference")
         elif before[name] != now[name]:
             found.append(
                 "".join(
                     difflib.unified_diff(
                         before[name].splitlines(keepends=True),
                         now[name].splitlines(keepends=True),
-                        f"riferimento/{name}",
-                        f"progetti/{name}",
+                        f"reference/{name}",
+                        f"projects/{name}",
                     )
                 )
             )
@@ -70,9 +70,9 @@ def differences(target: Path | None = None) -> list[str]:
 
 
 def write(target: Path | None = None) -> Path:
-    """Riscrive il riferimento in `target` (senza, quello del progetto) dai progetti degli
-    esempi di adesso, e lo restituisce: da lanciare (`reelforge riferimento`) solo quando una
-    differenza è voluta, e da rileggere nel diff di git."""
+    """Rewrites the reference in `target` (without, the project's) from the example projects of
+    now, and returns it: to run (`reelforge reference`) only when a difference is intended, and to
+    reread in the git diff."""
     target = folder() if target is None else target
     with tempfile.TemporaryDirectory() as scratch:
         files = snapshot(generate(Path(scratch)))
@@ -85,18 +85,18 @@ def write(target: Path | None = None) -> Path:
 
 
 def generate(out: Path) -> Path:
-    """I progetti dei post d'esempio in out/<modello>/<formato>/, come `reelforge sync`, ma con i
-    font segnaposto e senza la musica (dipende dai brani scaricati a mano e da ffmpeg; la durata
-    del reel resta in index.html)."""
+    """The projects of the example posts in out/<model>/<format>/, like `reelforge sync`, but
+    with stand-in fonts and without the music (it depends on tracks downloaded by hand and on
+    ffmpeg; the length of the reel stays in index.html)."""
     with stand_ins(out / ".font"), redirect_stdout(io.StringIO()):
         for model in all_models():
-            render.prepare(model.name, render.examples_of(model), out / "progetti")
-    return out / "progetti"
+            render.prepare(model.name, render.examples_of(model), out / "projects")
+    return out / "projects"
 
 
 def snapshot(projects: Path) -> dict[str, str]:
-    """I file dei progetti come testo, per nome relativo: i file di testo interi, gli altri come
-    righe di binari.txt."""
+    """The files of the projects as text, by relative name: text files whole, the others as lines
+    of binari.txt."""
     texts, binaries = {}, []
     for path in sorted(p for p in projects.rglob("*") if p.is_file()):
         name = path.relative_to(projects).as_posix()
@@ -109,7 +109,7 @@ def snapshot(projects: Path) -> dict[str, str]:
 
 
 def stored(target: Path) -> dict[str, str]:
-    """Il riferimento salvato, per nome relativo; vuoto se non c'è."""
+    """The saved reference, by relative name; empty if there is none."""
     if not target.is_dir():
         return {}
     return {
@@ -121,8 +121,8 @@ def stored(target: Path) -> dict[str, str]:
 
 @contextmanager
 def stand_ins(folder: Path) -> Iterator[None]:
-    """Font segnaposto con i nomi di quelli del brand pack, e niente musica, finché si generano i
-    progetti."""
+    """Stand-in fonts with the names of the brand pack ones, and no music, while the projects are
+    generated."""
     folder.mkdir(parents=True)
     pack = brand.current()
     fonts = tuple(replace(font, file=folder / font.file.name) for font in pack.fonts)

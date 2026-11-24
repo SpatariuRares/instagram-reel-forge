@@ -1,15 +1,16 @@
-# Il progetto di prova del motore: gli esempi del motore (reelforge/examples/) col brand pack di
-# prova (tests/fixture/brand/). Lo leggono i test e i comandi lanciati dalla radice del repo
-# (`uv run reelforge sync`, `uv run reelforge riferimento`). Campi e valori ammessi in
-# src/reelforge/config.py.
+# The test project of the engine: the engine examples (reelforge/examples/) with the test brand
+# pack (tests/fixture/brand/). The tests and the commands run from the root of the repo read it
+# (`uv run reelforge sync`, `uv run reelforge reference`). Fields and allowed values in
+# src/reelforge/config.py. Its folders and states keep the names of the first project, to check
+# that they are configured, not built in.
 
 [folders]
-# Niente post veri: i contenuti di prova li scrivono i test, ognuno nella sua cartella temporanea.
+# No real posts: the tests write the trial content, each in its own temporary folder.
 content = "tests/fixture/content"
 renders = "out"
 examples = "prove"
 brand = "tests/fixture/brand"
-# Il riferimento dei progetti degli esempi, con cui tests/test_reference.py li confronta.
+# The reference of the example projects, which tests/test_reference.py compares them with.
 reference = "tests/riferimento"
 
 [states]
@@ -19,6 +20,8 @@ published = "pubblicati"
 
 [page]
 type = "educational"
+# The examples are in Italian; tests/test_language.py composes them in English too.
+language = "it"
 formats = ["reel", "carousel", "image"]
 
 [post_types.spiegazione]

@@ -4,7 +4,7 @@
 .body {
   position: relative;
 }
-/* Accanto a una lista la card è stretta: testo e figura più piccoli. */
+/* Beside a list the card is narrow: text and figure smaller. */
 .stage .list {
   padding: 40px;
   gap: 18px;
@@ -13,9 +13,9 @@
 .stage:has(.list) .presenter {
   height: 470px;
 }
-/* Un'espressione a mezzo busto (`stage--bust`): sotto la card, che prende tutta la larghezza,
-   tagliata in vita dal bordo della slide. Non si specchia: i suoi segni (un punto di domanda,
-   una batteria) si leggerebbero al contrario. */
+/* A half-length expression (`stage--bust`): under the card, which takes the whole width, cut
+   at the waist by the edge of the slide. It is not mirrored: its marks (a question mark, a
+   battery) would read backwards. */
 .stage--bust {
   flex-direction: column;
   align-items: stretch;
@@ -33,7 +33,7 @@
   right: auto;
   left: 0;
 }
-/* La card ha un contenuto solo: il testo, la lista, la cifra o l'illustrazione. */
+/* The card has a single content: the text, the list, the figure or the illustration. */
 .list {
   display: flex;
   flex-direction: column;
@@ -52,7 +52,7 @@
   width: 52px;
   text-align: center;
 }
-/* Una cifra della ricerca al posto del testo: enorme, con cosa conta e la fonte. */
+/* A research figure in place of the text: huge, with what it counts and the source. */
 .figure-card {
   display: flex;
   flex-direction: column;
@@ -72,7 +72,7 @@
   font-size: 28px;
   opacity: 0.7;
 }
-/* Un'illustrazione al posto del testo: il disegno, sul bianco come la card, e la didascalia. */
+/* An illustration in place of the text: the drawing, on white like the card, and the caption. */
 .illustration-card {
   display: flex;
   flex-direction: column;

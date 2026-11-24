@@ -1,17 +1,17 @@
-"""Chi: il nome della startup e cosa fa, nella card inclinata, su chiaro. Nel reel il nome che
-sbatte, le righe una alla volta e il fatto forte (`what_key`) con l'evidenziatore, mentre la
-presentatrice spiega e poi indica."""
+"""Chi («who»): the name of the company and what it does, in the tilted card, on `chiaro`. In the
+reel the name slams in, the lines come one at a time and the key fact (`what_key`) gets the
+highlighter, while the presenter explains and then points."""
 
 from reelforge.texts import reading_scene
 
 from .. import Block, variable
 
-# Nome e cosa fa restano in scena il tempo di leggerli, da 5 a 7,5 secondi.
+# Name and what it does stay on screen long enough to be read, from 5 to 7.5 seconds.
 WHO_SECONDS = (5, 7.5)
 
 
 def who_seconds(who: str) -> float:
-    """Quanto dura la scena «Chi è», col nome e cosa fa."""
+    """How long the «who» scene lasts, with the name and what it does."""
     return reading_scene(who, WHO_SECONDS)
 
 
@@ -20,19 +20,19 @@ BLOCK = Block(
     theme="chiaro",
     once=True,
     variables=(
-        variable("name", "Nome della startup", "Pedalia"),
+        variable("name", "{{text:label_name}}", "Pedalia"),
         variable(
             "what",
-            "Cosa fa",
+            "{{text:label_what}}",
             "Pedalia progetta borse da bici modulari che si agganciano in un gesto e passano "
             "dalla bici allo zaino senza attrezzi.",
         ),
-        variable("what_key", "Il fatto forte, parole di cosa fa (facoltativo)", "in un gesto"),
-        variable("emoji", "Emoji del settore", "🚲"),
-        variable("tag_who", "Etichetta di chi è", "Chi è"),
+        variable("what_key", "{{text:label_what_key}}", "in un gesto"),
+        variable("emoji", "{{text:label_sector_emoji}}", "🚲"),
+        variable("tag_who", "{{text:label_tag_who}}", "{{text:tag_who}}"),
     ),
     poses=("explain", "point"),
     seconds=lambda slide, post: who_seconds(f"{post['name']} {post['what']}"),
-    # La presentatrice cambia posa a metà tra la card e il timbro: il suo suono la segue.
+    # The presenter changes pose halfway between the card and the stamp: her sound follows.
     sounds=lambda seconds: {"sfx-pose": seconds / 2 - 0.45},
 )

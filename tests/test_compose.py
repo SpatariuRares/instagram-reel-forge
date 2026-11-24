@@ -1,4 +1,4 @@
-"""Un post nei suoi formati: le slide del carosello e le scene del reel dai blocchi."""
+"""A post in its formats: the carousel slides and the reel scenes from the blocks."""
 
 import tempfile
 import unittest
@@ -8,8 +8,8 @@ from reelforge import compose, content, models
 
 from .examples import FIGURE
 
-# Il post composto di una spiegazione, coi soli campi che i blocchi leggono. I post dei modelli
-# del brand pack li provano i progetti che li hanno (il riferimento della scheda, qui).
+# The composed post of an explainer, with only the fields the blocks read. The posts of the brand
+# pack models are tested by the projects that have them (here, the reference of the card model).
 EXPLAINER_POST = {"format": models.EXPLAINER, "hook_text": "Equity? Zero panico.", "emoji": "📚"}
 
 
@@ -51,7 +51,7 @@ class ExplainTest(unittest.TestCase):
                 },
             )
         )
-        # Copertina, le due slide e la chiusura: quattro secondi, numerati da 1/4 a 4/4.
+        # Cover, the two slides and the closing: four seconds, numbered from 1/4 to 4/4.
         self.assertEqual(compose.ROOT_DURATION.search(source)[2], "4")
         for n in range(1, 5):
             self.assertIn(f'class="count">{n}/4<', source)
@@ -62,11 +62,11 @@ class ExplainTest(unittest.TestCase):
         self.assertIn('<p class="card">Una legge &amp; un registro.</p>', source)
         self.assertIn('<span class="bullet">✅</span><span>Nata da &lt;5 anni</span>', source)
         self.assertIn("slide--ink", source)
-        # La seconda slide a sinistra, con la sua posa.
+        # The second slide on the left, with its pose.
         self.assertIn('class="stage stage--left"', source)
         self.assertIn('src="assets/presenter/indica.png"', source)
         self.assertNotIn("Un pezzo dell'azienda", source)
-        # L'aggancio della copertina, dalle variabili.
+        # The hook of the cover, from the variables.
         self.assertIn('data-var-text="hook_text">Equity? Zero panico.</h1>', source)
 
     def test_a_slide_with_a_value_shows_the_figure_and_its_source(self) -> None:
@@ -84,8 +84,8 @@ class ExplainTest(unittest.TestCase):
 
 
 class IllustrationTest(unittest.TestCase):
-    """Un'illustrazione al posto del testo: nella card, con la didascalia se c'è, nel carosello e
-    nel reel."""
+    """An illustration instead of the text: in the card, with its caption if any, in the carousel
+    and in the reel."""
 
     POST = explainer(
         {
@@ -117,8 +117,8 @@ class IllustrationTest(unittest.TestCase):
 
 
 class ImageTest(unittest.TestCase):
-    """Un'immagine a tutta larghezza: come prima slide è la copertina, con l'etichetta del post e
-    «Scorri» nel carosello; dentro il post, solo il suo titolo e la sua etichetta."""
+    """A full-width image: as the first slide it is the cover, with the post's tag and the swipe
+    hint in the carousel; inside the post, only its title and its tag."""
 
     MEME = {"kind": "immagine", "image": "meme.png", "title": "EU Inc, il piano"}
     POST = explainer(
@@ -127,14 +127,14 @@ class ImageTest(unittest.TestCase):
         {"kind": "immagine", "image": "carta.webp", "title": "Poi"},
     ) | {"tag_hook": "Da sapere & basta"}
 
-    def test_the_cover_is_the_image_instead_of_italy(self) -> None:
+    def test_the_cover_is_the_image_instead_of_the_model_one(self) -> None:
         source = carousel(self.POST)
         self.assertNotIn('data-block="copertina"', source)
         self.assertEqual(source.count('<section data-block="immagine"'), 2)
         self.assertIn('src="assets/illustrations/meme.png"', source)
         self.assertIn('src="assets/illustrations/carta.webp"', source)
         self.assertIn('class="title display">EU Inc, il piano</h2>', source)
-        # L'etichetta del post nella copertina; «Scorri» solo lì; la slide dopo senza etichetta.
+        # The post's tag on the cover; the swipe hint only there; the later slide without a tag.
         self.assertIn('class="tag">Da sapere &amp; basta</span>', source)
         self.assertIn('class="tag"></span>', source)
         self.assertEqual(source.count("Scorri →"), 1)
@@ -145,7 +145,7 @@ class ImageTest(unittest.TestCase):
 
     def test_the_reel_opens_on_the_image_for_four_seconds(self) -> None:
         total, source = reel(self.POST)
-        # L'immagine 4 s, il punto 4, l'immagine dopo 4, la chiusura 3.
+        # The image 4 s, the point 4, the later image 4, the closing 3.
         self.assertEqual(total, 15)
         self.assertRegex(source, r'data-block="immagine"[^>]*data-start="0" data-duration="4"')
         self.assertRegex(source, r'data-block="immagine"[^>]*data-start="8" data-duration="4"')
@@ -156,7 +156,7 @@ class ImageTest(unittest.TestCase):
 
 
 class NoPresenterTest(unittest.TestCase):
-    """Una slide senza la presentatrice (`"presenter": false`): la card prende tutto il posto."""
+    """A slide without the presenter (`"presenter": false`): the card takes all the room."""
 
     POST = explainer(
         {
@@ -179,7 +179,7 @@ class NoPresenterTest(unittest.TestCase):
 
 
 class BustTest(unittest.TestCase):
-    """Un'espressione a mezzo busto: sotto la card nel carosello, appoggiata al fondo nel reel."""
+    """A half-bust expression: under the card in the carousel, resting on the bottom in the reel."""
 
     POST = explainer(
         {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "sorpresa"},
@@ -210,7 +210,7 @@ class ExplainReelTest(unittest.TestCase):
             "pose": "indica",
         }
         total, source = reel(explainer(short, long))
-        # Copertina 3 s, la slide breve 4 (il minimo), quella lunga 9 (il massimo), chiusura 3.
+        # Cover 3 s, the short slide 4 (the minimum), the long one 9 (the maximum), closing 3.
         self.assertEqual(total, 19)
         self.assertEqual(content.first_scene(EXPLAINER_POST), 3)
         self.assertIn(
@@ -221,13 +221,13 @@ class ExplainReelTest(unittest.TestCase):
         self.assertRegex(source, r'id="end"[^>]*data-start="16"')
         self.assertRegex(source, r'id="bgm"[^>]*data-duration="19"[^>]*data-track-index="4"')
         self.assertRegex(source, r'id="sfx-end"[^>]*data-start="16.4"')
-        # Un taglio all'inizio di ogni scena e della chiusura, ognuno col suo fruscio.
+        # A cut at the start of each scene and of the closing, each with its whoosh.
         for n, change in enumerate((3, 7, 16), start=1):
             self.assertIn(f'id="whoosh-{n}" class="clip" data-start="{change - 0.25:g}"', source)
         self.assertIn('class="presenter presenter--left"', source)
         self.assertIn('src="assets/presenter/indica.png"', source)
         self.assertNotIn("Un pezzo dell'azienda", source)
-        # Lo script di ogni blocco, una volta sola.
+        # The script of each block, only once.
         self.assertEqual(source.count("blocks.punto = "), 1)
 
 

@@ -1,19 +1,20 @@
-"""Numero: una cifra della ricerca, enorme, con cosa conta e la sua fonte. Solo nel carosello."""
+"""Numero («number»): a research figure, huge, with what it counts and its source. Carousel
+only."""
 
 from .. import Block, Check, Fill, standard_fill
 
-# La cifra sta su una riga: al più 6 caratteri.
+# The figure fits on one line: at most 6 characters.
 FIGURE_CHARS = 6
 
 
 def figure_size(slide: dict) -> int:
-    """La cifra più piccola quanto più è lunga, sempre su una riga."""
+    """The longer the figure, the smaller it is, always on one line."""
     return {1: 460, 2: 460, 3: 420, 4: 340}.get(len(slide["value"]), 270)
 
 
 def problems(slide: dict, check: Check) -> list[str]:
     if len(slide["value"]) > FIGURE_CHARS:
-        return [f"{check.where}: «value» oltre {FIGURE_CHARS} caratteri"]
+        return [f"{check.where}: «value» over {FIGURE_CHARS} characters"]
     return []
 
 

@@ -4,7 +4,7 @@
 .body {
   position: relative;
 }
-/* La foglia del marchio in alto a destra. */
+/* The leaf of the mark at the top right. */
 .ghost {
   right: -280px;
   top: -240px;

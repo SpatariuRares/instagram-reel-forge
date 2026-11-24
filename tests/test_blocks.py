@@ -1,11 +1,12 @@
-"""Il catalogo dei blocchi e i modelli, col brand pack di prova: ogni blocco ha la sua resa, le sue
-regole e le sue misure, e i modelli scelgono solo blocchi del catalogo."""
+"""The block catalog and the models, with the test brand pack: every block has its render, its
+rules and its measures, and the models pick only blocks of the catalog."""
 
 import re
 import unittest
 
 from reelforge import brand, content, models, presenter, render
 from reelforge.blocks import CATALOG, FOLDER, FORMATS, Check
+from reelforge.language import localized
 from reelforge.rules import stale
 
 from .examples import FACTS, FIGURE
@@ -15,7 +16,7 @@ ROOT = re.compile(r"<(section|div) data-block=\"([^\"]+)\"")
 
 class CatalogTest(unittest.TestCase):
     def test_every_folder_is_a_block_with_its_own_name(self) -> None:
-        # Quelli del motore e quelli del brand pack (#407), ognuno con la sua cartella.
+        # The engine ones and the brand pack ones, each with its own folder.
         pack = brand.current().blocks
         folders = sorted(
             p.parent for p in [*FOLDER.glob("*/__init__.py"), *pack.glob("*/__init__.py")]
@@ -32,11 +33,11 @@ class CatalogTest(unittest.TestCase):
     def test_every_block_renders_in_a_format_with_its_root_tagged(self) -> None:
         for name, block in CATALOG.items():
             with self.subTest(name):
-                self.assertTrue(block.formats, "nessuna resa")
+                self.assertTrue(block.formats, "no render")
                 for format in block.formats:
                     roots = ROOT.findall(block.part(format, "html"))
                     self.assertEqual([root[1] for root in roots], [name])
-                # CSS e JS solo accanto alla sua resa, e lo script del reel col nome del blocco.
+                # CSS and JS only next to its render, and the reel script with the block name.
                 for format in FORMATS:
                     if format not in block.formats:
                         self.assertEqual(block.part(format, "css"), "")
@@ -62,7 +63,7 @@ class CatalogTest(unittest.TestCase):
                 for format in block.formats:
                     for text in shown.findall(block.part(format, "html")):
                         with self.subTest(name, variable=variable["id"], format=format):
-                            self.assertEqual(text, variable["default"])
+                            self.assertEqual(text, localized(variable["default"]))
 
     def test_the_poses_of_a_block_are_in_every_outfit(self) -> None:
         cast = brand.current().presenter
@@ -77,7 +78,7 @@ class CatalogTest(unittest.TestCase):
     def test_the_themes_of_a_block_are_known(self) -> None:
         for name, block in CATALOG.items():
             with self.subTest(name):
-                self.assertFalse(block.theme and block.themes, "fisso o a scelta, non tutti e due")
+                self.assertFalse(block.theme and block.themes, "fixed or a choice, not both")
                 for theme in (block.theme, *block.themes):
                     self.assertIn(theme, (None, "lime", "chiaro", "nero", "tenue"))
 
@@ -85,10 +86,10 @@ class CatalogTest(unittest.TestCase):
         research = {FACTS[0]["url"]: FACTS[0]["fact"]}
         cases = [
             ("numero", {"value": "1.200.000", "label": "x", "source": FIGURE["source"]}, "value"),
-            ("lista", {"title": "Tre", "items": [["💡", "Luce"]]}, "1 righe"),
-            ("foto", {"photo": 2}, "foto"),
-            ("punto", dict(FIGURE, pose="ciao"), "copertina e chiusura"),
-            ("chi", {"theme": "nero"}, "sempre «chiaro»"),
+            ("lista", {"title": "Tre", "items": [["💡", "Luce"]]}, "1 rows"),
+            ("foto", {"photo": 2}, "«photo»"),
+            ("punto", dict(FIGURE, pose="ciao"), "the cover and the closing"),
+            ("chi", {"theme": "nero"}, "always «chiaro»"),
             ("immagine", {"image": "meme.png", "title": "Il piano", "pose": "pensa"}, "pose"),
         ]
         for name, slide, problem in cases:
@@ -138,11 +139,12 @@ class ModelsTest(unittest.TestCase):
                     [slide["kind"] for slide in slides],
                     ["immagine", "punto", "immagine", "chiusura"],
                 )
-                # La copertina su lime; le slide dopo coi fondi a turno, dal primo, come prima.
+                # The cover on lime; the following slides take turns with the backgrounds,
+                # starting from the first, as before.
                 self.assertEqual(slides[0], dict(meme, cover=True, theme="lime"))
                 self.assertEqual([s["theme"] for s in slides[1:3]], ["chiaro", "nero"])
                 self.assertNotIn("cover", slides[2])
-        # Una prima slide che non apre il post lascia la copertina con l'Italia.
+        # A first slide that cannot open the post leaves the model's own cover.
         later = dict(post, slides=[{"pose": "spiega"}, meme])
         self.assertEqual(models.SPIEGAZIONE.carousel(later)[0], {"kind": "copertina"})
 
@@ -161,9 +163,9 @@ class ModelsTest(unittest.TestCase):
 
     def test_the_reel_of_an_explainer_lasts_its_scenes(self) -> None:
         post = {"format": models.EXPLAINER, "slides": [dict(FIGURE)]}
-        # Copertina 3, la cifra 4 (il minimo), chiusura 3.
+        # Cover 3, the figure 4 (the minimum), closing 3.
         self.assertEqual(models.SPIEGAZIONE.reel_seconds(post), 10)
-        # Un'immagine come copertina resta 4 secondi.
+        # An image as the cover lasts 4 seconds.
         meme = {"kind": "immagine", "image": "meme.png", "title": "Il piano"}
         self.assertEqual(models.SPIEGAZIONE.reel_seconds(dict(post, slides=[meme, FIGURE])), 11)
 
