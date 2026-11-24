@@ -1,0 +1,25 @@
+# Il progetto di prova del motore: gli esempi del motore (reelforge/examples/) col brand pack di
+# prova (tests/fixture/brand/). Lo leggono i test e i comandi lanciati dalla radice del repo
+# (`uv run reelforge sync`, `uv run reelforge riferimento`). Campi e valori ammessi in
+# src/reelforge/config.py.
+
+[folders]
+# Niente post veri: i contenuti di prova li scrivono i test, ognuno nella sua cartella temporanea.
+content = "tests/fixture/content"
+renders = "out"
+examples = "prove"
+brand = "tests/fixture/brand"
+# Il riferimento dei progetti degli esempi, con cui tests/test_reference.py li confronta.
+reference = "tests/riferimento"
+
+[states]
+drafts = "bozze"
+approved = "approvati"
+published = "pubblicati"
+
+[page]
+type = "educational"
+formats = ["reel", "carousel", "image"]
+
+[post_types.spiegazione]
+model = "spiegazione"
