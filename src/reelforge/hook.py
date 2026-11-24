@@ -45,7 +45,7 @@ def project_of(file: Path, cwd: Path | None) -> Config | None:
 
 
 def post_of(file: Path, config: Config) -> tuple[str, bool] | None:
-    """The post of `file` and whether it is an example (`--esempio`), if `file` is a copy.json or
+    """The post of `file` and whether it is an example (`--example`), if `file` is a copy.json or
     facts.json in a post folder of the declared content or examples; else None."""
     if file.name not in FILES:
         return None
@@ -89,7 +89,7 @@ def run(payload: str, stderr: TextIO) -> int:
     post, example = found
     command = [sys.executable, "-m", "reelforge", "check", post]
     if example:
-        command.append("--esempio")
+        command.append("--example")
     shown = "reelforge check " + " ".join(command[4:])
     try:
         done = subprocess.run(

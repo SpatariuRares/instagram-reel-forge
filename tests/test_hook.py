@@ -33,6 +33,7 @@ published = "usciti"
 
 [page]
 type = "educational"
+language = "it"
 formats = ["reel", "carousel"]
 """
 
@@ -117,7 +118,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(done.stdout, "")
         self.assertIn(f"{POST}: {copy} breaks the content rules", done.stderr)
         self.assertIn(f"`reelforge check {POST}`", done.stderr)
-        self.assertIn("più di 2200", done.stderr)
+        self.assertIn("more than 2200", done.stderr)
 
     def test_editing_the_facts_checks_the_post_too(self) -> None:
         copy = self.broken(self.root / "testi" / "usciti" / POST)
@@ -127,7 +128,7 @@ class HookTest(unittest.TestCase):
         copy = self.broken(self.root / "prove" / POST)
         done = self.hook(copy)
         self.assertEqual(done.returncode, 2)
-        self.assertIn(f"`reelforge check {POST} --esempio`", done.stderr)
+        self.assertIn(f"`reelforge check {POST} --example`", done.stderr)
 
     def test_a_file_outside_the_declared_folders_runs_nothing(self) -> None:
         for folder in (
@@ -167,14 +168,14 @@ class HookTest(unittest.TestCase):
         copy = self.broken(content / "da-rivedere" / POST)
         done = self.hook(copy)
         self.assertEqual(done.returncode, 2, done.stderr)
-        self.assertIn("più di 2200", done.stderr)
+        self.assertIn("more than 2200", done.stderr)
 
     def test_a_broken_configuration_is_reported(self) -> None:
         copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
         (self.root / "reelforge.toml").write_text("[folders\n")
         done = self.hook(copy)
         self.assertEqual(done.returncode, 2)
-        self.assertIn("non è TOML valido", done.stderr)
+        self.assertIn("not valid TOML", done.stderr)
 
     def test_without_reelforge_on_path_the_hook_says_how_to_install_it(self) -> None:
         copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
