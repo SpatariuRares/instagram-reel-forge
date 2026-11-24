@@ -4,6 +4,7 @@ as MP4, the slides as JPEG and the caption (render); the preview of the models f
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,8 @@ PARTS = {
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
 # Where `reelforge sync` writes the preview of the models, inside the renders folder.
 PREVIEW_FOLDER = "preview"
+# The HyperFrames version a script of package.json pins: `npx --yes hyperframes@0.8.204 check`.
+PINNED = re.compile(r"\bhyperframes@(\d[\w.+-]*)")
 
 
 def _folders(content: Path | None, out: Path | None) -> tuple[Path, Path]:
@@ -106,9 +109,25 @@ def preview() -> None:
         prepare(model.name, examples_of(model), paths.OUT / PREVIEW_FOLDER)
 
 
+def hyperframes_command(project: Path, *args: str) -> list[str]:
+    """`npx hyperframes` at the version the scripts of the project's package.json pin (copied
+    from the format): without it npx would take the latest, whose check may judge differently.
+    Stops if the pin is missing or if the scripts pin different versions."""
+    package = project / "package.json"
+    text = package.read_text() if package.is_file() else ""
+    versions = sorted(set(PINNED.findall(text)))
+    if len(versions) != 1:
+        found = ", ".join(versions) or "none"
+        sys.exit(
+            f"{package}: the scripts must pin one HyperFrames, as hyperframes@<version>"
+            f" (found: {found})"
+        )
+    return ["npx", "--yes", f"hyperframes@{versions[0]}", *args]
+
+
 def hyperframes(project: Path, *args: str) -> None:
     subprocess.run(
-        ["npx", "--yes", "hyperframes", *args], cwd=project, check=True, capture_output=True
+        hyperframes_command(project, *args), cwd=project, check=True, capture_output=True
     )
 
 
@@ -154,7 +173,7 @@ def render(
 def check(project: Path, label: str) -> None:
     """The HyperFrames check, and the cut texts it reports only as warnings."""
     done = subprocess.run(
-        ["npx", "--yes", "hyperframes", "check", "--json"],
+        hyperframes_command(project, "check", "--json"),
         cwd=project,
         capture_output=True,
         text=True,

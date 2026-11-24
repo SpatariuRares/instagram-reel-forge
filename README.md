@@ -133,7 +133,9 @@ The command names of the first release still work as aliases: `riferimento` (ref
 `meme`, `illustrazioni`), `espressioni` (expressions), the render pieces `carosello` and
 `didascalia`, and the option `--esempio` (`--example`).
 
-The render needs `npx hyperframes`, `ffmpeg` and `ffprobe`. A project that extends the command line
+The render needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version that the scripts of
+the format's `package.json` pin (`hyperframes@<version>`), never the latest, and stops if the pin
+is missing. A project that extends the command line
 with its own commands imports only the public API, `reelforge.api` (`ready`, `options`, `run`, …):
 the rest of the package is internal.
 

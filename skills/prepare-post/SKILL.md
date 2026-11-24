@@ -130,10 +130,11 @@ problem is there, report it. `reelforge sync` renders the preview of every model
 `<renders>/preview/`.
 
 `reelforge render <id>` composes the blocks in `<renders>/<id>/` (`carousel/`, `reel/`), checks
-them with `npx hyperframes check`, then writes `reel.mp4`, `post-N.jpg` and `caption.txt`. If it
+them with the HyperFrames check, then writes `reel.mp4`, `post-N.jpg` and `caption.txt`. If it
 stops on a rule, fix `copy.json` as its list says. If it stops because the reel is slow (still
 stretches, too long without a beat), the cause is almost always in a block. The command line of
-HyperFrames is `npx hyperframes`.
+HyperFrames is `npx --yes hyperframes@<version>`, with the version the scripts of the project's
+`package.json` pin: the render uses that one, never the latest.
 
 ## 7. The review
 
