@@ -46,3 +46,12 @@ class ManifestTest(unittest.TestCase):
         for folder in ("skills", "agents"):
             with self.subTest(folder=folder):
                 self.assertTrue((ROOT / folder).is_dir())
+
+    def test_the_init_skill_asks_and_calls_init(self) -> None:
+        skill = (ROOT / "skills" / "init" / "SKILL.md").read_text()
+        front, _, body = skill.removeprefix("---\n").partition("\n---\n")
+        fields = dict(line.split(": ", 1) for line in front.splitlines())
+        self.assertEqual(fields["name"], "init")
+        self.assertTrue(fields["description"])
+        self.assertIn("one question at a time", body)
+        self.assertIn("reelforge init --answers", body)
