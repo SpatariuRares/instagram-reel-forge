@@ -6,6 +6,10 @@ import re
 
 # Il tetto di parole di ogni campo di una slide, uguale in tutti i blocchi che lo hanno.
 MAX_WORDS = {"tag": 3, "label": 8, "text": 25, "question": 14, "title": 6, "caption": 12}
+# Le emoji (e i loro modificatori): nelle grafiche l'emoji del settore è un adesivo a parte.
+EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
+# Un hashtag, nella didascalia e tra quelli fissi del brand pack.
+HASHTAG = re.compile(r"#\w+")
 # Una cifra di un testo: 3, 1.200, 4,5.
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 # I campi in cui una slide può scrivere una cifra.

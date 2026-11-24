@@ -4,22 +4,18 @@ slide, quante, i fondi vicini e la durata del reel. Ognuna si ferma con l'elenco
 tornano."""
 
 import itertools
-import re
 import sys
 
 from blocks import CATALOG, THEME_CLASSES, Check
 
+from . import brand_texts
 from .models import DEFAULT_SLIDES, POINT, SPIEGAZIONE, STARTUP
-from .texts import by_source
+from .texts import EMOJI, HASHTAG, by_source
 
 MAX_SLIDES = 10  # il limite di Instagram per un carosello
 # I limiti di Instagram per la didascalia: oltre, il post non esce.
 MAX_CAPTION_CHARS = 2200
 MAX_HASHTAGS = 30
-HASHTAG = re.compile(r"#\w+")
-# Le frasi che non sono più vere e non escono più, in minuscolo: la mappa è online dal 2026-11-01.
-# Le cerca `stale`: nella didascalia (caption_problems) e nei testi fissi dei blocchi (test_blocks).
-STALE_PHRASES = ("la mappa arriva presto",)
 # La tendina tra due scene del reel: attraversa lo schermo in WIPE secondi ed è tutta sopra a
 # metà, sul taglio, quindi entra mezzo WIPE prima della fine della scena.
 WIPE = 0.5
@@ -129,16 +125,21 @@ def cover_ms(first_scene: float) -> int:
 
 
 def stale(text: str) -> list[str]:
-    """Le frasi superate (STALE_PHRASES) che il testo contiene, senza badare alle maiuscole."""
-    return [phrase for phrase in STALE_PHRASES if phrase in text.lower()]
+    """Le frasi da evitare del brand pack (`texts.avoid`) che il testo contiene, senza badare alle
+    maiuscole. Le cerca la didascalia (caption_problems) e il test dei testi fissi dei blocchi."""
+    return [phrase for phrase in brand_texts.project().avoid if phrase in text.lower()]
 
 
-def caption_problems(caption: str) -> list[str]:
-    """Perché la didascalia non esce su Instagram: vuota, troppo lunga, troppi hashtag, una frase
-    che non è più vera."""
+def caption_problems(caption: str, facts: dict | None = None) -> list[str]:
+    """Perché la didascalia non esce: vuota, troppo lunga o con troppi hashtag per Instagram, una
+    frase da evitare, un'emoji se il brand pack non ne vuole, e le regole in più del brand pack sui
+    fatti del post (`facts`, facts.json; nessuno per un testo senza post)."""
     if not caption.strip():
         return ["la didascalia è vuota"]
-    problems = [f"la didascalia dice «{phrase}», che non è più vero" for phrase in stale(caption)]
+    texts = brand_texts.project()
+    problems = [f"la didascalia dice «{phrase}», da evitare" for phrase in stale(caption)]
+    if not texts.emoji and (found := EMOJI.findall(caption)):
+        problems.append(f"la didascalia ha delle emoji ({' '.join(found)}), il brand pack no")
     if len(caption) > MAX_CAPTION_CHARS:
         problems.append(
             f"la didascalia ha {len(caption)} caratteri, più di {MAX_CAPTION_CHARS} (il limite "
@@ -148,7 +149,7 @@ def caption_problems(caption: str) -> list[str]:
         problems.append(
             f"la didascalia ha {tags} hashtag, più di {MAX_HASHTAGS} (il limite di Instagram)"
         )
-    return problems
+    return problems + texts.caption_problems(caption, facts or {})
 
 
 __all__ = ["THEME_CLASSES"]
