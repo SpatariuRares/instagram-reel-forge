@@ -36,8 +36,6 @@ TO_PUBLISH = OUT / "da-pubblicare"
 # Le prove (un caso di test per un controllo, un modello da provare): testi e rese insieme in
 # examples/<nome>/, non versionata, mai in content/ o out/ coi post veri. build.py --esempio.
 EXAMPLES = CONFIG.examples
-# Il nome di un post: un codice fiscale (11 cifre o 16 caratteri) o lo slug di una spiegazione.
-POST_NAME = re.compile(r"\d{11}|[A-Z0-9]{16}|[a-z0-9-]*[a-z][a-z0-9-]*")
 
 
 def slug(name: str) -> str:
