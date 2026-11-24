@@ -1,8 +1,8 @@
-/* Il nome grande sopra la card con cosa fa. */
+/* The big name above the card with what it does. */
 .name {
   font-size: 136px;
 }
-/* Accanto alla card la presentatrice è più piccola, perché il testo resti largo. */
+/* Beside the card the presenter is smaller, so the text stays wide. */
 .stage .presenter {
   height: 470px;
 }

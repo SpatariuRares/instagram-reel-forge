@@ -1,0 +1,182 @@
+---
+name: prepare-post
+description: Prepare one post of a reelforge project (an Instagram page made with the instagram-reel-forge engine) from facts to an approved, rendered post — facts and web research, texts, the critiques of the texts, the scene-by-scene design, images, render, the critiques of the reel and the owner's approval with `reelforge approve`. Use when someone asks for a new reel, carousel or post, for an explainer on a topic, or to redo a post or one of its pieces (only the reel, the carousel or the caption). It stops at the approved post: dates, queue and publishing belong to the project.
+argument-hint: "<post id> [post type] [reel|carousel|caption]"
+---
+
+# Prepare a post
+
+Post: `$0`. Post type: `$1` (for a new post). A last argument `reel`, `carousel` or `caption`
+redoes only that piece (section 9); without it, the whole flow.
+
+This skill holds the method; the project holds its rules. Talk to the user in their language;
+write every text of the post (copy, caption, hooks, slides) in the content language of the page.
+
+## 0. The project
+
+Run `reelforge info --json` from the project. If it fails (no `reelforge.toml`, a broken brand
+pack), show its one line and stop; a missing configuration is the `init` skill's job. If
+`reelforge` is not on PATH, say to install it at the plugin's version and stop. From the JSON keep
+`root`, `folders` (`content`, `renders`, `examples`, `brand`), `states`, `page.language`,
+`page.formats`, `post_types`, `brand.presenter` and `knowledge`.
+
+Read the knowledge files that exist, and say in one line which of these are declared but missing
+(`exists: false`) or not declared, then go on with the generic method:
+
+- `prepare_post`: the project's own rules for this flow (where the facts come from, the fields of
+  its models, its sources, what follows the approval). **Its rules win over any creative idea and
+  over the defaults of this skill**; where it names a file to read first, read it.
+- `copy_rules`, `voice`, `presenter_character` (only with a presenter), `lessons`,
+  `hook_examples`, `swipe`, `niche`: the `post-writer` agent and the critics read them; you need
+  them to judge their answers.
+- `image_library` (step 5) and `direction_decisions` (step 7).
+
+The folders of a post's work, outside the content folder (for a test post, the same ones under
+`<examples>/<id>/`):
+
+- `<renders>/<id>/plan.md`: the design, scene by scene (step 4);
+- `<renders>/<id>/critique/`: the verdicts of the critiques, `copy.md` (`copywriter`),
+  `substance.md` (`substance`) and `critique.md` (`reel-critic`, with its frames);
+- `<renders>/<id>/direction/direction.md`: the proposals of `director`;
+- `<drafts>/references/`: the blank meme templates of `find-meme`, where `<drafts>` is `bozze/` in
+  the presenter folder (in `folders.brand` without a presenter); the `images` skill reads them
+  there.
+
+The post: look for `<id>/` in the folder of each state (`states.<state>.path`). Found, it is
+rewritten where it is. Not found, it is a new draft: its type is `$1`, or the only key of
+`post_types`; with more than one and none given, ask which.
+
+A test post (a case for a check, a model or a text to try) lives in `folders.examples`, never with
+the real posts: every command then takes `--example`.
+
+## The whole flow, always
+
+Design first, generate after. After the texts and before any image or render, the user approves
+the **design** scene by scene (step 4). The critique after the render is a check, not the way to
+design. **Every new render redoes the whole flow**, also for an approved post and also when little
+changed (a text, an image, a block): design with `director`, `copywriter` and `substance` on the
+texts, images, render, `reel-critic` and `director` on the reel, the user's approval. Never a bare
+`reelforge render` followed by "shall I approve it?". The only exception is the one-piece redo the
+user asks for (section 9).
+
+When a project tool launches this skill on its own (a studio panel, a script) and gives you its
+instructions, every wait for the user below becomes the kind of stop those instructions describe;
+the rest of the flow stays.
+
+## 1. Length
+
+For a model with `reel_seconds` (the engine explainer, `"format": "explainer"`), ask the user, in
+one direct question, the maximum length of the reel (for example 30, 40 or 60 seconds) and wait.
+It goes to the post-writer.
+
+## 2. Facts and texts: the `post-writer` agent
+
+Launch the `post-writer` agent with the post id, its type (for a new post), the length of step 1,
+and what the user asked to change. It writes `facts.json` (the source of the type and the web
+research, every fact with its URL) and `copy.json`, and returns them with the new facts and, if a
+hook does not convince it, an alternative. Read the `copy.json` it returns yourself.
+
+## 3. The critiques of the texts
+
+Launch together, without waiting for the user to ask:
+
+- the `copywriter` skill on the post. If it says to rewrite, apply the rewrite it picks (or a
+  better one that passes its tests) and run it again. At most two rounds: if the hook stays under
+  7, show the user its alternatives and let them choose.
+- the `substance` skill, which judges whether the text is true, precise, logical and useful.
+  Apply its corrections; if it says to rethink the post, show the user the angle it proposes and
+  let them choose.
+- the `find-meme` skill, when the cover can carry a meme (an explainer, above all) and has no
+  approved one yet. Its three proposals go into the design, with their blank templates in
+  `<drafts>/references/`. If the critiques change the hook, run it again on the new hook.
+
+The two critics write their verdicts in `<renders>/<id>/critique/` (`copy.md`, `substance.md`).
+
+After every change to `copy.json` the plugin hook runs `reelforge check`: fix what it lists.
+
+## 4. The design
+
+Write the design in `<renders>/<id>/plan.md`, scene by scene: the block, what is seen, how
+long it lasts, which images it needs. A meme goes on the cover, full width. With a cover that can
+take a meme, the design also holds the choice of the cover: the three proposals of `find-meme`
+with their empty templates (send the images to the user), or the cover art of the brand pack.
+
+With a presenter (`brand.presenter` true), **she is animated and inside the animation**: in every
+scene the design says where she stands in the world of the reel, at the scale of the objects,
+what she does in the scene (walks, points inside the image, holds what appears) and how the
+style touches her; never standing still in a corner in front of the scene, changing pose. The
+poses she needs to move (a two-frame walk, a gesture on the beat) are listed with the images.
+
+Then run the `director` skill on the design (`director plan <id>`: it reads that same
+`plan.md`) and put its proposals in `plan.md`, next to the scenes they touch. Show the design in chat and **wait for the yes**.
+
+## 5. Images and voice
+
+After the yes, ask the `images` skill for every image the design needs (an illustration of a
+slide, the chosen meme, the poses of the presenter) and have each approved before the render: an
+image goes into the post only once approved. Reuse the approved images of `image_library` (and
+the memes of `meme_library`) when one fits.
+
+When the reel has a spoken voice (the project's rules or the user ask for one), run the `voice`
+skill on the final texts: script, synthesis, the user's ear; its timings place the cuts.
+
+## 6. Blocks and render
+
+A post is composed from blocks (a folder per block: its carousel and reel parts, its rules and
+measures), the engine ones and those of the brand pack, picked by the post's model. A new block is
+a new folder in the brand pack, to have approved: colours, fonts and shapes come from the tokens
+of the brand pack, never copied values. An engine block is not changed from a project: if the
+problem is there, report it. `reelforge sync` renders the preview of every model in
+`<renders>/preview/`.
+
+`reelforge render <id>` composes the blocks in `<renders>/<id>/` (`carousel/`, `reel/`), checks
+them with the HyperFrames check, then writes `reel.mp4`, `post-N.jpg` and `caption.txt`. If it
+stops on a rule, fix `copy.json` as its list says. If it stops because the reel is slow (still
+stretches, too long without a beat), the cause is almost always in a block. The command line of
+HyperFrames is `npx --yes hyperframes@<version>`, with the version the scripts of the project's
+`package.json` pin: the render uses that one, never the latest.
+
+## 7. The review
+
+Look at the snapshots yourself first: readable text, nothing cut, the colours of the brand. Then
+launch together the `reel-critic` skill (verdict in `<renders>/<id>/critique/critique.md`) and
+`director reel <id>` (proposals in `<renders>/<id>/direction/direction.md`). If the critic says to
+redo, fix (the text or the model, as it says) and render again until it passes.
+
+Then show the user the files, the caption, the verdicts of the three critiques (`copywriter`,
+`substance`, `reel-critic`) and the proposals of the director, and **wait for the approval**. The
+director's proposals on a model are applied only after the user's yes; record the answer, yes or
+no and why, in the `direction_decisions` file (the `director` reads it and never writes it), so
+that it does not propose again what is decided. With a `presenter_character` file, a new trait of
+hers is proposed to the user and written there only after the yes; when an approved post uses one
+of her details, add it to what the file lists as already used.
+
+## 8. Approval: where the flow stops
+
+After the user's explicit yes, run `reelforge approve <id>`: it moves the post from the drafts to
+the approved and, when the content folder is a git repo, commits and pushes the move. On a post
+already approved or published it moves nothing: then commit only that post's changed files in
+the content repo and push them, as approve would. If approve stops or prints that the move is
+unsaved, show its line.
+
+The flow ends at the approved, rendered post. Dates, queue and publishing belong to the project:
+say what `prepare_post` names as the next step, if it does, and stop. Never publish or upload
+anything without an explicit yes.
+
+## 9. One piece only
+
+"Only the reel", "only the carousel" and "only the caption" spend less: redo that piece and
+nothing else.
+
+- **No research and no post-writer.** `facts.json` and `copy.json` stay as they are, except the
+  fields only that piece reads. Fields shared by the pieces (the hook, and the slides when they
+  also make the reel) are not changed here: if the request touches them, say so and propose the
+  whole flow.
+- **The design only if the shape changes**: show only the scenes or slides that change; a render
+  with today's texts (after a block changed, for example) skips it. The caption has no design.
+- **Only the critiques of that piece**: `copywriter` on the changed fields (and `substance` if a
+  fact or a claim changes); `reel-critic` and `director` only for the reel. No `find-meme` and no
+  new images unless the request asks for them.
+- **Render only the piece**: `reelforge render <id> reel|carousel|caption` (the caption without
+  HyperFrames). The other files of the previous render stay.
+- At the approval, show the redone piece and what changed; then step 8.

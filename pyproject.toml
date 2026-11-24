@@ -1,15 +1,15 @@
 [project]
 name = "instagram-reel-forge"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reels first, also carousels and single-image posts: Instagram content from copy.json and facts.json to HyperFrames projects and renders."
 readme = "README.md"
 requires-python = ">=3.14"
-# Il motore non ha dipendenze: solo la libreria standard. Resa e controlli lanciano programmi
-# esterni (npx hyperframes, ffmpeg, ffprobe), le immagini Codex.
+# The engine has no dependencies: only the standard library. Render and checks run external
+# programs (npx hyperframes, ffmpeg, ffprobe), the images Codex.
 dependencies = []
 
 [project.optional-dependencies]
-# Una tantum: le pose della presentatrice da un foglio di ChatGPT (outfit.py).
+# One-off: the presenter poses from a ChatGPT sheet (outfit.py).
 outfit = ["numpy", "pillow"]
 
 [project.scripts]
@@ -20,7 +20,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# Il pacchetto con i suoi dati: blocchi, formati, esempi e asset (CSS comune, effetti sonori).
+# The package with its data: blocks, formats, examples and assets (shared CSS, sound effects).
 packages = ["src/reelforge"]
 
 [dependency-groups]
@@ -28,7 +28,7 @@ dev = [
     "ruff>=0.17.0",
 ]
 
-# Le stesse regole di Auxio (backend/pyproject.toml), copiate e non estese.
+# The lint rules of the project the engine came from, copied and not extended.
 [tool.ruff]
 line-length = 100
 

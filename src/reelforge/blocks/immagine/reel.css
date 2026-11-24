@@ -1,7 +1,7 @@
-/* L'immagine a tutta larghezza della zona sicura (il 6% ai lati, 65 px), sotto l'etichetta e il
-   titolo: la fascia finisce dove parte quella bassa di Instagram, e l'immagine prende lo spazio che
-   resta, senza tagli. Il titolo breve (blocks/immagine) sta su una riga; uno largo, tutto
-   maiuscolo, va a capo e l'immagine si stringe, invece di uscire dal bordo. */
+/* The image as wide as the safe zone (6% on the sides, 65 px), under the tag and the title:
+   the band ends where the bottom one of Instagram starts, and the image takes the space left,
+   uncropped. The short title (blocks/immagine) fits on one line; a wide one, all caps, wraps and
+   the image shrinks, instead of going past the edge. */
 .picture-band {
   left: 65px;
   right: 65px;

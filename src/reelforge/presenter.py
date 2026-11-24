@@ -1,8 +1,8 @@
-"""La presentatrice delle spiegazioni, se il brand pack ne ha una ([presenter] in brand.toml): una
-cartella per outfit, una PNG per posa o espressione. Cartella, outfit di base, nomi di pose ed
-espressioni vengono dal brand pack; i blocchi chiedono una posa per ruolo (`greet`, `celebrate`,
-…), e nei loro frammenti l'immagine è `assets/presenter/<ruolo>.png`. Un brand pack senza
-presentatrice funziona: i blocchi la tolgono."""
+"""The presenter of the explainers, if the brand pack has one ([presenter] in brand.toml): one
+folder per outfit, one PNG per pose or expression. Folder, base outfit, names of poses and
+expressions come from the brand pack; the blocks ask for a pose by role (`greet`, `celebrate`,
+…), and in their fragments the image is `assets/presenter/<role>.png`. A brand pack without a
+presenter works: the blocks remove her."""
 
 import re
 import shutil
@@ -11,34 +11,37 @@ from pathlib import Path
 
 from .brand import Presenter
 
-# I ruoli delle pose di copertina e chiusura, sempre quelle: un punto non può usarle.
+# The roles of the cover and closing poses, always those: a point cannot use them.
 FIXED_ROLES = ("greet", "celebrate")
-# L'immagine della presentatrice nei frammenti dei blocchi, per ruolo o per posa.
+# The image of the presenter in the block fragments, by role or by pose.
 IMAGE = re.compile(r"assets/presenter/([\w-]+)\.png")
-# Gli elementi che la mostrano: un <div> col solo <img> dentro, o l'<img> da sola.
+# The elements that show her: a <div> with only the <img> inside, or the <img> alone.
 SHOWN = (
     re.compile(r'\n?[ \t]*<div [^>]*><img [^>]*src="assets/presenter/[^"]*"[^>]*></div>'),
     re.compile(r'\n?[ \t]*<img [^>]*src="assets/presenter/[^"]*"[^>]*>'),
 )
+# The files of an outfit folder that are not poses: the character sheet and the expression
+# sheets, kept to redo the cut-outs (outfit.py).
+SHEETS = ("foglio.*", "espressioni-*")
 
 
 def pose(presenter: Presenter, role: str) -> str:
-    """La posa del ruolo `role`; si ferma se il brand pack non la dice."""
+    """The pose of the role `role`; stops if the brand pack does not give it."""
     if role not in presenter.roles:
         sys.exit(
-            f"il brand pack non dà la posa del ruolo «{role}» ([presenter.roles] di brand.toml)"
+            f"the brand pack gives no pose for the role «{role}» ([presenter.roles] of brand.toml)"
         )
     return presenter.roles[role]
 
 
 def fixed_poses(presenter: Presenter) -> tuple[str, ...]:
-    """Le pose di copertina e chiusura."""
+    """The cover and closing poses."""
     return tuple(presenter.roles[role] for role in FIXED_ROLES if role in presenter.roles)
 
 
 def staged(source: str, presenter: Presenter | None) -> str:
-    """Il frammento di un blocco con le pose al posto dei ruoli; senza presentatrice, senza gli
-    elementi che la mostrano."""
+    """The fragment of a block with the poses in place of the roles; without a presenter, without
+    the elements that show her."""
     if presenter is None:
         for shown in SHOWN:
             source = shown.sub("", source)
@@ -47,12 +50,12 @@ def staged(source: str, presenter: Presenter | None) -> str:
 
 
 def dress(project: Path, presenter: Presenter, outfit: str, poses: tuple[str, ...]) -> None:
-    """Le pose della presentatrice nell'outfit del post, in assets/presenter/: tutte dallo stesso
-    outfit, quindi si ferma se ne manca una invece di prenderla da un altro."""
+    """The presenter poses in the outfit of the post, in assets/presenter/: all from the same
+    outfit, so it stops if one is missing instead of taking it from another."""
     source = presenter.folder / outfit
     missing = [pose for pose in poses if not (source / f"{pose}.png").exists()]
     if missing:
-        sys.exit(f"outfit «{outfit}» senza le pose {', '.join(missing)} ({source})")
+        sys.exit(f"outfit «{outfit}» without the poses {', '.join(missing)} ({source})")
     target = project / "assets/presenter"
     shutil.rmtree(target, ignore_errors=True)
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns("foglio.*", "espressioni-*"))
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns(*SHEETS))

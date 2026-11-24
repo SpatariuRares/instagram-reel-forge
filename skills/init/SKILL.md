@@ -1,0 +1,95 @@
+---
+name: init
+description: Set up a new reelforge project (an Instagram page made with the instagram-reel-forge engine) by asking its owner the questions one at a time, then running `reelforge init` with the answers. Use when someone wants to start a new page or project with reelforge, asks how to configure it, or a reelforge command says reelforge.toml is missing. On a project that is already configured it shows the configuration and changes nothing.
+---
+
+# Init
+
+`reelforge init` writes `reelforge.toml` and a brand pack skeleton from answers; it asks
+nothing. This skill asks the questions and calls it. It never writes or edits the configuration
+by hand and never overwrites anything.
+
+## 1. Is the project already configured?
+
+Run `reelforge init` with no arguments in the folder the user wants as the project root.
+
+- It prints "already exists: init changes no file" and the configuration: show it to the user,
+  in their language, and stop. To change it, they edit `reelforge.toml` and `brand.toml` by hand
+  (or remove them to start over): say so, do not do it for them.
+- It stops with "language is the content language…": nothing is configured, go on.
+- `reelforge` is not on PATH: tell the user to install it at the plugin's version
+  (`uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v<version>`) and stop.
+
+## 2. Ask the questions
+
+Ask **one question at a time**, in the user's language, and wait for the answer before the next.
+Offer the default in brackets; an empty answer takes it. Keep each answer as given.
+
+1. **Content language** of the posts: `en` or `it` (the only ones the engine knows).
+2. **Page type**: only `educational` exists for now. Say it, and ask for a confirmation.
+3. **Formats** usually produced, among `reel`, `carousel`, `image` [all three].
+4. **Brand pack**: build their own, or start from the example brand pack that ships with this
+   plugin (`examples/brand/` at the plugin root, two folders above this skill)? The example has no
+   presenter, its own fonts and colours; only the name can change. With the example, skip
+   questions 6 to 9 and 11.
+5. **Name** of the page, the one in the brand slot of every block.
+6. **Mark**: the path of their logo, an SVG with its viewBox [a placeholder to replace later].
+7. **Tokens and fonts**: a CSS file of tokens, or three colours as hex (background, text,
+   accent); then the two fonts, display (titles) and body, each a family name and a woff2 file
+   [placeholders to add later].
+8. **Presenter**: will the posts have a presenter character? [no]. With yes, the poses are drawn
+   later (the to-do list says where).
+9. **Hashtags**: the fixed hashtags of every caption [one from the name].
+10. **Post types and their source of facts**: the kinds of posts (for example `explainer`), and for
+    each one the command that prints its facts as JSON, or none. To try the engine without a
+    backend, offer the example source that reads a local file:
+    `python3 <plugin root>/examples/facts/from_file.py <file.json>` (format in
+    `examples/README.md`). Default: one type, `explainer`, without a source.
+11. **Voice**: a few sentences on voice and tone, who the page talks to and how.
+
+Paths are relative to the project root or absolute; a file the user names must exist (check it
+before going on, and ask again if it does not).
+
+## 3. Run init
+
+Summarize the answers and ask for a confirmation. Then write them as a JSON file **outside the
+project** (for example in `$TMPDIR`), with the keys of `reelforge init` (the docstring of
+`src/reelforge/init.py` of the engine lists them):
+
+```json
+{
+  "language": "en",
+  "page_type": "educational",
+  "formats": ["reel", "carousel"],
+  "name": "Plain Money",
+  "colors": {"background": "#f4f6f1", "text": "#14231b", "accent": "#2f9e5b"},
+  "fonts": {"display": {"family": "Space Grotesk", "file": "fonts/display.woff2", "weight": "300 700"}},
+  "presenter": false,
+  "hashtags": ["#plainmoney"],
+  "post_types": {"explainer": {"model": "spiegazione", "facts_command": "python3 facts.py"}},
+  "voice": "Short sentences, second person."
+}
+```
+
+With the example brand pack, the file has only `language`, `page_type`, `formats`, `name`,
+`post_types` and `"brand_from": "<plugin root>/examples/brand"`.
+
+Run `reelforge init --answers <file>` from the project root, then delete the answers file. If it
+stops with a reason, tell the user which answer is wrong, ask that question again and rerun:
+init wrote nothing.
+
+## 4. Show what is left
+
+Relay the `to do:` lines of init (fonts, logo, presenter poses, voice) and run
+`reelforge info` to show the resolved project.
+
+The `[knowledge]` table of the new `brand.toml` lists, commented out, the optional knowledge keys
+the skills of the plugin read: `voice`, `lessons`, `swipe`, `niche`, `hook_examples`,
+`image_library`, `presenter_character`, `prepare_post`, `copy_rules`, `calendar`, `images`,
+`meme_library`, `presenter_guide`, `presenter_prompts`, `reel_taste`, `reel_calibration`,
+`direction_decisions`, `accounts`, `speech_voice`, `speech_notes`, `speech_bench` (the engine
+README, "For skills", says which skill reads each). None is required: a skill without its file
+says so and goes on; the user uncomments a line once they write that file.
+
+The next step is the first post, with the `prepare-post` skill, or by hand:
+`reelforge facts <type> <id>`, then its `copy.json`, then `reelforge fill <id>`.

@@ -1,5 +1,6 @@
-"""I testi e i fatti di un post: facts.json dalla fonte del suo tipo (facts.py), copy.json scritto
-con la skill, e il post composto dai due dal suo modello (models.py), con la didascalia."""
+"""The texts and facts of a post: facts.json from the source of its type (facts.py), copy.json
+written with the skill, and the post composed from both by its model (models.py), with the
+caption."""
 
 import json
 import sys
@@ -10,27 +11,27 @@ from .paths import post_folder
 from .rules import caption_problems, explainer_problems
 from .texts import hook_text
 
-# Una spiegazione («Cos'è una startup innovativa», `"format": "explainer"`) non parla di una
-# startup: facts.json ha solo la ricerca (`research`), il modello è «spiegazione» (models.py), e
-# copy.json ha il resto, con le fonti nella didascalia.
+# An explainer (`"format": "explainer"`) is not about a company: facts.json has only the research
+# (`research`), the model is «spiegazione» (models.py), and copy.json has the rest, with the
+# sources in the caption.
 EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
 
 
 def first_scene(copy: dict | None) -> float:
-    """Quanto dura la prima scena del reel, in secondi, da copy.json (anche non composto): lo dice
-    il blocco della prima scena del suo modello (Model.first_scene), lo stesso della resa. La usa
-    la copertina della coda. Senza copy.json (None: un giorno che il calendario non ha) la più
-    corta tra i modelli, che va bene per ogni reel."""
+    """How long the first scene of the reel lasts, in seconds, from copy.json (even uncomposed):
+    the block of the first scene of its model says it (Model.first_scene), the same as the render.
+    The queue cover uses it. Without copy.json (None: a day the calendar does not have) the
+    shortest among the models, which fits every reel."""
     if copy is None:
         return min(model.first_scene({}) for model in all_models())
     return model_of(copy).first_scene(copy)
 
 
 def composed(cf: str, folder: Path | None = None, copy: dict | None = None) -> dict:
-    """copy.json completato dal suo modello coi fatti, tutti e due nella cartella del post
-    (`post_folder`, in `folder` o, senza, nei contenuti del progetto): le variabili dei modelli e
-    la didascalia. Con `copy`, quello al posto di
-    copy.json: lo studio controlla una didascalia prima di scriverla."""
+    """copy.json completed by its model with the facts, both in the post folder (`post_folder`,
+    in `folder` or, without, in the project content): the variables of the models and the
+    caption. With `copy`, that one in place of copy.json: the studio checks a caption before
+    writing it."""
     saved = post_folder(cf, folder)
     if copy is None:
         copy = json.loads((saved / "copy.json").read_text())
@@ -38,21 +39,21 @@ def composed(cf: str, folder: Path | None = None, copy: dict | None = None) -> d
 
 
 def explainer(cf: str, saved: Path, copy: dict) -> dict:
-    """Una spiegazione, dalla sua cartella `saved`: ha già tutto in copy.json; i fatti sono solo
-    la ricerca, se c'è."""
+    """An explainer, from its folder `saved`: it already has everything in copy.json; the facts
+    are only the research, if any."""
     missing = [field for field in EXPLAINER_FIELDS if not copy.get(field)]
     if missing:
-        sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
+        sys.exit(f"copy.json of {cf} without {', '.join(missing)}")
     known = saved / "facts.json"
     found = json.loads(known.read_text()) if known.exists() else {}
     research = found.get("research", [])
     problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
     problems += caption_problems(copy["caption"], found)
-    # Le illustrazioni approvate stanno accanto a copy.json, dove le copia la resa.
+    # The approved illustrations sit next to copy.json, where the render copies them from.
     images = [saved / str(slide["image"]) for slide in copy["slides"] if "image" in slide]
-    problems += [f"{image.name} non è in {saved}" for image in images if not image.is_file()]
+    problems += [f"{image.name} is not in {saved}" for image in images if not image.is_file()]
     if problems:
-        sys.exit(f"le slide di {copy['name']} non vanno:\n" + "\n".join(problems))
+        sys.exit(f"the slides of {copy['name']} do not work:\n" + "\n".join(problems))
     return copy | {"research": research, "hook_text": hook_text(copy["hook"]), "images": images}
 
 

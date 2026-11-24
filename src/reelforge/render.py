@@ -1,8 +1,10 @@
-"""Da copy.json ai progetti HyperFrames in out/<cf>/, uno per formato (fill), poi il reel in MP4,
-le slide in JPEG e la didascalia (render); l'anteprima dei modelli dai loro esempi (sync)."""
+"""From copy.json to the HyperFrames projects in out/<cf>/, one per format (fill), then the reel
+as MP4, the slides as JPEG and the caption (render); the preview of the models from their examples
+(sync)."""
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -18,17 +20,28 @@ from .models import Model, all_models, model_of
 from .paths import FORMATS, PREVIEW
 from .presenter import dress, pose
 
-# I due formati di un post, il carosello per primo e poi il reel: un progetto ciascuno.
+# The two formats of a post, the carousel first and then the reel: one project each.
 CAROUSEL, REEL = "carousel", "reel"
-# I pezzi di una resa: i due formati e la didascalia; `render <cf> <pezzo>` ne rifà uno solo.
+# The pieces of a render: the two formats and the caption; `render <cf> <piece>` redoes only one.
+# The names of the first release (carosello, didascalia) still work as aliases.
 CAPTION = "caption"
-PARTS = {"reel": REEL, "carosello": CAROUSEL, "didascalia": CAPTION}
-# I file di HyperFrames di un formato, copiati nel progetto; la pagina la scrive compose.
+PARTS = {
+    "reel": REEL,
+    "carousel": CAROUSEL,
+    "caption": CAPTION,
+    "carosello": CAROUSEL,
+    "didascalia": CAPTION,
+}
+# The HyperFrames files of a format, copied into the project; compose writes the page.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
+# Where `reelforge sync` writes the preview of the models, inside the renders folder.
+PREVIEW_FOLDER = "preview"
+# The HyperFrames version a script of package.json pins: `npx --yes hyperframes@0.8.204 check`.
+PINNED = re.compile(r"\bhyperframes@(\d[\w.+-]*)")
 
 
 def _folders(content: Path | None, out: Path | None) -> tuple[Path, Path]:
-    """Contenuti e rese scelti o, senza, quelli del progetto."""
+    """The chosen content and renders or, without, the project's."""
     return (
         paths.CONTENT if content is None else content,
         paths.OUT if out is None else out,
@@ -36,23 +49,23 @@ def _folders(content: Path | None, out: Path | None) -> tuple[Path, Path]:
 
 
 def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> None:
-    """Il post di content/<cf>/ nei suoi due formati, in out/<cf>/carousel/ e out/<cf>/reel/:
-    i blocchi che sceglie il suo modello, coi testi composti; una prova legge e scrive tutto in
-    examples/<nome>/. Senza cartelle, quelle del progetto (reelforge.toml)."""
+    """The post of content/<cf>/ in its two formats, in out/<cf>/carousel/ and out/<cf>/reel/:
+    the blocks its model picks, with the composed texts; a trial post reads and writes everything
+    in examples/<name>/. Without folders, the project's (reelforge.toml)."""
     content, out = _folders(content, out)
     post = composed(cf, content)
     model = model_of(post)
-    # Senza presentatrice nel brand pack i blocchi la tolgono (presenter.staged).
+    # Without a presenter in the brand pack the blocks remove her (presenter.staged).
     presenter = brand.current().presenter
     for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, model.reel(post))):
         project = out / cf / format
         project.mkdir(parents=True, exist_ok=True)
         for name in PROJECT_FILES:
             shutil.copy(FORMATS / format / name, project / name)
-        # La copertina: la grafica del brand pack, se ne ha una (assets.sync).
+        # The cover: the art of the brand pack, if it has one (assets.sync).
         sync(project, post, cf, content)
         if presenter:
-            # Le pose dei ruoli dei blocchi e quelle che scelgono le slide.
+            # The poses of the roles of the blocks and those the slides pick.
             poses = tuple(
                 dict.fromkeys(
                     name
@@ -66,7 +79,7 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
             if poses:
                 dress(project, presenter, post.get("outfit", presenter.base_outfit), poses)
         if "images" in post:
-            # Le illustrazioni approvate stanno accanto a copy.json (content.composed).
+            # The approved illustrations sit next to copy.json (content.composed).
             illustrations = project / ILLUSTRATIONS
             shutil.rmtree(illustrations, ignore_errors=True)
             if post["images"]:
@@ -81,8 +94,8 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
 
 
 def examples_of(model: Model) -> Path:
-    """La cartella col post d'esempio di `model`, in <cartella>/<modello>/: quella del brand pack
-    (`[models].examples`) se lo ha, se no quella del motore (reelforge/examples/)."""
+    """The folder with the example post of `model`, in <folder>/<model>/: the brand pack's
+    (`[models].examples`) if it has one, otherwise the engine's (reelforge/examples/)."""
     folder = brand.current().examples
     if folder and (folder / model.name).is_dir():
         return folder
@@ -90,22 +103,38 @@ def examples_of(model: Model) -> Path:
 
 
 def preview() -> None:
-    """L'anteprima dei modelli: un post d'esempio per modello, con tutti i blocchi del catalogo,
-    nei due formati in out/anteprima/<modello>/, da aprire con `npx hyperframes preview`."""
+    """The preview of the models: one example post per model, with all the blocks of the
+    catalog, in the two formats in out/preview/<model>/, to open with `npx hyperframes preview`."""
     for model in all_models():
-        prepare(model.name, examples_of(model), paths.OUT / "anteprima")
+        prepare(model.name, examples_of(model), paths.OUT / PREVIEW_FOLDER)
+
+
+def hyperframes_command(project: Path, *args: str) -> list[str]:
+    """`npx hyperframes` at the version the scripts of the project's package.json pin (copied
+    from the format): without it npx would take the latest, whose check may judge differently.
+    Stops if the pin is missing or if the scripts pin different versions."""
+    package = project / "package.json"
+    text = package.read_text() if package.is_file() else ""
+    versions = sorted(set(PINNED.findall(text)))
+    if len(versions) != 1:
+        found = ", ".join(versions) or "none"
+        sys.exit(
+            f"{package}: the scripts must pin one HyperFrames, as hyperframes@<version>"
+            f" (found: {found})"
+        )
+    return ["npx", "--yes", f"hyperframes@{versions[0]}", *args]
 
 
 def hyperframes(project: Path, *args: str) -> None:
     subprocess.run(
-        ["npx", "--yes", "hyperframes", *args], cwd=project, check=True, capture_output=True
+        hyperframes_command(project, *args), cwd=project, check=True, capture_output=True
     )
 
 
 def layout_problems(report: dict) -> list[str]:
-    """I testi tagliati o fuori posto che il controllo di HyperFrames segnala come avvisi, non
-    solo come errori: per esempio la card del reel di una spiegazione che non sta nella sua fascia,
-    sopra la presentatrice. Gli `info` sono gli ingressi animati, che passano."""
+    """The cut or misplaced texts that the HyperFrames check reports as warnings, not only as
+    errors: for example the card of the reel of an explainer that does not fit its band, above
+    the presenter. The `info` ones are the animated entrances, which pass."""
     return [
         f"{finding['time']:.1f} s, {finding.get('selector', '')}: {finding['message']}"
         for finding in report.get("layout", {}).get("findings", [])
@@ -114,8 +143,8 @@ def layout_problems(report: dict) -> list[str]:
 
 
 def clear_slides(folder: Path) -> None:
-    """Toglie le slide della resa di prima: se il post ne ha meno, quelle in più resterebbero, e la
-    coda carica tutte le post-N.jpg della cartella."""
+    """Removes the slides of the previous render: if the post has fewer, the extra ones would
+    stay, and a tool that loads every post-N.jpg of the folder would pick them up."""
     for slide in folder.glob("post-*.jpg"):
         slide.unlink()
 
@@ -124,10 +153,10 @@ def render(
     cf: str,
     content: Path | None = None,
     out: Path | None = None,
-    parts: Collection[str] = PARTS.values(),
+    parts: Collection[str] = (CAROUSEL, REEL, CAPTION),
 ) -> None:
-    """Il reel in MP4, le slide in JPEG (l'API di Instagram vuole JPEG) e la didascalia, o solo i
-    pezzi in `parts`: gli altri file della resa di prima restano."""
+    """The reel as MP4, the slides as JPEG (the Instagram API wants JPEG) and the caption, or only
+    the pieces in `parts`: the other files of the previous render stay."""
     content, out = _folders(content, out)
     folder = out / cf
     post = composed(cf, content)
@@ -142,36 +171,36 @@ def render(
 
 
 def check(project: Path, label: str) -> None:
-    """Il controllo di HyperFrames, e i testi tagliati che segnala solo come avvisi."""
+    """The HyperFrames check, and the cut texts it reports only as warnings."""
     done = subprocess.run(
-        ["npx", "--yes", "hyperframes", "check", "--json"],
+        hyperframes_command(project, "check", "--json"),
         cwd=project,
         capture_output=True,
         text=True,
         check=False,
     )
     if done.returncode != 0:
-        sys.exit(f"{label}: il controllo di HyperFrames non passa (.hyperframes/artifacts/checks/)")
+        sys.exit(f"{label}: the HyperFrames check fails (.hyperframes/artifacts/checks/)")
     problems = layout_problems(json.loads(done.stdout))
     if problems:
-        sys.exit(f"{label}: qualcosa esce dal suo riquadro\n" + "\n".join(problems))
+        sys.exit(f"{label}: something goes out of its box\n" + "\n".join(problems))
 
 
 def render_reel(project: Path, target: Path, label: str) -> None:
-    """Il reel in MP4, portato al livello dei social; si ferma se resta fuori livello o è lento."""
+    """The reel as MP4, brought to the social level; stops if it stays off level or is slow."""
     hyperframes(project, "render", "--output", str(target))
     level = loudness.problems(loudness.normalize(target))
     if level:
-        sys.exit(f"{label}: audio fuori livello (reelforge/loudness.py)\n" + "\n".join(level))
+        sys.exit(f"{label}: audio off level (reelforge/loudness.py)\n" + "\n".join(level))
     slow = motion.problems(motion.motion(target))
     if slow:
-        sys.exit(f"{label}: troppo lento (reelforge/motion.py)\n" + "\n".join(slow))
+        sys.exit(f"{label}: too slow (reelforge/motion.py)\n" + "\n".join(slow))
 
 
 def slides(folder: Path) -> None:
-    """Le slide del carosello in JPEG, al posto di quelle di prima."""
+    """The slides of the carousel as JPEG, in place of the previous ones."""
     carousel = folder / CAROUSEL
-    # Una slide al secondo: si fotografa a metà di ognuna.
+    # One slide per second: each is captured halfway.
     seconds = int(compose.ROOT_DURATION.search((carousel / "index.html").read_text())[2])
     snapshots = carousel / ".hyperframes/slides"
     times = ",".join(f"{n + 0.5}" for n in range(seconds))

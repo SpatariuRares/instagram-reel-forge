@@ -1,0 +1,36 @@
+# The example brand pack of the engine: the minimum to compose and render a post, without a
+# presenter and without blocks or models of its own (the posts are explainers, the engine model).
+# Paths are relative to the project root and start with `brand/`, the folder this pack expects:
+# `reelforge init --brand-from <this folder>` copies it into the brand folder of a new project
+# and moves the paths there. Fields: src/reelforge/brand.py and src/reelforge/brand_texts.py.
+
+[identity]
+name = "Plain Money"
+mark = "brand/mark.svg"
+
+[style]
+tokens = "brand/tokens.css"
+# Without `sfx`: the engine sound effects. Without `music`: the reel stays silent.
+
+# Space Grotesk and Inter, variable fonts under the SIL Open Font License (fonts/OFL-*.txt).
+[style.fonts.display]
+family = "Space Grotesk"
+file = "brand/fonts/space-grotesk.woff2"
+weight = "300 700"
+
+[style.fonts.body]
+family = "Inter"
+file = "brand/fonts/inter.woff2"
+weight = "100 900"
+
+[texts]
+hashtags = ["#plainmoney", "#personalfinance"]
+closing = "Follow for one money idea a week."
+emoji = true
+avoid = ["financial freedom"]
+voice = "voice.md"
+
+# The project files the skills of the plugin read (`reelforge info --json`); voice is the one of
+# [texts]. A real project adds lessons, swipe, hook_examples… as it writes them.
+[knowledge]
+niche = "brand/knowledge/niche.md"

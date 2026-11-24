@@ -1,5 +1,6 @@
-# Il brand pack di prova del motore: il minimo per comporre gli esempi del motore e per i test,
-# senza niente di un progetto vero. Lo dichiara il reelforge.toml della radice del repo.
+# The test brand pack of the engine: the minimum to compose the engine examples and for the
+# tests, with nothing of a real project. The reelforge.toml at the root of the repo declares it.
+# Its texts are in Italian, the content language of the test project (`page.language = "it"`).
 
 [identity]
 name = "Forgia"
@@ -7,8 +8,8 @@ mark = "tests/fixture/brand/marchio.svg"
 
 [style]
 tokens = "tests/fixture/brand/tokens.css"
-# Senza `sfx`: gli effetti sonori del motore (reelforge/assets/audio/sfx/). Senza `music`: il reel
-# resta muto.
+# Without `sfx`: the engine sound effects (reelforge/assets/audio/sfx/). Without `music`: the reel
+# stays silent.
 
 [style.fonts.display]
 family = "Forgia Display"
@@ -35,9 +36,9 @@ point = "indica"
 think = "pensa"
 present = "presenta"
 
-# Un blocco del brand pack, con lo stesso contratto di quelli del motore: la chiusura delle
-# spiegazioni. E un modello, «scheda», col suo esempio: mostra i blocchi del motore che la
-# spiegazione non usa, ed è il modello di un post senza `format`.
+# A brand pack block, with the same contract as the engine ones: the closing of the explainers.
+# And a model, «scheda», with its example: it shows the engine blocks the explainer does not use,
+# and it is the model of a post without `format`.
 [blocks]
 folder = "tests/fixture/brand/blocks"
 

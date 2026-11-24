@@ -1,60 +1,64 @@
-"""L'API pubblica del motore (#410): la sola porta da cui il progetto (il suo codice, il suo
-brand pack, la sua pubblicazione e la sua riga di comando) entra nel motore. Il resto del pacchetto
-è interno e può cambiare; tests/test_engine.py controlla che il motore non dipenda da un
-progetto, e il progetto fa rispettare il confine dalla sua parte. Importarla non legge niente:
-la configurazione si legge al primo uso.
+"""The public API of the engine: the only door through which the project (its code, its
+brand pack, its publishing and its command line) enters the engine. The rest of the package is
+internal and may change; tests/test_engine.py checks that the engine does not depend on a project,
+and the project enforces the boundary on its side. Importing it reads nothing: the configuration
+is read on first use.
 
-La configurazione e le cartelle
-    project()            la configurazione di reelforge.toml (cartelle, stati, tipi di post),
-                         letta una volta per processo; ConfigError se manca o è sbagliata
-    post_folder(nome[, contenuti])  la cartella di un post, in quella del suo stato
-    post_folders([contenuti])       le cartelle di tutti i post, di ogni stato
-    slug(testo)          il testo come nome di cartella o di file
+Configuration and folders
+    project()            the configuration of reelforge.toml (folders, states, language, post
+                         types), read once per process; ConfigError if missing or wrong
+    language()           the content language of the posts, a code (`page.language`)
+    post_folder(name[, content])  the folder of a post, inside the folder of its state
+    post_folders([content])       the folders of all the posts, of every state
+    slug(text)           the text as a folder or file name
 
-Il post
-    composed(nome[, contenuti[, copy]])  copy.json completato dal suo modello coi fatti, con la
-                         didascalia; si ferma col perché se le regole non tornano
-    first_scene(copy)    quanto dura la prima scena del reel, in secondi
-    cover_ms(secondi)    il momento della copertina del reel, in millisecondi
-    EXPLAINER            il `format` di copy.json di una spiegazione
-    MAX_SLIDES           le slide al più di un carosello (il limite di Instagram)
+The post
+    composed(name[, content[, copy]])  copy.json completed by its model with the facts, with the
+                         caption; stops with the reason if the rules do not hold
+    first_scene(copy)    how long the first scene of the reel lasts, in seconds
+    cover_ms(seconds)    the moment of the reel cover, in milliseconds
+    EXPLAINER            the `format` of the copy.json of an explainer
+    MAX_SLIDES           the most slides of a carousel (the Instagram limit)
 
-Gli stati e il repo dei contenuti
-    approve, mark_published  spostano un post allo stato dopo, con commit e push
-                         (StateError se lo stato non è quello giusto)
-    commit_and_push(repo, file, messaggio[, git])  salva i file cambiati del repo dei contenuti;
-                         GIT è il comando del controllo di versione
+The states and the content repo
+    approve, mark_published  move a post to the next state, with commit and push
+                         (StateError if the state is not the right one)
+    commit_and_push(repo, files, message[, git])  saves the changed files of the content repo;
+                         GIT is the version control command
 
-La resa (i reel promozionali)
-    base(progetto)       token, font, marchio e suoni del brand pack in un progetto HyperFrames
-    check_hyperframes(progetto, etichetta)  il controllo di HyperFrames
-    render_reel(progetto, mp4, etichetta)   il reel in MP4, coi controlli di livello e movimento
+The render (promotional reels)
+    base(project)        tokens, fonts, brand and sounds of the brand pack in a HyperFrames project
+    check_hyperframes(project, label)  the HyperFrames check
+    render_reel(project, mp4, label)   the reel as MP4, with the loudness and motion checks
 
-Il brand pack
-    brand_pack()         il brand pack del progetto, con la presentatrice
-    brand_texts()        i suoi testi (BrandTexts): hashtag, chiusura, emoji, regole in più
+The brand pack
+    brand_pack()         the brand pack of the project, with the presenter
+    brand_texts()        its texts (BrandTexts): hashtags, closing, emoji, extra rules
+    knowledge()          the project files the skills read ([knowledge]), by key, as paths
 
-I blocchi e i modelli del brand pack (lo stesso contratto di quelli del motore)
+The blocks and the models of the brand pack (the same contract as the engine ones)
     Block, Check, Fill, variable, standard_fill, CATALOG, Model
     caption_problems, slide_themes, by_source, hook_text, hook_size, reading_scene
 
-La riga di comando (cli.py), che il progetto allarga coi comandi suoi
-    ready()              legge configurazione e brand pack, o ferma il comando con una riga
-    options(argv)        gli argomenti e le cartelle (--esempio, --content=, --out=)
-    run(args, contenuti, rese)  un comando del motore; False se non è suo
-    checked(nome, contenuti)    `check`: le regole del post, e la riga da stampare
+The command line (cli.py), which the project extends with its own commands
+    ready()              reads configuration and brand pack, or stops the command with a line
+    options(argv)        the arguments and the folders (--example, --content=, --out=)
+    run(args, content, renders)  an engine command; False if it is not one
+    checked(name, content)       `check`: the rules of the post, and the line to print
 """
 
 from reelforge.blocks import CATALOG, Block, Check, Fill, standard_fill, variable
 
 from . import brand as _brand
 from . import brand_texts as _brand_texts
+from . import language as _language
 from .assets import base, hook_size
 from .brand import Brand
 from .brand_texts import Texts as BrandTexts
 from .cli import checked, options, ready, run
 from .config import ConfigError, project
 from .content import composed, first_scene
+from .info import knowledge
 from .models import EXPLAINER, Model
 from .paths import post_folder, post_folders, slug
 from .render import check as check_hyperframes
@@ -66,13 +70,19 @@ from .texts import by_source, hook_text, reading_scene
 
 
 def brand_pack() -> Brand:
-    """Il brand pack del progetto, letto una volta per processo."""
+    """The brand pack of the project, read once per process."""
     return _brand.current()
 
 
 def brand_texts() -> BrandTexts:
-    """I testi del brand pack del progetto."""
+    """The texts of the brand pack of the project."""
     return _brand_texts.project()
+
+
+def language() -> str:
+    """The content language of the posts, `page.language` of reelforge.toml: brand pack rules
+    that only make sense in one language (accents, spelling) can check it."""
+    return _language.code()
 
 
 __all__ = [
@@ -101,6 +111,8 @@ __all__ = [
     "first_scene",
     "hook_size",
     "hook_text",
+    "knowledge",
+    "language",
     "mark_published",
     "options",
     "post_folder",

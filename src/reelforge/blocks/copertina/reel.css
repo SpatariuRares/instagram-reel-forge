@@ -1,7 +1,7 @@
-/* La copertina: la grafica del brand pack dove la mette la sua composizione (in scala nella zona
-   sicura), la presentatrice che saluta e l'aggancio in basso, leggibili al fotogramma 0.
-   L'aggancio finisce 40px sopra la fascia delle scene (fino a 1250px): la fascia bassa di
-   Instagram parte da 1248px, e al fotogramma 0 l'aggancio entra ingrandito. */
+/* The cover: the brand pack art where its composition puts it (scaled into the safe zone),
+   the presenter waving and the hook at the bottom, readable at frame 0. The hook ends 40px above
+   the band of the scenes (down to 1250px): the bottom band of Instagram starts at 1248px, and at
+   frame 0 the hook comes in enlarged. */
 .cover-band {
   height: 880px;
   justify-content: var(--reel-justify, flex-end);

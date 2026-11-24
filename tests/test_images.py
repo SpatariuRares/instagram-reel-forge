@@ -1,5 +1,5 @@
-"""Le immagini generate con Codex e l'abbonamento a ChatGPT, con un finto `codex` nel PATH: niente
-rete né quota nei test."""
+"""Images generated with Codex and a ChatGPT subscription, with a fake `codex` on the PATH: no
+network and no quota in the tests."""
 
 import json
 import os
@@ -10,9 +10,9 @@ from unittest import mock
 
 from reelforge import images
 
-# Il finto codex: risponde a `login status` con FAKE_LOGIN, e per `exec` annota gli argomenti e
-# se stdin è chiuso (/dev/null) in FAKE_LOG, poi scrive l'immagine chiesta nella cartella di -C,
-# tranne con FAKE_REFUSE, quando risponde come Codex a quota finita.
+# The fake codex: answers `login status` with FAKE_LOGIN, and for `exec` records the arguments and
+# whether stdin is closed (/dev/null) in FAKE_LOG, then writes the requested image into the folder
+# of -C, except with FAKE_REFUSE, when it answers like Codex with its quota used up.
 FAKE_CODEX = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -66,7 +66,7 @@ class GenerateTest(unittest.TestCase):
         self.assertEqual(image, self.out / "forbici.png")
         self.assertEqual(image.read_bytes(), b"\x89PNG fake")
         [call] = self.calls()
-        # Con stdin aperto, in background `codex exec` aspetta altro input e non parte mai.
+        # With stdin open, in the background `codex exec` waits for more input and never starts.
         self.assertTrue(call["stdin_closed"])
         args = call["args"]
         self.assertEqual(args[0], "exec")
@@ -81,7 +81,7 @@ class GenerateTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_an_api_key_in_the_environment_never_reaches_codex(self) -> None:
-        # Con una chiave nell'ambiente `codex exec` la userebbe, e ogni immagine si pagherebbe.
+        # With a key in the environment `codex exec` would use it, and every image would cost money.
         self.generate(OPENAI_API_KEY="sk-test", CODEX_API_KEY="sk-test")
         [call] = self.calls()
         self.assertEqual(call["api_keys"], [])

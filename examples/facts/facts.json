@@ -1,0 +1,11 @@
+{
+  "compound-interest": {
+    "name": "Compound interest",
+    "research": [
+      {
+        "fact": "100 saved each month at 5% a year become about 15,500 after 10 years",
+        "url": "https://www.example.org/compound-interest-calculator"
+      }
+    ]
+  }
+}

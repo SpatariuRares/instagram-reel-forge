@@ -1,8 +1,8 @@
-"""«scheda», il modello del brand pack di prova: la scheda di un'azienda con i blocchi del motore
-che la spiegazione non usa (chi, numero, fatto, foto, domanda, lista), così l'esempio del modello
-li mostra tutti nell'anteprima e nel riferimento. Il carosello ha la copertina e le slide di
-copy.json, coi loro fondi; il reel la copertina e chi. Lo stesso contratto di un modello vero di
-un brand pack: un file con MODEL, che importa solo l'API pubblica del motore."""
+"""«scheda» («card»), the model of the test brand pack: the card of a company with the engine
+blocks the explainer does not use (chi, numero, fatto, foto, domanda, lista), so the example of
+the model shows them all in the preview and in the reference. The carousel has the cover and the
+slides of copy.json, with their backgrounds; the reel the cover and chi. The same contract as a
+real brand pack model: a file with MODEL, which imports only the public API of the engine."""
 
 import json
 import sys
@@ -20,18 +20,18 @@ from reelforge.api import (
     slide_themes,
 )
 
-# I testi che copy.json di una scheda ha sempre.
+# The texts the copy.json of a card always has.
 FIELDS = ("hook", "emoji", "what", "slides")
-# I blocchi che le slide di copy.json possono scegliere.
+# The blocks the slides of copy.json can pick.
 KINDS = ("chi", "numero", "fatto", "foto", "domanda", "lista")
 
 
 def compose(cf: str, folder: Path, copy: dict) -> dict:
-    """La scheda dalla sua cartella: copy.json coi fatti (nome, ricerca, foto), le slide coi loro
-    fondi e la didascalia. Si ferma con le regole che non tornano."""
+    """The card from its folder: copy.json with the facts (name, research, photos), the slides
+    with their backgrounds and the caption. Stops with the rules that do not hold."""
     missing = [field for field in FIELDS if not copy.get(field)]
     if missing:
-        sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
+        sys.exit(f"copy.json of {cf} without {', '.join(missing)}")
     known = json.loads((folder / "facts.json").read_text())
     post = {
         "name": known["name"],
@@ -46,13 +46,13 @@ def compose(cf: str, folder: Path, copy: dict) -> dict:
     for n, slide in enumerate(slides, start=1):
         where = f"slide {n} ({slide.get('kind')})"
         if slide.get("kind") not in KINDS:
-            problems.append(f"{where}: tipo sconosciuto, sono {', '.join(KINDS)}")
+            problems.append(f"{where}: unknown kind, they are {', '.join(KINDS)}")
             continue
         problems += CATALOG[slide["kind"]].problems_of(
             slide, Check(where, research, post["photos"])
         )
     if problems:
-        sys.exit(f"le slide di {cf} non vanno:\n" + "\n".join(problems))
+        sys.exit(f"the slides of {cf} do not work:\n" + "\n".join(problems))
     for slide, theme in zip(slides, slide_themes(slides), strict=True):
         slide["theme"] = theme
     post["slides"] = slides
@@ -60,13 +60,13 @@ def compose(cf: str, folder: Path, copy: dict) -> dict:
     if "caption" not in post:
         post["caption"] = caption(post, known)
     if found := caption_problems(post["caption"], known):
-        sys.exit(f"la didascalia di {cf} non va:\n" + "\n".join(found))
+        sys.exit(f"the caption of {cf} does not work:\n" + "\n".join(found))
     return post
 
 
 def caption(post: dict, facts: dict) -> str:
-    """La didascalia di una scheda senza una sua: gancio, cosa fa, il sito, poi chiusura e
-    hashtag del brand pack; senza emoji, se il brand pack non ne vuole."""
+    """The caption of a card without its own: hook, what it does, the website, then closing and
+    hashtags of the brand pack; without emoji, if the brand pack wants none."""
     texts = brand_texts()
     site = urlsplit(facts["site"]).hostname.removeprefix("www.") if facts.get("site") else ""
     blocks = [

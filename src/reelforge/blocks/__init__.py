@@ -1,22 +1,25 @@
-"""Il catalogo dei blocchi di un post (README, «I blocchi»): una cartella per blocco, con la sua
-resa nel carosello (carousel.html, carousel.css) e nel reel (reel.html, reel.css, reel.js) e, in
-__init__.py, le sue regole e le sue misure (BLOCK). La pagina e le regole comuni a tutti i blocchi
-di un formato stanno in reelforge/formats/. Aggiungere un blocco è aggiungere una cartella.
+"""The catalog of the blocks of a post: one folder per block, with its render in
+the carousel (carousel.html, carousel.css) and in the reel (reel.html, reel.css, reel.js) and, in
+__init__.py, its rules and measures (BLOCK). The page and the rules shared by all the blocks of a
+format live in reelforge/formats/. Adding a block is adding a folder.
 
-Il catalogo (CATALOG) ha i blocchi del motore, in questa cartella, e quelli del brand pack (#407,
-`[blocks]` di brand.toml), con lo stesso contratto: una cartella per blocco, col `BLOCK` in
-__init__.py che importa da qui (`from blocks import Block`). Un blocco del brand pack non può
-avere il nome di uno del motore.
+The catalog (CATALOG) has the engine blocks, in this folder, and the brand pack blocks
+(`[blocks]` of brand.toml), with the same contract: one folder per block, with `BLOCK` in
+__init__.py importing from here (`from blocks import Block`). A brand pack block cannot have the
+name of an engine block.
 
-Nei frammenti HTML i testi sono quelli d'esempio: il motore ci scrive quelli del post nei posti
-segnati da un commento (<!-- tag -->…<!-- /tag -->) e negli elementi con data-var-text, le variabili
-della composizione. L'elemento radice ha data-block col nome del blocco, che lega al blocco il suo
-CSS (il motore lo mette dentro :where([data-block="…"])) e il suo reel.js (blocks.<nome>).
+In the HTML fragments the texts are sample ones: the engine writes the post's texts in the places
+marked by a comment (<!-- tag -->…<!-- /tag -->) and in the elements with data-var-text, the
+composition variables. A fixed text of the engine is a `{{text:<key>}}` placeholder, written in
+the project's content language (language.py). The root element has data-block with the block name,
+which binds its CSS (the engine puts it inside :where([data-block="…"])) and its reel.js
+(blocks.<name>) to the block.
 
-Quello che è del marchio viene dal brand pack (reelforge/brand.py), mai dai frammenti: lo spazio
-del marchio in alto è `<!-- marchio -->`, che il motore riempie con logo e nome; il logo altrove è
-`<use href="#mark" />`; la presentatrice è `assets/presenter/<ruolo>.png`, con la posa che il brand
-pack dà a quel ruolo, e senza presentatrice nel brand pack l'elemento che la mostra se ne va.
+What belongs to the brand comes from the brand pack (reelforge/brand.py), never from the
+fragments: the brand slot at the top is `<!-- brand -->` (or the older `<!-- marchio -->`), which
+the engine fills with logo and name; the logo elsewhere is `<use href="#mark" />`; the presenter
+is `assets/presenter/<role>.png`, with the pose the brand pack gives that role, and without a
+presenter in the brand pack the element that shows her is removed.
 """
 
 import html
@@ -32,11 +35,12 @@ from pathlib import Path, PurePath
 from urllib.parse import urlsplit
 
 from reelforge import brand
+from reelforge.language import localized, text
 from reelforge.texts import MAX_WORDS, too_long, unknown_numbers
 
 FOLDER = Path(__file__).parent
 FORMATS = ("carousel", "reel")
-# I fondi di una slide (`theme` in copy.json) e la loro classe nei frammenti.
+# The backgrounds of a slide (`theme` in copy.json) and their class in the fragments.
 THEME_CLASSES = {
     "lime": "slide--lime",
     "chiaro": "slide--light",
@@ -44,23 +48,23 @@ THEME_CLASSES = {
     "tenue": "slide--soft",
 }
 THEME = re.compile(r"slide--\w+")
-# I posti dei testi di una slide nei frammenti.
+# The places of the texts of a slide in the fragments.
 SLOT = re.compile(
     r"<!-- (tag|title|card|value|label|source|text|question|caption) -->(.*?)<!-- /\1 -->",
     re.DOTALL,
 )
-# Dove la resa copia le illustrazioni di una spiegazione, dentro il progetto.
+# Where the render copies the illustrations of an explainer, inside the project.
 ILLUSTRATIONS = "assets/illustrations"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
-# Un'immagine che ha già dentro la presentatrice (un meme): la slide non la mostra una seconda volta
-# (README, «Le immagini a tutta pagina»).
+# An image that already has the presenter inside (a meme): the slide does not show her a second
+# time.
 IMAGE_HAS_PRESENTER = "image_has_presenter"
 
 
 @dataclass(frozen=True)
 class Check:
-    """Quello che serve ai controlli di una slide: come chiamarla nei messaggi («slide 2 (numero)»),
-    i fatti della ricerca per URL, le foto dei Dati comunicati e la slide prima, se c'è."""
+    """What the checks of a slide need: how to name it in the messages («slide 2 (numero)»), the
+    research facts by URL, the photos of the post and the slide before, if any."""
 
     where: str
     research: Mapping[str, str]
@@ -70,8 +74,8 @@ class Check:
 
 @dataclass(frozen=True)
 class Fill:
-    """Quello che serve per scrivere una slide nel suo frammento: il formato, il progetto in cui
-    va (per le foto) e il post composto (le Sedi, per i pin)."""
+    """What writing a slide into its fragment needs: the format, the project it goes into (for
+    the photos) and the composed post."""
 
     format: str
     project: Path
@@ -83,20 +87,20 @@ def no_problems(slide: dict, check: Check) -> list[str]:
 
 
 def image_problems(slide: dict, where: str) -> list[str]:
-    """Le regole dell'immagine di una slide (`image`): solo il nome di un PNG, un JPEG o un WebP
-    della cartella del post, dove lo cerca `content.composed`; la resa lo copia da lì, mai da
-    altrove."""
+    """The rules of the image of a slide (`image`): only the name of a PNG, JPEG or WebP in the
+    post folder, where `content.composed` looks for it; the render copies it from there, never
+    from elsewhere."""
     image = str(slide["image"])
     if PurePath(image).name != image or image.startswith("."):
-        return [f"{where}: «image» è il nome di un file nella cartella del post"]
+        return [f"{where}: «image» is the name of a file in the post folder"]
     if PurePath(image).suffix.lower() not in IMAGE_SUFFIXES:
-        return [f"{where}: «image» è un PNG, un JPEG o un WebP"]
+        return [f"{where}: «image» is a PNG, a JPEG or a WebP"]
     return []
 
 
 def standard_fill(source: str, slide: dict, fill: Fill) -> str:
-    """I testi della slide nei loro posti (una `caption` che manca svuota il suo) e il fondo, se la
-    slide ne ha uno."""
+    """The texts of the slide in their places (a missing `caption` empties its place) and the
+    background, if the slide picks one."""
     shown = dict(slide, caption=slide.get("caption", ""))
     if "source" in slide:
         shown["source"] = urlsplit(slide["source"]).hostname.removeprefix("www.")
@@ -105,16 +109,16 @@ def standard_fill(source: str, slide: dict, fill: Fill) -> str:
 
 
 def with_theme(source: str, slide: dict) -> str:
-    """Il fondo della slide al posto di quello d'esempio, sull'elemento radice."""
+    """The background of the slide in place of the sample one, on the root element."""
     if "theme" not in slide:
         return source
     return THEME.sub(THEME_CLASSES[slide["theme"]], source, count=1)
 
 
 def slot_html(slot: str, slide: dict, default: str = "") -> str:
-    """Il testo di un posto del frammento; se la slide non lo scrive (l'etichetta), resta quello
-    d'esempio. La card mostra il contenuto della slide: una lista, una cifra, un'illustrazione o il
-    testo."""
+    """The text of a place of the fragment; if the slide does not write it (the tag), the sample
+    one stays. The card shows the content of the slide: a list, a figure, an illustration or the
+    text."""
     if slot != "card":
         return html.escape(str(slide[slot]), quote=False) if slot in slide else default
     if "items" in slide:
@@ -130,7 +134,7 @@ def slot_html(slot: str, slide: dict, default: str = "") -> str:
             f'<div class="card figure-card"><p class="figure display">'
             f"{html.escape(slide['value'], quote=False)}</p>"
             f'<p class="figure-label">{html.escape(slide["label"], quote=False)}</p>'
-            f'<p class="source">Fonte: {source}</p></div>'
+            f'<p class="source">{text("source")} {source}</p></div>'
         )
     if "image" in slide:
         caption = slide.get("caption")
@@ -152,39 +156,41 @@ def slot_html(slot: str, slide: dict, default: str = "") -> str:
 
 @dataclass(frozen=True)
 class Block:
-    """Un blocco del catalogo: le sue regole, le sue misure e come si scrive una slide nel suo
-    frammento. Le parti HTML, CSS e JS stanno nella cartella col suo nome."""
+    """A block of the catalog: its rules, its measures and how a slide is written into its
+    fragment. The HTML, CSS and JS parts live in the folder with its name."""
 
     name: str
-    # Il fondo: fisso (`theme`) o, se è a scelta, il primo dei preferiti (`themes`) diverso dalle
-    # slide accanto. Un blocco senza nessuno dei due ha il fondo del suo frammento.
+    # The background: fixed (`theme`) or, if it is a choice, the first of the preferred ones
+    # (`themes`) that differs from the neighbouring slides. A block with neither has the
+    # background of its fragment.
     theme: str | None = None
     themes: tuple[str, ...] = ()
-    # Al più una volta nel post.
+    # At most once in the post.
     once: bool = False
-    # Può aprire il post: come prima slide fa da copertina, al posto di quella del modello
-    # (models.py), e la sua resa lo sa dal campo `cover` che le aggiunge il modello.
+    # Can open the post: as the first slide it is the cover, in place of the model's one
+    # (models.py), and its render knows it from the `cover` field the model adds.
     opens: bool = False
-    # I campi che la slide deve avere, e il tetto di parole dei suoi testi.
+    # The fields the slide must have, and the word limit of its texts.
     fields: tuple[str, ...] = ()
     words: Mapping[str, int] = field(default_factory=lambda: MAX_WORDS)
-    # Le regole sue, dopo quelle comuni di una slide su una startup (standard_problems); o, in
-    # `check`, tutte le regole della slide, al posto di quelle comuni.
+    # Its own rules, after the shared ones of a slide about a company (standard_problems); or,
+    # in `check`, all the rules of the slide, in place of the shared ones.
     problems: Callable[[dict, Check], list[str]] = no_problems
     check: Callable[[dict, Check], list[str]] | None = None
-    # Come si scrive una slide nel frammento del blocco, nel carosello e nel reel.
+    # How a slide is written into the block's fragment, in the carousel and in the reel.
     fill: Callable[[str, dict, Fill], str] = standard_fill
-    # Le variabili della composizione che il blocco mostra (data-var-text), coi valori d'esempio
-    # dei frammenti: il motore ci scrive quelli del post.
+    # The composition variables the block shows (data-var-text), with the sample values of the
+    # fragments: the engine writes the post's ones there. Labels and values may be
+    # `{{text:<key>}}` placeholders (language.py).
     variables: tuple[dict, ...] = ()
-    # Nel reel: i ruoli delle pose della presentatrice che usa sempre (presenter.roles del brand
-    # pack: `greet`, `celebrate`, …), quanto dura la sua scena (dalla slide
-    # e dal post composto) e quando suonano i suoi effetti, se non all'ora scritta nel frammento.
+    # In the reel: the roles of the presenter poses it always uses (presenter.roles of the brand
+    # pack: `greet`, `celebrate`, …), how long its scene lasts (from the slide and the composed
+    # post) and when its effects play, if not at the time written in the fragment.
     poses: tuple[str, ...] = ()
     seconds: Callable[[dict, Mapping], float] | None = None
     sounds: Callable[[float], dict[str, float]] = lambda seconds: {}
-    # La cartella delle sue parti: in reelforge/blocks/ per quelli del motore, nella cartella dei
-    # blocchi del brand pack per i suoi (la mette il catalogo).
+    # The folder of its parts: in reelforge/blocks/ for the engine ones, in the brand pack's
+    # blocks folder for its own (the catalog sets it).
     folder: Path | None = None
 
     def __post_init__(self) -> None:
@@ -193,44 +199,48 @@ class Block:
 
     @property
     def formats(self) -> tuple[str, ...]:
-        """I formati in cui il blocco ha una resa: il carosello, il reel o tutti e due."""
+        """The formats in which the block has a render: the carousel, the reel or both."""
         return tuple(format for format in FORMATS if (self.folder / f"{format}.html").exists())
 
     def part(self, format: str, suffix: str) -> str:
-        """Una parte del blocco in un formato (html, css o js); vuota se non c'è."""
+        """A part of the block in a format (html, css or js); empty if there is none. The fixed
+        texts of the HTML are in the project's content language."""
         path = self.folder / f"{format}.{suffix}"
-        return path.read_text() if path.exists() else ""
+        if not path.exists():
+            return ""
+        source = path.read_text()
+        return localized(source) if suffix == "html" else source
 
     def problems_of(self, slide: dict, check: Check) -> list[str]:
-        """Le regole che una slide di questo blocco non rispetta."""
+        """The rules a slide of this block breaks."""
         return self.check(slide, check) if self.check else self.standard_problems(slide, check)
 
     def standard_problems(self, slide: dict, check: Check) -> list[str]:
-        """Le regole di una slide su una startup, poi quelle del blocco: i campi, il tetto di
-        parole, il fondo, e le cifre solo dai fatti della ricerca, quello della sua fonte se ne ha
-        una."""
+        """The rules of a slide about a company, then the block's: the fields, the word limit,
+        the background, and figures only from the research facts, those of its source if it has
+        one."""
         where = check.where
         missing = [name for name in self.fields if not slide.get(name)]
         if missing:
-            return [f"{where}: manca {', '.join(missing)}"]
+            return [f"{where}: {', '.join(missing)} missing"]
         problems = too_long(slide, where, self.words)
         theme = slide.get("theme")
         if theme is not None and theme not in THEME_CLASSES:
             problems.append(
-                f"{where}: fondo «{theme}» sconosciuto, sono {', '.join(THEME_CLASSES)}"
+                f"{where}: unknown background «{theme}», they are {', '.join(THEME_CLASSES)}"
             )
         if self.theme and theme not in (None, self.theme):
-            problems.append(f"{where}: il fondo è sempre «{self.theme}»")
+            problems.append(f"{where}: the background is always «{self.theme}»")
         if "source" in slide and slide["source"] not in check.research:
-            return [*problems, f"{where}: la fonte non è tra i fatti di research in facts.json"]
+            return [*problems, f"{where}: the source is not among the research facts in facts.json"]
         unknown = unknown_numbers(slide, check.research)
         if unknown:
-            problems.append(f"{where}: {', '.join(unknown)} non è nei fatti della ricerca")
+            problems.append(f"{where}: {', '.join(unknown)} is not in the research facts")
         return problems + self.problems(slide, check)
 
 
 def variable(id: str, label: str, default: str) -> dict:
-    """Una variabile della composizione di HyperFrames, col valore d'esempio del frammento."""
+    """A HyperFrames composition variable, with the sample value of the fragment."""
     return {"id": id, "type": "string", "label": label, "default": default}
 
 
@@ -239,15 +249,14 @@ def _engine() -> dict[str, Block]:
     return {name: importlib.import_module(f"{__name__}.{name}").BLOCK for name in names}
 
 
-# I blocchi del motore, in reelforge/blocks/.
+# The engine blocks, in reelforge/blocks/.
 ENGINE = _engine()
 
 
 @cache
 def _pack_blocks(folder: Path) -> dict[str, Block]:
-    """I blocchi della cartella `folder` di un brand pack, letti una volta per processo: ognuno
-    importato dal suo __init__.py con un nome che non si confonde con quelli di un altro brand
-    pack, e con la sua cartella."""
+    """The blocks of the `folder` of a brand pack, read once per process: each imported from its
+    __init__.py under a name that cannot clash with another brand pack's, and with its folder."""
     found = {}
     prefix = f"_brand_blocks_{zlib.crc32(str(folder).encode()):08x}"
     for init in sorted(folder.glob("*/__init__.py")):
@@ -261,24 +270,24 @@ def _pack_blocks(folder: Path) -> dict[str, Block]:
 
 
 def catalog_of(pack: brand.Brand) -> dict[str, Block]:
-    """Il catalogo con un brand pack: i blocchi del motore e quelli suoi, con lo stesso contratto.
-    Un blocco del brand pack col nome di uno del motore si ferma con BrandError."""
+    """The catalog with a brand pack: the engine blocks and its own, with the same contract. A
+    brand pack block with the name of an engine block stops with BrandError."""
     if pack.blocks is None:
         return ENGINE
     found = _pack_blocks(pack.blocks)
     for name, block in found.items():
         if name in ENGINE:
             raise brand.BrandError(
-                f"{pack.blocks / name}: «{name}» è già un blocco del motore, scegli un altro nome"
+                f"{pack.blocks / name}: «{name}» is already an engine block, pick another name"
             )
         if block.name != name:
-            raise brand.BrandError(f"{pack.blocks / name}: il suo BLOCK si chiama «{block.name}»")
+            raise brand.BrandError(f"{pack.blocks / name}: its BLOCK is called «{block.name}»")
     return ENGINE | found
 
 
 class Catalog(Mapping[str, Block]):
-    """Il catalogo dei blocchi del progetto: quelli del motore e quelli del suo brand pack
-    (brand.current), per nome."""
+    """The catalog of the project's blocks: the engine ones and those of its brand pack
+    (brand.current), by name."""
 
     def _blocks(self) -> dict[str, Block]:
         return catalog_of(brand.current())

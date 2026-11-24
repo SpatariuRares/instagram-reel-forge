@@ -1,6 +1,6 @@
-"""Gli stati di un post (#408): `approve` e `mark-published` spostano la cartella e, se content/ è
-un repo git, fanno commit e push. Il remoto è un repo nudo in una cartella temporanea: il push non
-esce mai dalla macchina."""
+"""The states of a post: `approve` and `mark-published` move the folder and, if content/ is a git
+repo, commit and push. The remote is a bare repo in a temporary folder: the push never leaves the
+machine."""
 
 import subprocess
 import tempfile
@@ -22,8 +22,9 @@ def git(repo: Path, *args: str) -> str:
 
 
 def content_repo(root: Path, state: str = "bozze") -> tuple[Path, Path]:
-    """content/ in `root` come un clone con un remoto nudo (auxio-social-contenuti col suo
-    GitHub), col post CF in `state` già committato e pushato; restituisce content/ e il remoto."""
+    """content/ in `root` as a clone with a bare remote (like a content repo with its GitHub
+    remote), with the post CF in `state` already committed and pushed; returns content/ and the
+    remote."""
     remote, content = root / "remote.git", root / "content"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(content)], check=True)
@@ -58,7 +59,7 @@ class GitRepoTest(unittest.TestCase):
         self.assertFalse((self.content / "bozze" / CF).exists())
         self.assertEqual(sorted(p.name for p in move.folder.iterdir()), ["copy.json", "facts.json"])
         self.assertEqual(git(self.content, "status", "--porcelain"), "")
-        self.assertEqual(git(self.remote, "log", "-1", "--format=%s", "main"), f"{CF}: approvato")
+        self.assertEqual(git(self.remote, "log", "-1", "--format=%s", "main"), f"{CF}: approved")
         self.assertEqual(
             git(self.remote, "ls-tree", "-r", "--name-only", "main"),
             f"approvati/{CF}/copy.json\napprovati/{CF}/facts.json",
@@ -73,7 +74,7 @@ class GitRepoTest(unittest.TestCase):
         self.assertEqual(git(self.content, "status", "--porcelain"), "")
         self.assertEqual(
             git(self.remote, "log", "--format=%s", "main").splitlines(),
-            [f"{CF}: pubblicato", f"{CF}: approvato", "bozza"],
+            [f"{CF}: published", f"{CF}: approved", "bozza"],
         )
         self.assertEqual(
             git(self.remote, "ls-tree", "-r", "--name-only", "main"),
@@ -88,7 +89,7 @@ class GitRepoTest(unittest.TestCase):
             git(self.remote, "ls-tree", "-r", "--name-only", "main", "approvati/"),
             "approvati/nuova-spiegazione/copy.json\napprovati/nuova-spiegazione/facts.json",
         )
-        # La bozza dell'altro post resta com'era: nel commit c'è solo il post approvato.
+        # The other post's draft stays as it was: the commit holds only the approved post.
         self.assertEqual(
             git(self.remote, "ls-tree", "-r", "--name-only", "main", "bozze/"),
             f"bozze/{CF}/copy.json\nbozze/{CF}/facts.json",
@@ -98,11 +99,11 @@ class GitRepoTest(unittest.TestCase):
         states.approve(CF, self.content)
         again = states.approve(CF, self.content)
         self.assertEqual(again, states.Move(self.content / "approvati" / CF, done=False))
-        self.assertEqual(again.note(CF), f"{CF}: è già in approvati/, niente da fare")
+        self.assertEqual(again.note(CF), f"{CF}: already in approvati/, nothing to do")
         self.assertEqual(len(git(self.remote, "log", "--format=%s", "main").splitlines()), 2)
         states.mark_published(CF, self.content)
         head = git(self.remote, "rev-parse", "main")
-        # Già pubblicato: rilanciare l'uno o l'altro comando non sposta e non committa.
+        # Already published: running either command again neither moves nor commits.
         for command in (states.mark_published, states.approve):
             self.assertFalse(command(CF, self.content).done)
         self.assertEqual(git(self.remote, "rev-parse", "main"), head)
@@ -113,7 +114,7 @@ class GitRepoTest(unittest.TestCase):
         self.assertEqual(move.folder, self.content / "pubblicati" / CF)
         self.assertIsNone(move.unsaved)
         self.assertEqual(git(self.content, "status", "--porcelain"), "")
-        self.assertEqual(git(self.remote, "log", "-1", "--format=%s", "main"), f"{CF}: pubblicato")
+        self.assertEqual(git(self.remote, "log", "-1", "--format=%s", "main"), f"{CF}: published")
         self.assertEqual(
             git(self.remote, "ls-tree", "-r", "--name-only", "main"),
             f"pubblicati/{CF}/copy.json\npubblicati/{CF}/facts.json",
@@ -124,16 +125,16 @@ class GitRepoTest(unittest.TestCase):
         move = states.approve(CF, self.content)
         self.assertTrue((self.content / "approvati" / CF).is_dir())
         self.assertTrue(move.unsaved.startswith("push: "))
-        self.assertTrue(move.note(CF).startswith(f"{CF}: spostato in approvati/, ma non salvato"))
+        self.assertTrue(move.note(CF).startswith(f"{CF}: moved to approvati/, but not saved"))
 
 
 class NoGitTest(unittest.TestCase):
-    """content/ senza repo git: i comandi spostano soltanto."""
+    """content/ without a git repo: the commands only move."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.content = Path(self.tmp.name)
-        # Un git finto che fallisce se viene chiamato: senza repo non si committa.
+        # A fake git that fails if called: without a repo nothing is committed.
         self.git = ("false",)
 
     def tearDown(self) -> None:
@@ -143,7 +144,7 @@ class NoGitTest(unittest.TestCase):
         write_post(self.content, CF, "bozze")
         move = states.approve(CF, self.content, self.git)
         self.assertEqual(move, states.Move(self.content / "approvati" / CF, done=True))
-        self.assertEqual(move.note(CF), f"{CF}: spostato in approvati/")
+        self.assertEqual(move.note(CF), f"{CF}: moved to approvati/")
         move = states.mark_published(CF, self.content, self.git)
         self.assertEqual(move, states.Move(self.content / "pubblicati" / CF, done=True))
         self.assertEqual(sorted(p.name for p in move.folder.iterdir()), ["copy.json", "facts.json"])
@@ -167,8 +168,8 @@ class NoGitTest(unittest.TestCase):
                     command(CF, self.content, self.git)
                 self.assertEqual(
                     str(error.exception),
-                    f"{CF}: è in più stati ({self.content / 'bozze' / CF}, "
-                    f"{self.content / 'approvati' / CF}): tienine una cartella sola",
+                    f"{CF}: in more than one state ({self.content / 'bozze' / CF}, "
+                    f"{self.content / 'approvati' / CF}): keep a single folder",
                 )
         self.assertTrue((self.content / "bozze" / CF).is_dir())
         self.assertTrue((self.content / "approvati" / CF).is_dir())
@@ -177,9 +178,7 @@ class NoGitTest(unittest.TestCase):
         write_post(self.content, "prova")
         for command in (states.approve, states.mark_published):
             for name in ("prova", CF):
-                with self.assertRaisesRegex(
-                    states.StateError, f"^{name}: non c'è in nessuno stato"
-                ):
+                with self.assertRaisesRegex(states.StateError, f"^{name}: not in any state"):
                     command(name, self.content, self.git)
         self.assertTrue((self.content / "prova").is_dir())
 

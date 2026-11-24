@@ -1,37 +1,43 @@
-"""Il motore dei contenuti Instagram (instagram-reel-forge, #401): da copy.json e facts.json ai
-progetti HyperFrames e alle rese, coi blocchi, i modelli e il brand pack del progetto. Il progetto
-(il codice suo, il suo brand pack, la sua pubblicazione) ne importa solo l'API pubblica, api.py;
-il resto è interno (#410, tests/test_engine.py).
+"""The Instagram content engine (instagram-reel-forge): from copy.json and facts.json to
+HyperFrames projects and renders, with the blocks, the models and the brand pack of the project.
+The project (its code, its brand pack, its publishing) imports only the public API, api.py; the
+rest is internal (tests/test_engine.py).
 
-    api        l'API pubblica: la sola porta da cui il progetto entra nel motore
-    cli        la riga di comando del motore (`reelforge`, `python -m reelforge`), che il progetto
-               allarga
-    config     la configurazione del progetto, reelforge.toml: cartelle, stati, pagina, formati,
-               tipi di post; letta al primo uso, non all'import
-    brand      il brand pack, brand.toml: nome e logo, token, font, suoni, la presentatrice
-    brand_texts  i testi del brand pack: hashtag, chiusura, emoji, frasi da evitare, voce, regole
-    paths      le cartelle (quelle del progetto da config, al primo uso) e i nomi dei file
-    states     gli stati di un post: approve e mark_published spostano, committano e pushano
-    repository commit e push dei file cambiati del repo dei contenuti
-    facts      facts.json dalla fonte del tipo di post, col nucleo dei fatti controllato
-    content    i testi e i fatti di un post: copy.json composto con facts.json
-    texts      le regole sui testi comuni a tutti i blocchi: parole, cifre, fonti, tempo di lettura
-    models     i modelli: la spiegazione e quelli del brand pack, sequenze di blocchi
-    rules      le regole dei modelli (ordine, quante slide, fondi vicini, durata del reel)
-    compose    un post nei due formati, dai blocchi: variabili, slide, scene, tempi, suoni
-    assets     token, font, suoni e musica del brand pack copiati nei progetti
-    presenter  la presentatrice delle spiegazioni: pose per ruolo, outfit, ripiego senza
-    render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia; l'anteprima
-    reference  il riferimento dei progetti degli esempi: confronto col diff e aggiornamento
-    motion     i tratti fermi e i colpi di un reel, e le soglie sotto cui è lento
-    loudness   il volume di un reel dopo la resa: misura EBU R128 e correzione al livello dei social
-    images     le immagini del brand pack con Codex: illustrazioni, meme, fogli della presentatrice
+    api        the public API: the only door through which the project enters the engine
+    cli        the engine command line (`reelforge`, `python -m reelforge`), which the project
+               extends
+    config     the project configuration, reelforge.toml: folders, states, page, language,
+               formats, post types; read on first use, not on import
+    language   the content language of the posts and the fixed texts the engine writes in it
+    brand      the brand pack, brand.toml: name and logo, tokens, fonts, sounds, the presenter
+    brand_texts  the texts of the brand pack: hashtags, closing, emoji, phrases to avoid, voice,
+               extra rules
+    paths      the folders (the project's from config, on first use) and the file names
+    states     the states of a post: approve and mark_published move, commit and push
+    repository commit and push of the changed files of the content repo
+    facts      facts.json from the source of the post type, with the core of the facts checked
+    content    the texts and facts of a post: copy.json composed with facts.json
+    texts      the text rules shared by all blocks: words, figures, sources, reading time
+    models     the models: the explainer and those of the brand pack, sequences of blocks
+    rules      the rules of the models (order, how many slides, neighbouring backgrounds, reel
+               length)
+    compose    a post in the two formats, from the blocks: variables, slides, scenes, timing,
+               sounds
+    assets     tokens, fonts, sounds and music of the brand pack copied into the projects
+    presenter  the presenter of the explainers: poses by role, outfits, fallback without one
+    render     from copy.json to HyperFrames projects, then MP4, JPEG and caption; the preview
+    reference  the reference of the example projects: comparison with a diff and update
+    motion     the still stretches and the beats of a reel, and the thresholds under which it is
+               slow
+    loudness   the loudness of a reel after the render: EBU R128 measure and correction to the
+               social level
+    images     the brand pack images with Codex: illustrations, memes, presenter sheets
 
-Dati del pacchetto: il catalogo dei blocchi, reelforge.blocks (una cartella per blocco, con la sua
-resa, le sue regole e le sue misure), a cui si aggiungono i blocchi del brand pack (#407); la
-pagina di ogni formato, formats/; un post d'esempio per modello del motore, examples/; il CSS
-comune e gli effetti sonori, assets/.
+Package data: the catalog of the blocks, reelforge.blocks (one folder per block, with its render,
+its rules and its measures), to which the brand pack blocks are added; the page of each
+format, formats/; one example post per engine model, examples/; the shared CSS and the sound
+effects, assets/.
 
-Una tantum, con dipendenze in più (`instagram-reel-forge[outfit]`): outfit (le pose della
-presentatrice da un foglio di ChatGPT).
+One-off, with extra dependencies (`instagram-reel-forge[outfit]`): outfit (the presenter poses
+from a ChatGPT sheet).
 """

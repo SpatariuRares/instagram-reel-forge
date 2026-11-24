@@ -1,6 +1,6 @@
-// Immagine: titolo e immagine sono già sullo schermo dal primo fotogramma (come prima scena è la
-// copertina del reel) e si assestano; poi entra l'etichetta e l'immagine fa un piccolo timbro ogni
-// secondo, che tiene vivo il reel senza spostarne le scritte mentre si leggono.
+// Image: title and image are on screen from the first frame (as the first scene it is the reel
+// cover) and settle; then the tag comes in and the image makes a small stamp every second, which
+// keeps the reel alive without moving its lettering while it is read.
 blocks.immagine = (scene) => {
   const at = start(scene);
   const seconds = length(scene);

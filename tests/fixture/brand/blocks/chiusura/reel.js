@@ -1,4 +1,4 @@
-// Chiusura, con la presentatrice che festeggia e fa un salto.
+// Closing, with the presenter cheering and jumping.
 blocks.chiusura = (scene) => {
   const at = start(scene);
   slam('#end-title', at);

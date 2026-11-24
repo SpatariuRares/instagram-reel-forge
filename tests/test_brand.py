@@ -1,10 +1,10 @@
-"""Il brand pack (#406): brand.toml nella cartella del brand dice nome e marchio, il file dei token,
-i font e i suoni, e la presentatrice, che è facoltativa. I progetti generati prendono da lì tutto
-quello che è del marchio: con un brand pack finto (altri token, altro nome, nessuna presentatrice)
-non resta niente del brand pack del progetto (quello di prova, tests/fixture/brand/).
+"""The brand pack: brand.toml in the brand folder gives the name and the mark, the tokens file, the
+fonts and the sounds, and the presenter, which is optional. The generated projects take from there
+everything that belongs to the brand: with a fake brand pack (other tokens, another name, no
+presenter) nothing is left of the project's brand pack (the test one, tests/fixture/brand/).
 
-I percorsi del brand pack sono relativi alla radice del progetto; qui un progetto temporaneo, con i
-file finti scritti dal test. Niente rete, niente HyperFrames, niente musica."""
+The brand pack paths are relative to the project root; here a temporary project, with the fake
+files written by the test. No network, no HyperFrames, no music."""
 
 import io
 import json
@@ -20,7 +20,7 @@ from reelforge import blocks, brand, models, render
 from reelforge.blocks import CATALOG, Check
 from reelforge.brand import BrandError
 
-# Il brand pack del progetto di prova, che i progetti di quello finto non devono mostrare.
+# The brand pack of the test project, which the projects of the fake one must not show.
 PROJECT_TOKENS = Path(__file__).resolve().parent / "fixture/brand/tokens.css"
 
 FAKE_TOML = """\
@@ -54,7 +54,7 @@ FAKE_TOKENS = """\
   --font-display: 'Lanterna Grotesk', serif;
 }
 """
-# Una spiegazione senza pose: il brand pack finto non ha la presentatrice.
+# An explainer without poses: the fake brand pack has no presenter.
 EXPLAINER = {
     "format": "explainer",
     "name": "Il faro",
@@ -75,7 +75,7 @@ EXPLAINER = {
 
 
 def write_fake_brand(root: Path) -> Path:
-    """Un brand pack finto in `root/marca`, coi suoi file; restituisce la cartella."""
+    """A fake brand pack in `root/marca`, with its files; returns the folder."""
     folder = root / "marca"
     (folder / "font").mkdir(parents=True)
     (folder / "suoni").mkdir()
@@ -88,8 +88,8 @@ def write_fake_brand(root: Path) -> Path:
     return folder
 
 
-# Un blocco e un modello del brand pack finto (#407), con lo stesso contratto di quelli del motore:
-# la vetrina di un faro, la copertina del motore e poi il faro, su nero.
+# A block and a model of the fake brand pack, with the same contract as the engine ones: the
+# showcase of a lighthouse, the engine cover and then the lighthouse, on black.
 FAKE_BLOCKS = """
 [blocks]
 folder = "marca/blocchi"
@@ -114,7 +114,7 @@ LIGHTHOUSE = {
         <section data-block="faro" id="faro" class="slide slide--ink clip"
           data-start="0" data-duration="1" data-track-index="0">
           <div class="top">
-            <!-- marchio -->
+            <!-- brand -->
             <span class="count">2/2</span>
           </div>
           <h2 class="display" data-var-text="keeper">Il guardiano</h2>
@@ -124,7 +124,7 @@ LIGHTHOUSE = {
     "reel.html": """\
         <section data-block="faro" id="faro-scene" class="scene slide--ink clip"
           data-start="0" data-duration="2" data-track-index="1">
-          <!-- marchio -->
+          <!-- brand -->
           <h2 class="display" data-var-text="keeper">Il guardiano</h2>
         </section>
         """,
@@ -152,7 +152,7 @@ MODEL = Model(
 
 
 def write_fake_blocks(folder: Path) -> None:
-    """Il blocco «faro» e il modello «vetrina» nel brand pack finto in `folder`, dichiarati in
+    """The «faro» block and the «vetrina» model in the fake brand pack in `folder`, declared in
     brand.toml."""
     block = folder / "blocchi/faro"
     block.mkdir(parents=True)
@@ -164,7 +164,7 @@ def write_fake_blocks(folder: Path) -> None:
 
 
 def texts(folder: Path) -> dict[str, str]:
-    """I file di testo dei progetti, per nome relativo."""
+    """The text files of the projects, by relative name."""
     return {
         path.relative_to(folder).as_posix(): path.read_text()
         for path in sorted(folder.rglob("*"))
@@ -204,13 +204,13 @@ class FakeBrandTest(unittest.TestCase):
             for line in PROJECT_TOKENS.read_text().splitlines()
             if line.strip().startswith("--color-accent:")
         )
-        # Senza badare alle maiuscole: niente del brand pack di prova, e niente di Auxio, il primo
-        # progetto (auxio.it, l'Italia, il Registro: #407).
+        # Case-insensitive: nothing of the test brand pack, and nothing of the project the engine
+        # was first written for (its name, its country, its data source).
         everything = "\n".join(found.values()).lower()
         for other in (
             "forgia",
             accent,
-            'rx="6"',  # il quadrato del marchio di prova
+            'rx="6"',  # the square of the test mark
             "assets/presenter/",
             "auxio",
             "itali",
@@ -229,7 +229,7 @@ class FakeBrandTest(unittest.TestCase):
         slide = {"tag": "Luce", "title": "Si vede", "text": "Un fascio stretto."}
         self.assertEqual(point.problems_of(slide, Check("slide 2", {})), [])
         found = point.problems_of(dict(slide, pose="spiega"), Check("slide 2", {}))
-        self.assertEqual(found, ["slide 2: il brand pack non ha la presentatrice, togli «pose»"])
+        self.assertEqual(found, ["slide 2: the brand pack has no presenter, remove «pose»"])
 
     def test_the_projects_of_a_fake_brand_pack_show_its_name_mark_tokens_and_fonts(self) -> None:
         projects = self.generate()
@@ -249,8 +249,7 @@ class FakeBrandTest(unittest.TestCase):
 
 
 class FakeBrandBlocksTest(unittest.TestCase):
-    """Un brand pack che porta un blocco e un modello suoi (#407): il motore li compone come i
-    propri."""
+    """A brand pack that brings its own block and model: the engine composes them like its own."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -292,14 +291,14 @@ class FakeBrandBlocksTest(unittest.TestCase):
         carousel = (projects / "carousel/index.html").read_text()
         self.assertIn('data-block="copertina"', carousel)
         self.assertIn('<section data-block="faro" id="faro"', carousel)
-        # Il suo CSS nella pagina, solo nelle sue slide; il marchio e la variabile del post.
+        # Its CSS in the page, only in its slides; the brand and the post's variable.
         self.assertIn(':where([data-block="faro"]) {\n        .display {', carousel)
         self.assertEqual(carousel.count('<span class="display">Lanterna</span>'), 2)
         self.assertIn('data-var-text="keeper">Marta</h2>', carousel)
         self.assertIn('class="count">2/2<', carousel)
         reel = (projects / "reel/index.html").read_text()
         self.assertIn("blocks.faro = (scene) => {", reel)
-        # La copertina del motore (3 secondi) e il faro (2).
+        # The engine cover (3 seconds) and the lighthouse (2).
         self.assertRegex(reel, r'id="faro-scene"[^>]*data-start="3" data-duration="2"')
         self.assertRegex(reel, r'id="root"[^>]*data-duration="5"')
 

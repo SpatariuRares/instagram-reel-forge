@@ -1,10 +1,10 @@
-"""Copertina: la prima slide di una spiegazione. La grafica di sfondo del brand pack
-(assets/art.svg, se ne ha una), la presentatrice che saluta e l'aggancio, su lime; nel reel la
-risposta dell'aggancio entra una parola alla volta. Sempre la prima."""
+"""Copertina («cover»): the first slide of an explainer. The background art of the brand pack
+(assets/art.svg, if it has one), the presenter waving and the hook, on lime; in the reel the
+answer of the hook comes in one word at a time. Always the first."""
 
 from .. import Block, variable
 
-# Nel reel la copertina dura sempre 3 secondi, qualunque sia l'aggancio.
+# In the reel the cover always lasts 3 seconds, whatever the hook.
 SECONDS = 3
 
 BLOCK = Block(
@@ -13,11 +13,11 @@ BLOCK = Block(
     variables=(
         variable(
             "hook_text",
-            "Aggancio, senza emoji",
+            "{{text:label_hook_text}}",
             "Equity, stock option, vesting? Tre parole, zero panico.",
         ),
-        variable("emoji", "Emoji del tema", "📚"),
-        variable("tag_hook", "Etichetta del gancio", "Da sapere"),
+        variable("emoji", "{{text:label_topic_emoji}}", "📚"),
+        variable("tag_hook", "{{text:label_tag_hook}}", "{{text:tag_hook}}"),
     ),
     poses=("greet",),
     seconds=lambda slide, post: SECONDS,

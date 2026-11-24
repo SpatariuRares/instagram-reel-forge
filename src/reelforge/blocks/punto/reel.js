@@ -1,6 +1,6 @@
-// Un punto della spiegazione: tag e titolo, la card con le righe che entrano una alla volta (o la
-// lista voce per voce) fino a poco prima del taglio, la presentatrice che salta ogni 2,5 s e la
-// card che fa un timbro prima del taglio; la foglia di fondo gira lenta.
+// A point of the explainer: tag and title, the card with the lines coming in one at a time (or
+// the list item by item) until just before the cut, the presenter hopping every 2.5 s and the
+// card making a stamp before the cut; the background leaf turns slowly.
 blocks.punto = (scene) => {
   const at = start(scene);
   const seconds = length(scene);
@@ -15,11 +15,11 @@ blocks.punto = (scene) => {
     tl.fromTo(rows, { opacity: 0, x: -50 }, { opacity: 1, x: 0, duration: 0.45, ease, stagger: step }, at + 0.6);
   } else {
     tl.fromTo(card, { opacity: 0, y: 140, rotation: 5 }, { opacity: 1, y: 0, rotation: -1.5, duration: 0.7, ease: 'back.out(1.4)' }, at + 0.45);
-    // Un'illustrazione: il disegno entra con un saltino, poi la sua didascalia, se c'è.
+    // An illustration: the drawing comes in with a little hop, then its caption, if any.
     const drawing = q('.illustration');
     if (drawing) tl.fromTo(drawing, { opacity: 0, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.5, ease: 'back.out(1.6)' }, at + 0.7);
     const text = drawing ? q('.illustration-caption') : card;
-    // Le righe come le dispone il browser: parole con lo stesso offsetTop. Una cifra no.
+    // The lines as the browser lays them out: words with the same offsetTop. Not a figure.
     if (text && !card.classList.contains('figure-card')) {
       const lines = Object.values(Object.groupBy(splitWords(text), (word) => word.offsetTop));
       const step = Math.min(1.6, Math.max(0.6, (seconds - 1.95) / lines.length));
@@ -28,7 +28,7 @@ blocks.punto = (scene) => {
       );
     }
   }
-  // La presentatrice, se la slide la mostra (`"presenter": false` la toglie).
+  // The presenter, if the slide shows her (`"presenter": false` removes her).
   const presenter = q('.presenter');
   if (presenter) {
     enter(presenter, at + 0.3);

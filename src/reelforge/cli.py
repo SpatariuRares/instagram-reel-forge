@@ -1,40 +1,52 @@
-"""La riga di comando del motore (#410): i comandi che fanno un post, dalla configurazione
-(reelforge.toml, trovato risalendo dalla cartella corrente) e dal brand pack, senza niente della
-pubblicazione (coda, calendario, studio, che sono del progetto). `reelforge <comando>` (o
-`python -m reelforge <comando>`); un progetto la allarga coi comandi suoi (run, options).
+"""The engine command line: the commands that make a post, from the configuration (reelforge.toml,
+found by walking up from the current folder) and from the brand pack, with nothing of the
+publishing (queue, calendar, studio, which belong to the project). `reelforge <command>` (or
+`python -m reelforge <command>`); a project extends it with its own commands (run, options).
 
-    facts <tipo> <id>       # facts.json del post dalla fonte del suo tipo (post_types di
-                            # reelforge.toml), tra le bozze o nella cartella del suo stato
-    sync                    # l'anteprima dei modelli, con tutti i blocchi: l'esempio di ogni
-                            # modello in out/anteprima/<modello>/
-    riferimento             # riscrive folders.reference, la copia dei progetti degli esempi
-                            # con cui il test del riferimento li confronta
-    check <nome>            # solo le regole su copy.json e facts.json, senza comporre
-    fill <nome>             # i blocchi del post in out/<nome>/ (carousel/, reel/)
-    render <nome>           # fill, controllo, poi in out/<nome>/ reel.mp4, post-N.jpg e
-                            # caption.txt; audio al livello dei social, si ferma se il reel è lento
-    render <nome> reel|carosello|didascalia  # solo quel pezzo
-    approve <nome>          # dopo il sì ai testi: dalle bozze agli approvati, con commit e push
-                            # nel repo dei contenuti (senza repo git sposta e basta)
-    mark-published <nome>   # il post uscito tra i pubblicati, con commit e push
-    motion <reel.mp4>       # tratti fermi, colpi e soglie di un reel
-    livello <reel.mp4>      # il volume di un reel (LUFS e picco), così com'è
-    illustrazione <nome> "<soggetto>"  # l'illustrazione di una slide con Codex, tra le bozze del
-                            # brand pack; nel post solo se approvata
-    immagine <tipo> <nome> <prompt.txt> [riferimenti…]  # un'immagine qualsiasi, tra le bozze
-                            # del brand pack: fogli (della presentatrice), meme o illustrazioni
-    outfit <foglio> <nome>  # (dipendenze in più) dal foglio 3×2 le pose scontornate
-    espressioni <foglio> <outfit> <1-4>  # le sei espressioni a mezzo busto del foglio n
+    init [answers…]         # a new project here: reelforge.toml and a brand pack skeleton from
+                            # the answers (flags or --answers <file.json>, reelforge/init.py);
+                            # on a configured project it prints the configuration, writes nothing
+    info [--json]           # the resolved project: root, folders, states, page, post types,
+                            # brand pack and the [knowledge] files, for people or for skills
+    facts <type> <id>       # facts.json of the post from the source of its type (post_types of
+                            # reelforge.toml), among the drafts or in the folder of its state
+    sync                    # the preview of the models, with all the blocks: the example of each
+                            # model in <renders>/preview/<model>/
+    reference               # rewrites folders.reference, the copy of the example projects the
+                            # reference test compares them with
+    check <name>            # only the rules on copy.json and facts.json, without composing
+    fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
+    render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg and
+                            # caption.txt; audio at the social level, stops if the reel is slow
+    render <name> reel|carousel|caption  # only that piece
+    approve <name>          # after the texts are approved: from the drafts to the approved, with
+                            # commit and push in the content repo (without a git repo it just
+                            # moves)
+    mark-published <name>   # the published post among the published, with commit and push
+    motion <reel.mp4>       # still stretches, beats and thresholds of a reel
+    loudness <reel.mp4>     # the loudness of a reel (LUFS and peak), as it is
+    illustration <name> "<subject>"  # the illustration of a slide with Codex, among the drafts
+                            # of the brand pack; in the post only once approved
+    image <kind> <name> <prompt.txt> [references…]  # any image, among the drafts of the brand
+                            # pack: sheets (of the presenter), memes or illustrations
+    outfit <sheet> <name>   # (extra dependencies) from the 3×2 sheet the cut-out poses
+    expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
+    hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
+                            # the PostToolUse payload on stdin; exit 2 with the broken rules
 
-Con `--esempio` testi e rese stanno tutti in examples/<nome>/, mai coi post veri; con
-`--content=<dir>` e `--out=<dir>` contenuti e rese scelti al posto di quelli del progetto.
+With `--example` texts and renders all live in <examples>/<name>/, never with the real posts;
+with `--content=<dir>` and `--out=<dir>` the chosen content and renders in place of the project's.
+
+The names of the first release still work as aliases: riferimento (reference), livello
+(loudness), illustrazione (illustration), immagine (image, with the kinds fogli, meme and
+illustrazioni), espressioni (expressions), render parts carosello and didascalia, and --esempio.
 """
 
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import brand, images, loudness, motion, outfit, paths, states
+from . import brand, hook, images, info, init, loudness, motion, outfit, paths, states
 from .config import ConfigError, project
 from .content import composed
 from .facts import FactsError
@@ -43,14 +55,22 @@ from .reference import write as write_reference
 from .render import CAPTION, PARTS, prepare, preview, render
 
 USAGE = __doc__
-# Le opzioni del motore: la prova e le cartelle scelte.
-EXAMPLE = "--esempio"
+# The engine options: the trial post and the chosen folders; `--esempio` is the older spelling.
+EXAMPLE = ("--example", "--esempio")
 FOLDERS = ("--content=", "--out=")
+# The older command names, mapped to the English ones.
+ALIASES = {
+    "riferimento": "reference",
+    "livello": "loudness",
+    "illustrazione": "illustration",
+    "immagine": "image",
+    "espressioni": "expressions",
+}
 
 
 def ready() -> None:
-    """Legge reelforge.toml e il brand pack prima di ogni comando: senza, o con un campo che manca,
-    il comando si ferma con una riga e non scrive niente."""
+    """Reads reelforge.toml and the brand pack before any command: without them, or with a
+    missing field, the command stops with one line and writes nothing."""
     try:
         project()
         brand.current()
@@ -59,32 +79,38 @@ def ready() -> None:
 
 
 def options(argv: list[str]) -> tuple[list[str], Path, Path]:
-    """Gli argomenti senza le opzioni del motore, e le cartelle dei contenuti e delle rese che
-    dicono: quelle del progetto, examples/ per una prova (`--esempio`), o quelle scelte (lo
-    studio, da un worktree, dà quelle del checkout principale). Le opzioni che non conosce
-    restano negli argomenti."""
-    content, out = (paths.EXAMPLES, paths.EXAMPLES) if EXAMPLE in argv else (None, None)
+    """The arguments without the engine options, and the content and renders folders they say:
+    the project's, examples/ for a trial post (`--example`), or the chosen ones (a tool working
+    from a worktree can point at the main checkout). The options it does not know stay among the
+    arguments."""
+    example = any(arg in EXAMPLE for arg in argv)
+    content, out = (paths.EXAMPLES, paths.EXAMPLES) if example else (None, None)
     chosen = [arg for arg in argv if arg.startswith(FOLDERS)]
     for arg in chosen:
         name, _, path = arg.removeprefix("--").partition("=")
         content, out = (Path(path), out) if name == "content" else (content, Path(path))
-    rest = [arg for arg in argv if arg != EXAMPLE and arg not in chosen]
+    rest = [arg for arg in argv if arg not in EXAMPLE and arg not in chosen]
     return rest, paths.CONTENT if content is None else content, paths.OUT if out is None else out
 
 
 def checked(cf: str, content: Path) -> str:
-    """`check`: le regole su copy.json e facts.json del post, senza comporre i progetti; si ferma
-    col perché se non tornano, se no la riga da stampare."""
+    """`check`: the rules on copy.json and facts.json of the post, without composing the projects;
+    stops with the reason if they do not hold, otherwise the line to print."""
     composed(cf, content)
-    return f"{cf}: le regole tornano"
+    return f"{cf}: the rules hold"
 
 
 def run(args: list[str], content: Path, out: Path) -> bool:
-    """Il comando del motore in `args`, su `content` e `out`; False se non è un suo comando."""
+    """The engine command in `args`, on `content` and `out`; False if it is not an engine
+    command."""
+    if args:
+        args = [ALIASES.get(args[0], args[0]), *args[1:]]
     match args:
+        case ["info"] | ["info", "--json"]:
+            info.main(as_json=args[1:] == ["--json"])
         case ["sync"]:
             preview()
-        case ["riferimento"]:
+        case ["reference"]:
             try:
                 print(write_reference())
             except ConfigError as error:
@@ -103,7 +129,7 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             render(cf, content, out)
             print(out / cf)
         case ["render", cf, part] if part in PARTS:
-            # La didascalia viene da copy.json e facts.json: niente progetti da comporre.
+            # The caption comes from copy.json and facts.json: no projects to compose.
             if PARTS[part] != CAPTION:
                 prepare(cf, content, out)
             render(cf, content, out, [PARTS[part]])
@@ -114,16 +140,17 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             _state(states.mark_published, name, content)
         case ["motion", reel]:
             print(motion.report(motion.motion(Path(reel))))
-        case ["livello", reel]:
+        case ["loudness", reel]:
             print(loudness.report(loudness.measure(Path(reel))))
-        case ["illustrazione", name, subject]:
+        case ["illustration", name, subject]:
             print(images.illustration(name, subject))
-        case ["immagine", kind, name, prompt, *references] if kind in images.KINDS:
+        case ["image", kind, name, prompt, *references] if kind in images.KINDS:
             drawn = [Path(r) for r in references]
-            print(images.generate(Path(prompt).read_text(), drawn, name, images.drafts() / kind))
+            target = images.drafts() / images.folder_of(kind)
+            print(images.generate(Path(prompt).read_text(), drawn, name, target))
         case ["outfit", sheet, name]:
             outfit.outfit(Path(sheet), name)
-        case ["espressioni", sheet, name, number] if number in ("1", "2", "3", "4"):
+        case ["expressions", sheet, name, number] if number in ("1", "2", "3", "4"):
             outfit.expressions(Path(sheet), name, int(number))
         case _:
             return False
@@ -131,17 +158,25 @@ def run(args: list[str], content: Path, out: Path) -> bool:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Il punto d'ingresso del motore, il comando `reelforge`: un comando (senza argomenti, quelli
-    della riga di comando), o l'elenco dei comandi."""
+    """The entry point of the engine, the `reelforge` command: a command (without arguments,
+    those of the command line), or the list of the commands."""
+    argv = sys.argv[1:] if argv is None else argv
+    # The plugin hook finds its project from the edited file, not from the current folder.
+    if argv == ["hook-check"]:
+        hook.main()
+    # init makes the configuration the other commands read: it runs without one.
+    if argv[:1] == ["init"]:
+        init.main(argv[1:])
+        return
     ready()
-    args, content, out = options(sys.argv[1:] if argv is None else argv)
+    args, content, out = options(argv)
     if not run(args, content, out):
         sys.exit(USAGE)
 
 
 def _state(command: Callable[[str, Path], states.Move], name: str, content: Path) -> None:
-    """`approve` o `mark-published`: una riga su cosa è successo. Uno stato sbagliato, o uno
-    spostamento non salvato nel repo dei contenuti, ferma il comando con il perché."""
+    """`approve` or `mark-published`: one line on what happened. A wrong state, or a move not
+    saved in the content repo, stops the command with the reason."""
     try:
         move = command(name, content)
     except states.StateError as error:

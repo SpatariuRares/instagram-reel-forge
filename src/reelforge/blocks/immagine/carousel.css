@@ -1,8 +1,8 @@
-/* L'immagine a tutta larghezza: il marchio con l'etichetta, piccoli, poi il titolo e l'immagine,
-   che prende tutto lo spazio che resta. Esce dai margini fino a 34 px dal bordo: la griglia del
-   profilo taglia 34 px per lato dei post 4:5 (1080 px su 1012), e lì l'immagine si vede ancora
-   intera. Il titolo breve (blocks/immagine) sta su una riga; uno largo, tutto maiuscolo, va a capo
-   e l'immagine si stringe, invece di uscire dal bordo. */
+/* The full-width image: the brand with the tag, small, then the title and the image, which
+   takes all the space left. It goes out of the margins up to 34 px from the edge: the profile
+   grid crops 34 px per side of the 4:5 posts (1080 px of 1012), and there the image is still seen
+   whole. The short title (blocks/immagine) fits on one line; a wide one, all caps, wraps and the
+   image shrinks, instead of going past the edge. */
 &.slide {
   justify-content: flex-start;
   gap: 36px;

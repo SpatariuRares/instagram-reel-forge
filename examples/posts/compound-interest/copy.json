@@ -1,0 +1,32 @@
+{
+  "format": "explainer",
+  "name": "Compound interest",
+  "hook": "Saving 100 a month? Here is what 10 years do to it. 📈",
+  "emoji": "📈",
+  "tag_hook": "Good to know",
+  "reel_seconds": 40,
+  "caption": "Saving 100 a month? Here is what 10 years do to it. 📈\n\nCompound interest is interest on the interest: the longer you wait, the faster it grows.",
+  "slides": [
+    {
+      "tag": "The idea",
+      "title": "Interest on the interest",
+      "text": "Each year the interest joins the savings, and next year it earns interest too."
+    },
+    {
+      "tag": "What to check",
+      "title": "Three things to ask",
+      "items": [
+        ["⏳", "How many years you keep it"],
+        ["💶", "How much you add each month"],
+        ["🧾", "What the fees take"]
+      ]
+    },
+    {
+      "tag": "By the numbers",
+      "title": "Ten years later",
+      "value": "15,500",
+      "label": "100 a month, 5% a year",
+      "source": "https://www.example.org/compound-interest-calculator"
+    }
+  ]
+}

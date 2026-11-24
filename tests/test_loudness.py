@@ -1,10 +1,10 @@
-"""Il livello dell'audio di un reel (reelforge/loudness.py): misura e correzione."""
+"""The audio level of a reel (reelforge/loudness.py): measure and correction."""
 
 import unittest
 
 from reelforge import loudness
 
-# La coda di `ffmpeg -af ebur128=peak=true` su un reel reso da HyperFrames.
+# The tail of `ffmpeg -af ebur128=peak=true` on a reel rendered by HyperFrames.
 LOG = """
 [Parsed_ebur128_0 @ 0x5f] Summary:
 
@@ -37,7 +37,7 @@ class LoudnessTest(unittest.TestCase):
     def test_level_and_peak_out_of_bounds_are_both_listed(self) -> None:
         self.assertEqual(
             loudness.problems(loudness.Loudness(-18.3, 2.0)),
-            ["audio a -18.3 LUFS, fuori da -15.0 ± 1.0", "picco a 2.0 dBTP, al più -1.0"],
+            ["audio at -18.3 LUFS, outside -15.0 ± 1.0", "peak at 2.0 dBTP, at most -1.0"],
         )
 
     def test_a_reel_at_level_passes(self) -> None:

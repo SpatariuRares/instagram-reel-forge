@@ -1,4 +1,4 @@
-"""`python -m reelforge <comando>`: la riga di comando del motore (cli.py), come `reelforge`."""
+"""`python -m reelforge <command>`: the engine command line (cli.py), like `reelforge`."""
 
 from .cli import main
 

@@ -1,0 +1,190 @@
+"""The check hook of the Claude Code plugin (hooks/check-post.sh and reelforge/hook.py, #413): the
+script runs as Claude Code runs it, with a PostToolUse payload on stdin and a `reelforge` on PATH
+that is this engine. The temporary project declares folder and state names different from the
+test project's, so the hook can only find them in its reelforge.toml."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+HOOK = ROOT / "hooks" / "check-post.sh"
+BRAND = ROOT / "tests" / "fixture" / "brand"
+# An explainer post (reelforge/examples/): the engine's model, whatever the brand pack declares.
+EXPLAINER = ROOT / "src" / "reelforge" / "examples" / "spiegazione"
+POST = "prova"
+
+CONFIG = """\
+[folders]
+content = "{content}"
+renders = "rese"
+examples = "prove"
+brand = "marca"
+
+[states]
+drafts = "da-rivedere"
+approved = "pronti"
+published = "usciti"
+
+[page]
+type = "educational"
+language = "it"
+formats = ["reel", "carousel"]
+"""
+
+
+class HookTest(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, scratch)
+        self.root = scratch / "progetto"
+        self.root.mkdir()
+        # The test brand pack, with absolute paths: they are relative to the project root.
+        pack = self.root / "marca"
+        pack.mkdir()
+        toml = (BRAND / "brand.toml").read_text().replace('"tests/', f'"{ROOT}/tests/')
+        (pack / "brand.toml").write_text(toml)
+        shutil.copy(BRAND / "voce.md", pack)
+        self.write_config("testi")
+        # A `reelforge` on PATH that runs this engine and logs its arguments.
+        self.bin = scratch / "bin"
+        self.bin.mkdir()
+        self.log = scratch / "calls.log"
+        shim = self.bin / "reelforge"
+        shim.write_text(
+            f'#!/bin/sh\necho "$@" >> "{self.log}"\nexec "{sys.executable}" -m reelforge "$@"\n'
+        )
+        shim.chmod(0o755)
+        # Claude Code may run the hook anywhere: never from the project, here.
+        self.elsewhere = scratch / "altrove"
+        self.elsewhere.mkdir()
+
+    def write_config(self, content: str) -> None:
+        (self.root / "reelforge.toml").write_text(CONFIG.format(content=content))
+
+    def add_post(self, folder: Path, caption: str | None = None) -> Path:
+        """The explainer post in `folder`; with `caption`, that caption in copy.json."""
+        shutil.copytree(EXPLAINER, folder)
+        copy = folder / "copy.json"
+        if caption is not None:
+            text = json.loads(copy.read_text())
+            copy.write_text(json.dumps(text | {"caption": caption}, ensure_ascii=False))
+        return copy
+
+    def broken(self, folder: Path) -> Path:
+        """A post whose caption is longer than Instagram allows."""
+        return self.add_post(folder, "Troppo lunga. " * 200)
+
+    def hook(
+        self, file: Path | str, path: str | None = None, cwd: Path | None = None
+    ) -> subprocess.CompletedProcess:
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Write",
+            "cwd": str(cwd or self.root),
+            "tool_input": {"file_path": str(file), "content": "{}"},
+        }
+        return subprocess.run(
+            ["bash", str(HOOK)],
+            input=json.dumps(payload),
+            cwd=self.elsewhere,
+            env={"PATH": path or f"{self.bin}:/usr/bin:/bin", "HOME": str(self.elsewhere)},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+
+    def calls(self) -> list[str]:
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def assertSilent(self, done: subprocess.CompletedProcess) -> None:
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+
+    def test_a_valid_post_in_a_declared_state_is_checked_silently(self) -> None:
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        self.assertSilent(self.hook(copy))
+        self.assertEqual(self.calls(), ["hook-check"])
+
+    def test_a_text_breaking_a_rule_returns_the_error_to_the_writer(self) -> None:
+        copy = self.broken(self.root / "testi" / "pronti" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(done.stdout, "")
+        self.assertIn(f"{POST}: {copy} breaks the content rules", done.stderr)
+        self.assertIn(f"`reelforge check {POST}`", done.stderr)
+        self.assertIn("more than 2200", done.stderr)
+
+    def test_editing_the_facts_checks_the_post_too(self) -> None:
+        copy = self.broken(self.root / "testi" / "usciti" / POST)
+        self.assertEqual(self.hook(copy.parent / "facts.json").returncode, 2)
+
+    def test_an_example_is_checked_among_the_examples(self) -> None:
+        copy = self.broken(self.root / "prove" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn(f"`reelforge check {POST} --example`", done.stderr)
+
+    def test_a_file_outside_the_declared_folders_runs_nothing(self) -> None:
+        for folder in (
+            self.root / "altro" / POST,
+            # A state the configuration does not declare.
+            self.root / "testi" / "bozze" / POST,
+            # Deeper than a post folder.
+            self.root / "testi" / "da-rivedere" / POST / "vecchio",
+        ):
+            with self.subTest(folder=folder.relative_to(self.root)):
+                self.assertSilent(self.hook(self.broken(folder)))
+
+    def test_a_project_without_reelforge_toml_runs_nothing(self) -> None:
+        copy = self.broken(self.elsewhere / "testi" / "da-rivedere" / POST)
+        self.assertSilent(self.hook(copy, cwd=self.elsewhere))
+
+    def test_other_files_never_reach_reelforge(self) -> None:
+        copy = self.broken(self.root / "testi" / "da-rivedere" / POST)
+        self.assertSilent(self.hook(copy.parent / "note.md"))
+        self.assertEqual(self.calls(), [])
+
+    def test_facts_without_copy_have_nothing_to_check_yet(self) -> None:
+        folder = self.root / "testi" / "da-rivedere" / POST
+        folder.mkdir(parents=True)
+        (folder / "facts.json").write_text("{}")
+        self.assertSilent(self.hook(folder / "facts.json"))
+
+    def test_a_relative_path_is_read_from_the_session_folder(self) -> None:
+        self.broken(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(f"testi/da-rivedere/{POST}/copy.json")
+        self.assertEqual(done.returncode, 2, done.stderr)
+
+    def test_content_outside_the_project_is_found_from_the_session_folder(self) -> None:
+        # Content in its own repo, linked into the project: the edited path may be the real one.
+        content = self.elsewhere / "contenuti"
+        self.write_config(str(content))
+        copy = self.broken(content / "da-rivedere" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("more than 2200", done.stderr)
+
+    def test_a_broken_configuration_is_reported(self) -> None:
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        (self.root / "reelforge.toml").write_text("[folders\n")
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("not valid TOML", done.stderr)
+
+    def test_without_reelforge_on_path_the_hook_says_how_to_install_it(self) -> None:
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(copy, path="/usr/bin:/bin")
+        self.assertEqual(done.returncode, 2)
+        version = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())["version"]
+        self.assertIn("reelforge command is not on PATH", done.stderr)
+        repository = "git+https://github.com/SpatariuRares/instagram-reel-forge"
+        self.assertIn(f"uv tool install {repository}@v{version}", done.stderr)
+
+    def test_the_script_is_executable(self) -> None:
+        self.assertTrue(os.access(HOOK, os.X_OK))

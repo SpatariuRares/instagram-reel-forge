@@ -1,4 +1,4 @@
-/* Con l'espressione a mezzo busto, più bassa della figura intera, il testo ha 80 px in più. */
+/* With the half-length expression, lower than the full figure, the text has 80 px more. */
 &.scene:has(.presenter--bust) .band {
   height: 1000px;
 }
@@ -37,7 +37,7 @@
   width: 56px;
   text-align: center;
 }
-/* Una cifra della ricerca al posto del testo: enorme, con cosa conta e la fonte. */
+/* A research figure in place of the text: huge, with what it counts and the source. */
 .figure-card {
   display: flex;
   flex-direction: column;
@@ -57,7 +57,7 @@
   font-size: 40px;
   opacity: 0.7;
 }
-/* Un'illustrazione al posto del testo: il disegno, sul bianco come la card, e la didascalia. */
+/* An illustration in place of the text: the drawing, on white like the card, and the caption. */
 .illustration-card {
   display: flex;
   flex-direction: column;
@@ -65,8 +65,8 @@
   gap: 20px;
   padding: 32px;
 }
-/* Fino a 540px: un disegno largo (un meme a riquadri, 3:2) prende tutta la card, e le sue scritte
-   restano leggibili sul telefono; con tag e titolo su una riga sta nella fascia. */
+/* Up to 540px: a wide drawing (a panel meme, 3:2) takes the whole card, and its lettering stays
+   readable on the phone; with tag and title on one line it fits the band. */
 .illustration {
   display: block;
   width: 100%;

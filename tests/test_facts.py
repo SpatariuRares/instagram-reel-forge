@@ -1,8 +1,8 @@
-"""I fatti di un post dalla fonte del suo tipo (#404): il motore lancia il comando dichiarato in
-reelforge.toml con l'identificativo del post, controlla il nucleo dei fatti e scrive facts.json; se
-il comando fallisce, il JSON è rotto o manca un campo del nucleo si ferma e non scrive niente.
+"""The facts of a post from the source of its type: the engine runs the command declared in
+reelforge.toml with the post identifier, checks the core of the facts and writes facts.json; if the
+command fails, the JSON is broken or a core field is missing, it stops and writes nothing.
 
-La fonte è finta: uno script Python nel progetto temporaneo, lanciato dalla sua radice."""
+The source is fake: a Python script in the temporary project, run from its root."""
 
 import json
 import subprocess
@@ -15,7 +15,7 @@ from pathlib import Path
 from reelforge.config import load
 from reelforge.facts import FactsError, write
 
-# Il brand pack di prova del motore: il comando lo legge all'avvio, coi blocchi.
+# The engine's test brand pack: the command reads it at startup, with its blocks.
 BRAND = Path(__file__).resolve().parent / "fixture" / "brand"
 
 CONFIG = """\
@@ -32,6 +32,7 @@ published = "usciti"
 
 [page]
 type = "educational"
+language = "it"
 formats = ["reel"]
 
 [post_types.azienda]
@@ -42,7 +43,7 @@ facts_command = [{python}, "fonte.py"]
 model = "spiegazione"
 """
 
-# I fatti che la fonte finta scrive, col nome che dice l'identificativo ricevuto.
+# The facts the fake source writes, with a name that tells the identifier it received.
 GOOD = """\
 import json, sys
 print(json.dumps({
@@ -77,7 +78,7 @@ class FactsTest(unittest.TestCase):
         return write(load(self.root), post_type, post_id, fields or {})
 
     def refused(self, post_type: str, post_id: str, fields: dict | None = None) -> str:
-        """Il messaggio della fermata; intanto controlla che non sia stato scritto niente."""
+        """The message of the refusal; meanwhile checks that nothing was written."""
         before = files(self.root)
         with self.assertRaises(FactsError) as error:
             self.write(post_type, post_id, fields)
@@ -148,8 +149,8 @@ class FactsTest(unittest.TestCase):
                 self.assertIn("azienda", message)
 
     def test_the_fields_declared_by_the_brand_pack_are_checked_and_written(self) -> None:
-        # I campi in più dei fatti che leggono i blocchi e i modelli del brand pack (#407), col
-        # loro tipo ([facts] di brand.toml); quelli che il brand pack non dichiara passano.
+        # The extra fields of the facts read by the blocks and models of the brand pack, with
+        # their type ([facts] of brand.toml); those the brand pack does not declare pass.
         fields = {
             "places": "strings",
             "region": "string",
@@ -209,8 +210,8 @@ class FactsTest(unittest.TestCase):
         self.source("open('lanciata', 'w')\n" + GOOD)
         for post_id in ("", ".", "..", "../fuori", "a/b", "a\\b", "-x", ".nascosta", "a b"):
             with self.subTest(post_id=post_id):
-                self.assertIn("nome di cartella", self.refused("azienda", post_id))
-        # Il codice fiscale non è una regola del motore: uno slug qualsiasi va.
+                self.assertIn("folder name", self.refused("azienda", post_id))
+        # A tax code is not a rule of the engine: any slug will do.
         self.write("azienda", "Officine_Lumen.2")
 
     def test_an_undeclared_post_type_names_the_declared_ones(self) -> None:
@@ -220,7 +221,7 @@ class FactsTest(unittest.TestCase):
 
 
 class CommandTest(unittest.TestCase):
-    """`reelforge facts <tipo> <id>` lanciato dal progetto temporaneo."""
+    """`reelforge facts <type> <id>` run from the temporary project."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

@@ -1,7 +1,8 @@
-"""Un post nei suoi due formati: le slide del carosello e le scene del reel, ognuna dal suo blocco
-del catalogo (reelforge/blocks/), nella pagina del formato (reelforge/formats/), coi testi del
-post, i tempi e la numerazione. Quello che è del marchio (logo, nome, font, la presentatrice) lo mette il
-brand pack (brand.py)."""
+"""A post in its two formats: the slides of the carousel and the scenes of the reel, each from its
+block of the catalog (reelforge/blocks/), in the page of the format (reelforge/formats/), with the
+texts of the post, the timing and the numbering. What belongs to the brand (logo, name, fonts,
+the presenter) comes from the brand pack (brand.py); the fixed texts and the `lang` of the page
+come in the content language (language.py)."""
 
 import html
 import json
@@ -12,36 +13,35 @@ from pathlib import Path
 from reelforge.blocks import CATALOG, Block, Fill
 
 from . import brand
+from .language import localized
 from .models import Model
 from .paths import FORMATS
 from .presenter import staged
 from .rules import WIPE
 
-# Tra apici nelle pagine scritte a mano, tra virgolette quando le salva l'app di HyperFrames.
+# Between apostrophes in hand-written pages, between quotes when the HyperFrames app saves them.
 VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
 SECTION_START = re.compile(r'(<section\b[^>]*?data-start=")\d+(")')
 COUNT = re.compile(r'(class="count">)[^<]*(<)')
 ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
-# L'inizio e la durata della scena, sull'elemento radice del frammento.
+# The start and the duration of the scene, on the root element of the fragment.
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
-# I suoni di un blocco: nel frammento l'ora è dall'inizio della scena («+1.35»).
+# The sounds of a block: in the fragment the time is from the start of the scene («+1.35»).
 AUDIO = re.compile(r"[ \t]*<audio\b[^>]*></audio>\n?")
 OFFSET = re.compile(r'((?<![\w-])id="([^"]+)"[^>]*?data-start=")\+([\d.]+)"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
 CUT = FORMATS / "reel/cut.html"
-# Dove vanno i blocchi nella pagina: il loro CSS, le slide o le scene, i loro script.
-STYLES, PARTS, SCRIPTS = "      /* blocchi */\n", "      <!-- blocchi -->\n", "      // blocchi\n"
-# Dove vanno nella pagina i @font-face e il logo del brand pack, e lo spazio del marchio dei
-# blocchi.
-FONTS, SYMBOL, HEADER = (
-    "      /* font */\n",
-    "      <!-- simbolo del marchio -->\n",
-    "<!-- marchio -->",
-)
+# Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
+STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
+# Where the @font-face rules and the logo of the brand pack go in the page.
+FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
+# The brand slot of the blocks; brand pack blocks written before the English engine use the
+# second spelling, which still works.
+HEADERS = ("<!-- brand -->", "<!-- marchio -->")
 
 
 def carousel(project: Path, post: dict, slides: list[dict]) -> None:
-    """Le slide del carosello nel loro ordine, una al secondo, ognuna col suo numero «n/N»."""
+    """The slides of the carousel in their order, one per second, each with its number «n/N»."""
     used = blocks_of(slides)
     fill = Fill("carousel", project, post)
     parts = [CATALOG[slide["kind"]].fill(part(slide, "carousel"), slide, fill) for slide in slides]
@@ -50,10 +50,10 @@ def carousel(project: Path, post: dict, slides: list[dict]) -> None:
 
 
 def reel(project: Path, post: dict, scenes: list[dict], model: Model) -> float:
-    """Le scene del reel una dopo l'altra, ognuna lunga quanto dice il suo blocco, coi suoi suoni
-    all'ora giusta e un taglio (tendina e fruscio) all'inizio di ognuna dopo la prima; poi la
-    musica e la durata. I suoni vanno in fondo, nell'ordine delle loro tracce. Restituisce la
-    durata, per la musica."""
+    """The scenes of the reel one after the other, each as long as its block says, with its
+    sounds at the right time and a cut (wipe and whoosh) at the start of each one after the first;
+    then the music and the duration. The sounds go at the end, in the order of their tracks.
+    Returns the duration, for the music."""
     used = blocks_of(scenes)
     fill = Fill("reel", project, post)
     page = (FORMATS / "reel/index.html").read_text()
@@ -86,7 +86,7 @@ def reel(project: Path, post: dict, scenes: list[dict], model: Model) -> float:
         parts.append(AUDIO.sub("", cut))
         track = f'data-track-index="{model.cut_track(n)}"'
         sounds += [TRACK.sub(track, whoosh) for whoosh in AUDIO.findall(cut)]
-    # La musica, la prima della pagina, lunga quanto il reel.
+    # The music, the first sound of the page, as long as the reel.
     sounds[0] = TRACK.sub(
         f'data-track-index="{model.music_track}"',
         sounds[0].replace('data-duration="0"', f'data-duration="{at:g}"'),
@@ -99,21 +99,21 @@ def reel(project: Path, post: dict, scenes: list[dict], model: Model) -> float:
 
 
 def blocks_of(slides: list[dict]) -> list[Block]:
-    """I blocchi delle slide, una volta ciascuno, nell'ordine in cui compaiono."""
+    """The blocks of the slides, once each, in the order they appear."""
     return [CATALOG[name] for name in dict.fromkeys(slide["kind"] for slide in slides)]
 
 
 def part(slide: dict, format: str) -> str:
-    """Il frammento del blocco della slide, con le pose della presentatrice del brand pack."""
+    """The fragment of the block of the slide, with the presenter poses of the brand pack."""
     return staged(CATALOG[slide["kind"]].part(format, "html"), brand.current().presenter)
 
 
 def assemble(format: str, used: list[Block], parts: list[str], page: str | None = None) -> str:
-    """La pagina del formato coi frammenti delle slide al loro posto e, una volta per blocco, il
-    suo CSS dentro :where([data-block="…"]) (le sue regole valgono solo nelle sue slide, con la
-    loro specificità) e il suo script; poi i font e il logo del brand pack e, in ogni blocco, lo
-    spazio del marchio."""
-    page = page or (FORMATS / format / "index.html").read_text()
+    """The page of the format with the fragments of the slides in their place and, once per
+    block, its CSS inside :where([data-block="…"]) (its rules hold only in its slides, with their
+    specificity) and its script; then the fonts and the logo of the brand pack and, in every
+    block, the brand slot. The fixed texts of the page (its `lang`) in the content language."""
+    page = localized(page or (FORMATS / format / "index.html").read_text())
     styles = "".join(
         textwrap.indent(
             f':where([data-block="{block.name}"]) {{\n'
@@ -127,24 +127,33 @@ def assemble(format: str, used: list[Block], parts: list[str], page: str | None 
     scripts = "".join(textwrap.indent(block.part(format, "js"), "      ") for block in used)
     shown = "".join(textwrap.indent(source, "      ") for source in parts)
     pack = brand.current()
-    return (
+    source = (
         page.replace(STYLES, STYLES + styles, 1)
         .replace(PARTS, PARTS + shown, 1)
         .replace(SCRIPTS, SCRIPTS + scripts, 1)
         .replace(FONTS, textwrap.indent(pack.font_faces, "      "), 1)
         .replace(SYMBOL, textwrap.indent(pack.symbol, "      "), 1)
-        .replace(HEADER, pack.header)
     )
+    for header in HEADERS:
+        source = source.replace(header, pack.header)
+    return source
 
 
 def with_variables(source: str, used: list[Block], post: dict) -> str:
-    """Le variabili della composizione dei blocchi coi valori del post (quelle che il post non ha,
-    le etichette, tengono il valore d'esempio), nell'attributo della pagina e negli elementi che
-    le mostrano (data-var-text)."""
+    """The composition variables of the blocks with the values of the post (those the post does
+    not have, the tags, keep the sample value, in the content language), in the attribute of the
+    page and in the elements that show them (data-var-text)."""
     variables = {}
     for block in used:
         for variable in block.variables:
-            variables.setdefault(variable["id"], dict(variable))
+            variables.setdefault(
+                variable["id"],
+                dict(
+                    variable,
+                    label=localized(variable["label"]),
+                    default=localized(variable["default"]),
+                ),
+            )
     for variable in variables.values():
         variable["default"] = value = post.get(variable["id"], variable["default"])
         shown = re.compile(rf'(data-var-text="{re.escape(variable["id"])}"[^>]*>)[^<]*(<)')
@@ -155,7 +164,7 @@ def with_variables(source: str, used: list[Block], post: dict) -> str:
 
 
 def number_slides(source: str) -> str:
-    """Ogni slide al suo secondo, col suo numero «n/N», e la durata totale."""
+    """Every slide at its second, with its number «n/N», and the total duration."""
     total = len(SECTION_START.findall(source))
     starts, numbers = iter(range(total)), iter(range(1, total + 1))
     source = SECTION_START.sub(lambda m: f"{m[1]}{next(starts)}{m[2]}", source)
