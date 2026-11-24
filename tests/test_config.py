@@ -160,6 +160,8 @@ class CommandTest(ProjectTest):
         for folder in ("social/", "frontend/"):
             auxio = auxio.replace(f'"{folder}', f'"{ROOT}/{folder}')
         (pack / "brand.toml").write_text(auxio)
+        # La voce di [texts] è relativa al brand pack (brand_texts.py), non alla radice.
+        shutil.copy(BRAND / "voce.md", pack)
         (self.root / "reelforge.toml").write_text(text.format(brand="marca"))
 
     def build(self, *argv: str) -> subprocess.CompletedProcess:
