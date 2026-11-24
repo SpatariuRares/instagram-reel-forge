@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=1080, height=1350">
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
-    <!-- Token del marchio: build.py li copia dal file di `tokens` del brand pack (brand.toml) -->
+    <!-- Brand tokens: the engine copies them from the `tokens` file of the brand pack (brand.toml) -->
     <link rel="stylesheet" href="assets/tokens.css">
-    <!-- Pile dei font, reset e marchio, comuni ai formati: build.py li copia da social/assets/base.css -->
+    <!-- Font stacks, reset and brand, shared by the formats: the engine copies them from its base.css -->
     <link rel="stylesheet" href="assets/base.css">
-    <!-- Le misure della copertina che dipendono dal post: le scrive il brand pack, o build.py senza -->
+    <!-- The measures of the cover that depend on the post: the brand pack writes them, or the engine without -->
     <link rel="stylesheet" href="assets/cover.css">
     <style>
       @font-face {
@@ -31,10 +31,10 @@
         color: var(--color-text);
         font-family: var(--font-body);
       }
-      /* Le regole comuni ai blocchi del carosello (social/blocks/): quelle di un blocco solo stanno
-         nel suo carousel.css, che build.py mette qui sotto dentro :where([data-block="…"]), così
-         valgono solo nelle sue slide e con la loro specificità. */
-      /* Margini da 96 px: la griglia del profilo taglia ai lati i post 4:5. */
+      /* The rules shared by the blocks of the carousel: those of a single block live in its
+         carousel.css, which the engine puts below inside :where([data-block="…"]), so they hold
+         only in its slides and with their specificity. */
+      /* 96 px margins: the profile grid crops the 4:5 posts on the sides. */
       .slide {
         position: absolute;
         inset: 0;
@@ -44,7 +44,7 @@
         justify-content: space-between;
         overflow: hidden;
       }
-      /* I fondi (`theme` di una slide): lime, chiaro, nero, tenue. */
+      /* The backgrounds (`theme` of a slide): lime, chiaro, nero, tenue. */
       .slide--lime {
         background: var(--color-accent);
       }
@@ -65,7 +65,7 @@
         --mark-outline: var(--color-accent);
         --mark-fill: var(--color-action);
       }
-      /* In alto il marchio e il numero della slide, «n/N». */
+      /* At the top the brand and the number of the slide, «n/N». */
       .top {
         display: flex;
         justify-content: space-between;
@@ -90,7 +90,7 @@
         border-radius: 999px;
         border: 3px solid currentColor;
       }
-      /* La foglia del marchio, enorme e sbiadita, come texture di fondo. */
+      /* The leaf of the mark, huge and faded, as a background texture. */
       .ghost {
         position: absolute;
         width: 760px;
@@ -129,17 +129,16 @@
         flex-direction: column;
         gap: 32px;
       }
-      /* L'aggancio delle copertine. */
+      /* The hook of the covers. */
       .hook {
-        /* Da assets/cover.css: più piccolo per gli agganci lunghi, che non vanno oltre tre righe. */
+        /* From assets/cover.css: smaller for long hooks, which do not go past three lines. */
         font-size: var(--hook-size, 100px);
-        /* Abbastanza larga perché il riquadro della città, se va a capo, non copra le aste della
-           riga sopra. */
+        /* Wide enough that a highlighted box, if it wraps, does not cover the ascenders of the
+           line above. */
         line-height: 1;
       }
-      /* La grafica delle copertine: la sagoma del brand pack dove la mette la sua composizione,
-         anche fuori dal bordo o sotto la scritta. Il brand pack ne scrive le misure in
-         assets/cover.css. */
+      /* The art of the covers: the brand pack shape where its composition puts it, even past the
+         edge or under the lettering. The brand pack writes its measures in assets/cover.css. */
       .art-frame {
         position: absolute;
         left: var(--art-x, 96px);
@@ -147,15 +146,15 @@
         width: var(--art-w, 888px);
         aspect-ratio: var(--art-ratio);
       }
-      /* Scura sul lime; più chiara dove la copre la scritta, perché il testo nero resti
-         leggibile. */
+      /* Dark on the lime; lighter where the lettering covers it, so the black text stays
+         readable. */
       .art-shape {
         position: absolute;
         inset: 0;
         background: var(--art-color, var(--lime-900));
         mask: url('assets/art.svg') center / 100% 100% no-repeat;
       }
-      /* In fondo alle copertine: «Scorri» e l'adesivo sulla stessa riga. */
+      /* At the bottom of the covers: the swipe hint and the sticker on the same line. */
       .foot {
         display: flex;
         justify-content: space-between;
@@ -181,7 +180,7 @@
       .title {
         font-size: 104px;
       }
-      /* La card inclinata: col testo, con la lista o con la cifra. */
+      /* The tilted card: with the text, the list or the figure. */
       .card {
         padding: 48px;
         border-radius: 24px;
@@ -199,13 +198,13 @@
       .slide--ink .card {
         color: var(--color-text);
       }
-      /* La presentatrice (social/assets/brand/presentatrice, una PNG per posa). */
+      /* The presenter (from the brand pack, one PNG per pose). */
       .presenter {
         flex: none;
         height: 560px;
       }
-      /* La presentatrice accanto alla card, a destra o (`stage--left`) a sinistra; a destra si
-         specchia, perché le pose guardano e indicano verso destra, cioè verso la card. */
+      /* The presenter beside the card, on the right or (`stage--left`) on the left; on the right
+         she is mirrored, because the poses look and point to the right, towards the card. */
       .stage {
         display: flex;
         align-items: flex-end;
@@ -221,7 +220,7 @@
       .stage:not(.stage--left) .presenter {
         transform: scaleX(-1);
       }
-      /* L'invito e la presentatrice che festeggia, sulla stessa riga. */
+      /* The call to action and the presenter cheering, on the same line. */
       .end-row {
         display: flex;
         justify-content: space-between;
@@ -230,7 +229,7 @@
       .end-row .presenter {
         height: 600px;
       }
-      /* Le chiusure: l'invito, il «seguici» e la mappa che arriva. */
+      /* The closings: the call to action, the «follow us» and what comes next. */
       .cta {
         font-size: 128px;
       }
@@ -255,10 +254,10 @@
         font-size: 32px;
         color: var(--color-text-secondary);
       }
-      /* blocchi */
+      /* blocks */
       :where([data-block="copertina"]) {
-        /* La copertina: marchio in alto, la grafica del brand pack dove la mette la sua composizione
-           sotto l'aggancio, la presentatrice che saluta, «Scorri» e l'adesivo in fondo. */
+        /* The cover: brand at the top, the brand pack art where its composition puts it under the
+           hook, the presenter waving, the swipe hint and the sticker at the bottom. */
         .body {
           position: relative;
         }
@@ -283,11 +282,11 @@
         }
       }
       :where([data-block="chi"]) {
-        /* Il nome grande sopra la card con cosa fa. */
+        /* The big name above the card with what it does. */
         .name {
           font-size: 136px;
         }
-        /* Accanto alla card la presentatrice è più piccola, perché il testo resti largo. */
+        /* Beside the card the presenter is smaller, so the text stays wide. */
         .stage .presenter {
           height: 470px;
         }
@@ -298,7 +297,7 @@
           font-weight: var(--weight-bold);
           opacity: 0.7;
         }
-        /* Una cifra della ricerca, enorme; build.py ne scala la misura sulla lunghezza. */
+        /* A research figure, huge; the engine scales its size on its length. */
         .figure {
           font-size: var(--figure-size, 420px);
           line-height: 0.8;
@@ -317,7 +316,7 @@
           font-weight: var(--weight-bold);
           opacity: 0.7;
         }
-        /* Un fatto della ricerca, come una citazione, con la sua fonte. */
+        /* A research fact, like a quote, with its source. */
         .quote-mark {
           height: 120px;
           font-size: 260px;
@@ -333,8 +332,8 @@
         }
       }
       :where([data-block="foto"]) {
-        /* Una foto dei Dati comunicati a tutta pagina, mai dal sito. Le sfumature tengono leggibili il
-           marchio in alto e la didascalia in basso. */
+        /* A photo from the facts of the post, full page. The gradients keep the brand at the top and
+           the caption at the bottom readable. */
         .photo,
         .photo-scrim {
           position: absolute;
@@ -376,7 +375,7 @@
         }
       }
       :where([data-block="domanda"]) {
-        /* Una domanda sola, a tutta pagina, prima della risposta. */
+        /* A single question, full page, before the answer. */
         .question {
           position: relative;
           font-size: 136px;
@@ -396,7 +395,7 @@
         }
       }
       :where([data-block="lista"]) {
-        /* Un titolo e da 3 a 5 righe, ognuna con la sua emoji. */
+        /* A title and 3 to 5 rows, each with its emoji. */
         .list {
           display: flex;
           flex-direction: column;
@@ -419,17 +418,17 @@
     </style>
   </head>
   <body>
-    <!-- Il marchio del brand pack, disegnato una volta: i colori vengono da --mark-outline e --mark-fill. -->
+    <!-- The brand pack mark, drawn once: the colours come from --mark-outline and --mark-fill. -->
     <svg data-hf-id="hf-p3r6" width="0" height="0" style="position: absolute" aria-hidden="true">
       <symbol id="mark" viewBox="0 0 32 32">
         <rect x="4" y="4" width="24" height="24" rx="6" fill="var(--mark-fill)" stroke="var(--mark-outline)" stroke-width="2" />
       </symbol>
     </svg>
-    <!-- Una slide al secondo: build.py ci mette i blocchi del post nel loro ordine, poi riscrive
-         data-start, i numeri «n/N» e la durata. -->
+    <!-- One slide per second: the engine puts the blocks of the post here in their order, then
+         rewrites data-start, the numbers «n/N» and the duration. -->
     <div data-hf-id="hf-xfj9" id="root" data-composition-id="main" data-start="0" data-duration="7" data-width="1080" data-height="1350">
-      <!-- blocchi -->
-      <!-- 1. Copertina: la grafica del brand pack, poi l'aggancio, su lime acido. -->
+      <!-- blocks -->
+      <!-- 1. Cover: the brand pack art, then the hook, on acid lime. -->
       <section data-block="copertina" data-hf-id="hf-49kf" id="p1" class="slide slide--lime clip" data-start="0" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-sijt" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
@@ -446,7 +445,7 @@
           <div data-hf-id="hf-dztx" class="sticker"><span data-hf-id="hf-rmiy" data-var-text="emoji">💡</span></div>
         </div>
       </section>
-      <!-- Chi è: il nome grande e la card inclinata, con la presentatrice che la indica. -->
+      <!-- Who: the big name and the tilted card, with the presenter pointing at it. -->
       <section data-block="chi" data-hf-id="hf-prja" id="chi" class="slide slide--light clip" data-start="1" data-duration="1" data-track-index="0">
         <svg data-hf-id="hf-ym6y" class="ghost mark" style="left: -300px; top: -260px; color: var(--color-accent-border)" aria-hidden="true" data-layout-ignore=""><use data-hf-id="hf-0qvf" href="#mark" /></svg>
         <div data-hf-id="hf-8kpp" class="top">
@@ -465,7 +464,7 @@
           <span data-hf-id="hf-w2cr" data-var-text="emoji">💡</span>
         </div>
       </section>
-      <!-- Numero: una cifra della ricerca, con la sua fonte. -->
+      <!-- Number: a research figure, with its source. -->
       <section data-block="numero" data-hf-id="hf-bjct" class="slide slide--ink clip" data-start="2" data-duration="1" data-track-index="0" style="--figure-size: 460px">
         <div data-hf-id="hf-ak8u" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
@@ -478,7 +477,7 @@
         </div>
         <p data-hf-id="hf-uhr8" class="source">Fonte: lumen.example</p>
       </section>
-      <!-- Fatto: un fatto della ricerca in grande, come una citazione. -->
+      <!-- Fact: a research fact in large type, like a quote. -->
       <section data-block="fatto" data-hf-id="hf-luq8" class="slide slide--soft clip" data-start="3" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-a5xt" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
@@ -491,7 +490,7 @@
         </div>
         <p data-hf-id="hf-mrks" class="source">Fonte: lumen.example</p>
       </section>
-      <!-- Foto: una foto dei Dati comunicati, mai dal sito, con la didascalia facoltativa. -->
+      <!-- Photo: a photo from the facts of the post, with the optional caption. -->
       <section data-block="foto" data-hf-id="hf-chj9" class="slide slide--ink clip foto" data-start="4" data-duration="1" data-track-index="0">
         <img data-hf-id="hf-r7j3" class="photo" src="assets/photo-1.png" alt="" data-layout-ignore>
         <div data-hf-id="hf-qzkg" class="photo-scrim" data-layout-ignore></div>
@@ -501,7 +500,7 @@
         </div>
         <p data-hf-id="hf-t7cx" class="caption-card">La bottega</p>
       </section>
-      <!-- Domanda: una domanda sola, prima della risposta. -->
+      <!-- Question: a single question, before the answer. -->
       <section data-block="domanda" data-hf-id="hf-exit" class="slide slide--lime clip" data-start="5" data-duration="1" data-track-index="0">
         <p data-hf-id="hf-vrk7" class="ghost-mark display" aria-hidden="true" data-layout-ignore>?</p>
         <div data-hf-id="hf-bcuw" class="top">
@@ -511,7 +510,7 @@
         <h2 data-hf-id="hf-zl0r" class="question display">E se la luce sapesse quando sei in casa?</h2>
         <span data-hf-id="hf-6q51" class="swipe">Scorri →</span>
       </section>
-      <!-- Lista: un titolo e da 3 a 5 righe con la loro emoji. -->
+      <!-- List: a title and 3 to 5 rows with their emoji. -->
       <section data-block="lista" data-hf-id="hf-jqaa" class="slide slide--light clip" data-start="6" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-ayjv" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
@@ -525,7 +524,7 @@
       </section>
     </div>
     <script>
-      // Slide ferme: il carosello si fotografa a metà di ogni secondo.
+      // Still slides: the carousel is captured halfway through each second.
       window.__timelines['main'] = gsap.timeline({ paused: true });
     </script>
   </body>

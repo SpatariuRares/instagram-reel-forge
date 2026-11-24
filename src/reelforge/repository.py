@@ -1,18 +1,17 @@
-"""Il repo dei contenuti (content/, di solito un clone a parte): commit e push dei file
-cambiati dallo studio, sul `main` di quel repo, con commit diretti come il resto
-(social/README.md)."""
+"""The content repo (content/, usually a separate clone): commit and push of the files changed by
+the engine or the project's tools, on the `main` of that repo, with direct commits."""
 
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
-# Il comando del controllo di versione; i test lo sostituiscono con uno finto, mai quello vero.
+# The version control command; the tests replace it with a fake one, never the real one.
 GIT = ("git",)
 BRANCH = "main"
 
 
 def tracked(repo: Path, path: str, git: Sequence[str] = GIT) -> bool:
-    """Se git conosce almeno un file sotto `path` (relativo a `repo`)."""
+    """Whether git knows at least one file under `path` (relative to `repo`)."""
     try:
         done = subprocess.run(
             [*git, "-C", str(repo), "ls-files", "--error-unmatch", "--", path],
@@ -27,9 +26,10 @@ def tracked(repo: Path, path: str, git: Sequence[str] = GIT) -> bool:
 def commit_and_push(
     repo: Path, paths: Sequence[str], message: str, git: Sequence[str] = GIT
 ) -> str | None:
-    """Committa solo i file `paths` (relativi a `repo`) col messaggio `message` e pusha su `main`:
-    il resto di content/ (una bozza a metà) resta com'è. None se è andato tutto, se no il perché,
-    col passo che si è fermato: i file restano scritti, e si salvano a mano."""
+    """Commits only the files `paths` (relative to `repo`) with the message `message` and pushes
+    to `main`: the rest of content/ (a half-done draft) stays as it is. None if everything went
+    well, otherwise why, with the step that stopped: the files stay written, and are saved by
+    hand."""
     for step in (
         ["add", "--", *paths],
         ["commit", "-m", message, "--", *paths],

@@ -1,5 +1,5 @@
-// Copertina: la domanda dell'aggancio è già sullo schermo (è la copertina), la risposta entra una
-// parola alla volta; poi il saltino del saluto e l'adesivo.
+// Cover: the question of the hook is already on screen (it is the cover), the answer comes in
+// one word at a time; then the little hop of the greeting and the sticker.
 blocks.copertina = (scene) => {
   const at = start(scene);
   const hookWords = splitWords(document.getElementById('hook-text'));

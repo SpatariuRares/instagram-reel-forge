@@ -1,4 +1,4 @@
-"""Il controllo dei riquadri dopo quello di HyperFrames."""
+"""The layout check after the HyperFrames one."""
 
 import tempfile
 import unittest

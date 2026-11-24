@@ -1,5 +1,5 @@
-"""Una tantum: le pose o le espressioni di un outfit della presentatrice da un foglio di ChatGPT.
-Vuole magick, uvx (per rembg), numpy e Pillow, che il resto del motore non usa."""
+"""One-off: the poses or the expressions of an outfit of the presenter from a ChatGPT sheet. It
+needs magick, uvx (for rembg), numpy and Pillow, which the rest of the engine does not use."""
 
 import shutil
 import subprocess
@@ -10,42 +10,45 @@ from pathlib import Path
 from . import brand
 from .brand import Presenter
 
-# Un pixel più scuro di così (in percento del bianco) è inchiostro: il resto è lo sfondo.
+# A pixel darker than this (in percent of white) is ink: the rest is the background.
 INK = 94
-# Il bianco attorno a ogni figura ritagliata, e quanto si allargano i pezzi delle altre figure
-# prima di imbiancarli, per non lasciarne il bordo sfumato.
+# The white around each cut-out figure, and how much the pieces of the other figures are grown
+# before whitening them, so their blurred edge does not stay.
 MARGIN = 12
 FRINGE = 2
+# The names the sheets keep in the outfit folder, to redo the cut-outs (presenter.SHEETS).
+POSE_SHEET = "foglio"
+EXPRESSION_SHEET = "espressioni"
 
 
 def outfit(sheet: Path, name: str) -> None:
-    """Le sei pose dell'outfit dal suo foglio, che resta nella cartella come `foglio.*`."""
+    """The six poses of the outfit from its sheet, which stays in the folder as `foglio.*`."""
     presenter = required()
-    cut(sheet, presenter.folder / name, presenter.poses, "foglio")
+    cut(sheet, presenter.folder / name, presenter.poses, POSE_SHEET)
 
 
 def expressions(sheet: Path, name: str, number: int) -> None:
-    """Le sei espressioni a mezzo busto del foglio `number` (EXPRESSION_SHEETS, da 1), che resta
-    nella cartella dell'outfit come `espressioni-<number>.*`."""
+    """The six half-length expressions of the sheet `number` (from 1), which stays in the outfit
+    folder as `espressioni-<number>.*`."""
     presenter = required()
     if not 1 <= number <= len(presenter.expression_sheets):
-        sys.exit(f"il brand pack ha {len(presenter.expression_sheets)} fogli di espressioni")
+        sys.exit(f"the brand pack has {len(presenter.expression_sheets)} expression sheets")
     sheets = presenter.expression_sheets
-    cut(sheet, presenter.folder / name, sheets[number - 1], f"espressioni-{number}")
+    cut(sheet, presenter.folder / name, sheets[number - 1], f"{EXPRESSION_SHEET}-{number}")
 
 
 def required() -> Presenter:
-    """La presentatrice del brand pack; si ferma se non ne ha una."""
+    """The presenter of the brand pack; stops if it has none."""
     presenter = brand.current().presenter
     if presenter is None:
-        sys.exit("il brand pack non ha la presentatrice ([presenter] in brand.toml)")
+        sys.exit("the brand pack has no presenter ([presenter] in brand.toml)")
     return presenter
 
 
 def cut(sheet: Path, target: Path, names: tuple[str, ...], keep: str) -> None:
-    """Dal foglio di ChatGPT (3×2, le figure nell'ordine di `names`, sfondo bianco) le sei
-    figure, scontornate con rembg e il modello per i personaggi illustrati. Il foglio resta nella
-    cartella come `<keep>.*`, per rifarle."""
+    """From the ChatGPT sheet (3×2, the figures in the order of `names`, white background) the six
+    figures, cut out with rembg and the model for illustrated characters. The sheet stays in the
+    folder as `<keep>.*`, to redo them."""
     with tempfile.TemporaryDirectory() as tmp:
         tiles, cutout = Path(tmp) / "tiles", Path(tmp) / "cut"
         tiles.mkdir()
@@ -76,14 +79,13 @@ def cut(sheet: Path, target: Path, names: tuple[str, ...], keep: str) -> None:
 
 
 def split(sheet: Path, tiles: Path) -> list:
-    """Le sei figure del foglio in `tiles/<n>.png`, ognuna ritagliata dal suo contorno e non dalla
-    cella: una mano o un oggetto che passa il confine della cella accanto resta con la sua figura.
-    Ogni pezzo d'inchiostro (le componenti connesse di magick) va alla cella del suo baricentro,
-    quindi anche i segni staccati (un punto di domanda, una lampadina); nel ritaglio di una
-    figura, i pezzi delle altre diventano bianchi. Restituisce, per ogni ritaglio, i suoi pezzi
-    (il numero del pezzo per pixel, 0 fuori). Si ferma se una cella resta vuota: due figure che si
-    toccano finiscono in una sola."""
-    import numpy as np  # solo per i fogli: il motore resta senza dipendenze
+    """The six figures of the sheet in `tiles/<n>.png`, each cut along its outline and not along
+    the cell: a hand or an object crossing into the next cell stays with its figure. Every piece
+    of ink (the connected components of magick) goes to the cell of its centroid, so the detached
+    marks too (a question mark, a light bulb); in the cut-out of a figure, the pieces of the
+    others become white. Returns, for each cut-out, its pieces (the piece number per pixel, 0
+    outside). Stops if a cell stays empty: two figures that touch end up in one."""
+    import numpy as np  # only for the sheets: the engine stays without dependencies
     from PIL import Image
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -122,7 +124,7 @@ def split(sheet: Path, tiles: Path) -> list:
     for n in range(6):
         mine = cells == n
         if not mine.any():
-            raise SystemExit(f"{sheet}: la figura {n + 1} manca, o tocca quella accanto")
+            raise SystemExit(f"{sheet}: figure {n + 1} is missing, or touches the next one")
         ys, xs = np.nonzero(mine)
         top, bottom = max(ys.min() - MARGIN, 0), min(ys.max() + MARGIN + 1, h)
         left, right = max(xs.min() - MARGIN, 0), min(xs.max() + MARGIN + 1, w)
@@ -135,9 +137,9 @@ def split(sheet: Path, tiles: Path) -> list:
 
 
 def restore_marks(cutout: Path, tile: Path, pieces) -> None:
-    """Rimette i segni staccati che rembg scarta perché non sono il personaggio (la lampadina, i
-    cuori, un punto di domanda): ogni pezzo d'inchiostro della figura che rembg ha tolto quasi
-    tutto torna opaco, coi colori del foglio e un pixel di bordo sfumato."""
+    """Puts back the detached marks rembg drops because they are not the character (the light
+    bulb, the hearts, a question mark): every ink piece of the figure that rembg removed almost
+    entirely becomes opaque again, with the colours of the sheet and a pixel of soft edge."""
     import numpy as np
     from PIL import Image
 
@@ -156,7 +158,7 @@ def restore_marks(cutout: Path, tile: Path, pieces) -> None:
 
 
 def grown(mask, pixels: int):
-    """La maschera allargata di `pixels` in ogni direzione."""
+    """The mask grown by `pixels` in every direction."""
     out = mask.copy()
     for _ in range(pixels):
         step = out.copy()

@@ -1,6 +1,6 @@
-"""Quello che un progetto HyperFrames copia in assets/: token, font, suoni e musica del brand pack
-(brand.toml), e la grafica della copertina del brand pack, se ne ha una. La presentatrice e le
-illustrazioni le copia la resa (render.prepare), le foto il blocco foto."""
+"""What a HyperFrames project copies into assets/: tokens, fonts, sounds and music of the brand
+pack (brand.toml), and the cover art of the brand pack, if it has one. The render copies the
+presenter and the illustrations (render.prepare), the photo block the photos."""
 
 import re
 import shutil
@@ -13,17 +13,17 @@ from . import brand
 from .paths import ASSETS
 
 FONT_STACK = re.compile(r"\s*--font-(display|body):")
-# Font, reset e marchio, uguali in tutti i formati; le pile dei font vengono dal brand pack.
+# Fonts, reset and brand, the same in all the formats; the font stacks come from the brand pack.
 BASE_CSS = ASSETS / "base.css"
-FONT_STACKS = "/* pile dei font */\n"
-# Oltre, a 100 px l'aggancio della copertina va su quattro righe: scende a 88 px.
+FONT_STACKS = "/* font stacks */\n"
+# Beyond this, at 100 px the hook of the cover goes over four lines: it drops to 88 px.
 HOOK_CHARS = 58
 
 
 def sync(project: Path, post: dict, cf: str, content: Path) -> None:
-    """Token, font, suoni e la copertina del post `cf` nel progetto: la grafica di sfondo
-    (assets/art.svg) e le sue misure (assets/cover.css) le scrive il brand pack (`cover.art` di
-    brand.toml, brand.py); senza, la copertina ha solo la misura dell'aggancio."""
+    """Tokens, fonts, sounds and the cover of the post `cf` in the project: the background art
+    (assets/art.svg) and its measures (assets/cover.css) are written by the brand pack
+    (`cover.art` of brand.toml, brand.py); without it, the cover only has the size of the hook."""
     base(project)
     art = brand.current().art
     if art:
@@ -34,18 +34,18 @@ def sync(project: Path, post: dict, cf: str, content: Path) -> None:
 
 
 def hook_size(hook: str) -> int:
-    """La misura dell'aggancio della copertina, in px: più piccola per gli agganci lunghi."""
+    """The size of the hook of the cover, in px: smaller for long hooks."""
     return 100 if len(hook) <= HOOK_CHARS else 88
 
 
 def base(project: Path) -> None:
-    """Quello che ogni progetto copia, di un post o promozionale: token e font del brand pack, reset
-    e marchio, i suoni."""
+    """What every project copies, of a post or promotional: tokens and fonts of the brand pack,
+    reset and brand, the sounds."""
     pack = brand.current()
     fonts = project / "assets/fonts"
     fonts.mkdir(parents=True, exist_ok=True)
-    # Le pile dei font dei token possono avere riserve di sistema (Arial Narrow) che il renderer
-    # non ha: base.css ha le sue, coi soli file caricati.
+    # The font stacks of the tokens may have system fallbacks (Arial Narrow) the renderer does not
+    # have: base.css has its own, with only the loaded files.
     tokens = [line for line in pack.tokens.read_text().splitlines() if not FONT_STACK.match(line)]
     (project / "assets/tokens.css").write_text("\n".join(tokens) + "\n")
     (project / "assets/base.css").write_text(
@@ -57,8 +57,8 @@ def base(project: Path) -> None:
 
 
 def music(project: Path, cf: str, seconds: int) -> None:
-    """Il brano del reel, a rotazione tra quelli della musica del brand pack lunghi almeno quanto
-    il reel: sempre lo stesso per una startup. Senza musica nel brand pack, il reel resta muto."""
+    """The track of the reel, rotating among the brand pack tracks at least as long as the reel:
+    always the same one for a post. Without music in the brand pack, the reel stays silent."""
     folder = brand.current().music
     found = sorted(folder.glob("*.mp3")) if folder else []
     tracks = [track for track in found if track_seconds(track) >= seconds]
@@ -66,7 +66,7 @@ def music(project: Path, cf: str, seconds: int) -> None:
     if tracks:
         shutil.copy(tracks[zlib.crc32(cf.encode()) % len(tracks)], target)
         return
-    print(f"{cf}: nessun brano in {folder or 'brand.toml'}, il reel resta muto", file=sys.stderr)
+    print(f"{cf}: no track in {folder or 'brand.toml'}, the reel stays silent", file=sys.stderr)
     subprocess.run(
         [
             "ffmpeg",

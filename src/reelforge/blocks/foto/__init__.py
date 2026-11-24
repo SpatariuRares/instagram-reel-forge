@@ -1,5 +1,5 @@
-"""Foto: una foto dei Dati comunicati a tutta pagina, mai dal sito, con la didascalia facoltativa,
-su nero. Solo nel carosello."""
+"""Foto («photo»): a photo from the facts of the post (`photos`), full page, with the optional
+caption, on `nero`. Carousel only."""
 
 import shutil
 import urllib.request
@@ -10,7 +10,7 @@ from reelforge.config import project
 
 from .. import Block, Check, Fill, standard_fill
 
-# La foto d'esempio del frammento, che `reelforge sync` copia nell'anteprima.
+# The sample photo of the fragment, which `reelforge sync` copies into the preview.
 EXAMPLE = "assets/photo-1.jpg"
 
 
@@ -19,15 +19,15 @@ def problems(slide: dict, check: Check) -> list[str]:
         return []
     if check.photos:
         return [
-            f"{check.where}: «photo» è il numero di una delle {len(check.photos)} foto dei "
-            "Dati comunicati"
+            f"{check.where}: «photo» is the number of one of the {len(check.photos)} photos in "
+            "the facts"
         ]
-    return [f"{check.where}: la startup non ha foto nei Dati comunicati"]
+    return [f"{check.where}: the post has no photos in its facts"]
 
 
 def fill(source: str, slide: dict, fill: Fill) -> str:
-    """La foto scaricata nel progetto, accanto alle altre parti. Una foto senza schema è un file
-    del progetto, relativo alla cartella di reelforge.toml, come quella di un esempio."""
+    """The photo downloaded into the project, next to the other parts. A photo without a scheme
+    is a project file, relative to the folder of reelforge.toml, like the one of an example."""
     url = fill.post["photos"][slide["photo"] - 1]
     name = f"photo-{slide['photo']}{Path(urlsplit(url).path).suffix}"
     target = fill.project / "assets" / name

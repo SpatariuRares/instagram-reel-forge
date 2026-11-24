@@ -1,7 +1,7 @@
-"""Le regole che il motore controlla prima di comporre (README, «I blocchi» e «I modelli»): quelle
-di ogni slide le dà il suo blocco (reelforge/blocks/), qui quelle della spiegazione (i blocchi, la
-durata del reel), i fondi vicini e la didascalia; le regole di un modello del brand pack le ha il
-brand pack (#407). Ognuna si ferma con l'elenco di quelle che non tornano."""
+"""The rules the engine checks before composing: those of each
+slide come from its block (reelforge/blocks/), here those of the explainer (the blocks, the reel
+length), the neighbouring backgrounds and the caption; the rules of a brand pack model live in the
+brand pack. Each one stops with the list of those that do not hold."""
 
 from reelforge.blocks import CATALOG, THEME_CLASSES, Check
 
@@ -9,24 +9,24 @@ from . import brand_texts
 from .models import POINT, SPIEGAZIONE
 from .texts import EMOJI, HASHTAG, by_source
 
-MAX_SLIDES = 10  # il limite di Instagram per un carosello
-# I limiti di Instagram per la didascalia: oltre, il post non esce.
+MAX_SLIDES = 10  # the Instagram limit for a carousel
+# The Instagram limits for the caption: beyond them, the post does not go out.
 MAX_CAPTION_CHARS = 2200
 MAX_HASHTAGS = 30
-# La tendina tra due scene del reel: attraversa lo schermo in WIPE secondi ed è tutta sopra a
-# metà, sul taglio, quindi entra mezzo WIPE prima della fine della scena.
+# The wipe between two scenes of the reel: it crosses the screen in WIPE seconds and covers it all
+# halfway, on the cut, so it enters half a WIPE before the end of the scene.
 WIPE = 0.5
-# La copertina del reel (`cover` del manifesto, il `thumb_offset` di Meta): l'ultimo istante della
-# prima scena prima della tendina, con un fotogramma e mezzo di margine. Lì il gancio è tutto sullo
-# schermo, come nella copertina del post: la domanda dal primo fotogramma, la risposta e la città
-# entro 2 secondi, l'adesivo da 2,2. Prima la risposta può mancare, dopo la tendina lo copre.
+# The reel cover (`cover` of the manifest, Meta's `thumb_offset`): the last instant of the first
+# scene before the wipe, with a frame and a half of margin. There the hook is all on screen, as in
+# the cover of the post: the question from the first frame, the answer within 2 seconds, the
+# sticker from 2.2. Earlier the answer may be missing, later the wipe covers it.
 COVER_MARGIN = 0.05
 
 
 def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) -> list[str]:
-    """Le regole del modello «spiegazione»: ogni slide un blocco tra i suoi (un punto, se non lo
-    sceglie), con le regole del blocco (mai la stessa posa di fila), poi il reel intero entro
-    `max_seconds`."""
+    """The rules of the «spiegazione» (explainer) model: each slide a block among its own (a
+    point, if it does not pick one), with the block's rules (never the same pose twice in a row),
+    then the whole reel within `max_seconds`."""
     research = by_source(facts)
     problems = []
     for n, slide in enumerate(slides, start=1):
@@ -34,22 +34,22 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
         kind = slide.get("kind", POINT)
         if kind not in SPIEGAZIONE.kinds:
             problems.append(
-                f"{where}: tipo «{kind}» sconosciuto, sono {', '.join(SPIEGAZIONE.kinds)}"
+                f"{where}: unknown kind «{kind}», they are {', '.join(SPIEGAZIONE.kinds)}"
             )
             continue
         previous = slides[n - 2] if n > 1 else None
         problems += CATALOG[kind].problems_of(slide, Check(where, research, previous=previous))
     if not problems and (seconds := reel_seconds(slides)) > max_seconds:
         problems.append(
-            f"il reel dura {seconds} secondi, oltre i {max_seconds} di reel_seconds: "
-            "accorcia i testi o togli una slide"
+            f"the reel lasts {seconds} seconds, more than the {max_seconds} of reel_seconds: "
+            "shorten the texts or remove a slide"
         )
     return problems
 
 
 def slide_themes(slides: list[dict]) -> list[str]:
-    """Il fondo di ogni slide: quello di copy.json, quello fisso del blocco o il primo dei suoi
-    preferiti diverso dalla slide prima e da quella dopo."""
+    """The background of each slide: the one of copy.json, the fixed one of the block or the first
+    of its preferred ones that differs from the slide before and the slide after."""
     themes: list[str] = []
     for n, slide in enumerate(slides):
         theme = slide.get("theme") or CATALOG[slide["kind"]].theme
@@ -65,41 +65,42 @@ def slide_themes(slides: list[dict]) -> list[str]:
 
 
 def reel_seconds(slides: list[dict]) -> int:
-    """Quanto dura il reel della spiegazione: la copertina (o l'immagine che la fa), una scena per
-    slide e la chiusura."""
+    """How long the reel of the explainer lasts: the cover (or the image that makes it), one scene
+    per slide and the closing."""
     return SPIEGAZIONE.reel_seconds({"slides": slides})
 
 
 def cover_ms(first_scene: float) -> int:
-    """Il momento della copertina del reel, in millisecondi, con la prima scena (il gancio di una
-    startup, la copertina di una spiegazione) lunga `first_scene` secondi."""
+    """The moment of the reel cover, in milliseconds, with the first scene (the hook of a company,
+    the cover of an explainer) lasting `first_scene` seconds."""
     return round((first_scene - WIPE / 2 - COVER_MARGIN) * 1000)
 
 
 def stale(text: str) -> list[str]:
-    """Le frasi da evitare del brand pack (`texts.avoid`) che il testo contiene, senza badare alle
-    maiuscole. Le cerca la didascalia (caption_problems) e il test dei testi fissi dei blocchi."""
+    """The phrases to avoid of the brand pack (`texts.avoid`) the text contains, ignoring case.
+    The caption looks for them (caption_problems) and so does the test of the fixed texts of the
+    blocks."""
     return [phrase for phrase in brand_texts.project().avoid if phrase in text.lower()]
 
 
 def caption_problems(caption: str, facts: dict | None = None) -> list[str]:
-    """Perché la didascalia non esce: vuota, troppo lunga o con troppi hashtag per Instagram, una
-    frase da evitare, un'emoji se il brand pack non ne vuole, e le regole in più del brand pack sui
-    fatti del post (`facts`, facts.json; nessuno per un testo senza post)."""
+    """Why the caption cannot go out: empty, too long or with too many hashtags for Instagram, a
+    phrase to avoid, an emoji if the brand pack wants none, and the extra rules of the brand pack
+    on the facts of the post (`facts`, facts.json; none for a text without a post)."""
     if not caption.strip():
-        return ["la didascalia è vuota"]
+        return ["the caption is empty"]
     texts = brand_texts.project()
-    problems = [f"la didascalia dice «{phrase}», da evitare" for phrase in stale(caption)]
+    problems = [f"the caption says «{phrase}», to avoid" for phrase in stale(caption)]
     if not texts.emoji and (found := EMOJI.findall(caption)):
-        problems.append(f"la didascalia ha delle emoji ({' '.join(found)}), il brand pack no")
+        problems.append(f"the caption has emoji ({' '.join(found)}), the brand pack does not")
     if len(caption) > MAX_CAPTION_CHARS:
         problems.append(
-            f"la didascalia ha {len(caption)} caratteri, più di {MAX_CAPTION_CHARS} (il limite "
-            "di Instagram)"
+            f"the caption has {len(caption)} characters, more than {MAX_CAPTION_CHARS} (the "
+            "Instagram limit)"
         )
     if (tags := len(HASHTAG.findall(caption))) > MAX_HASHTAGS:
         problems.append(
-            f"la didascalia ha {tags} hashtag, più di {MAX_HASHTAGS} (il limite di Instagram)"
+            f"the caption has {tags} hashtags, more than {MAX_HASHTAGS} (the Instagram limit)"
         )
     return problems + texts.caption_problems(caption, facts or {})
 

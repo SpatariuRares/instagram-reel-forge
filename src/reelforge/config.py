@@ -1,36 +1,41 @@
-"""La configurazione del progetto (#403): reelforge.toml alla radice del progetto, trovato risalendo
-dalla cartella corrente. Dice dove stanno contenuti, rese, prove e brand pack, come si chiamano le
-cartelle degli stati, il tipo di pagina e i formati prodotti di solito. Le cartelle sono relative al
-file. Il motore legge le cartelle solo da qui: se il file o un campo manca si ferma con
-`ConfigError`, mai con un valore indovinato.
+"""The project configuration: reelforge.toml at the root of the project, found by walking up
+from the current folder. It says where content, renders, examples and the brand pack live, what
+the state folders are called, the page type, the content language and the formats usually
+produced. Folders are relative to the file. The engine reads its folders only from here: if the
+file or a field is missing it stops with `ConfigError`, never with a guessed value.
 
     [folders]
-    content = "social/content"    # i testi e i fatti dei post, una cartella per stato
-    renders = "social/out"        # i progetti HyperFrames e le rese, rigenerabili
-    examples = "social/examples"  # le prove (--esempio), mai coi post veri
-    brand = "social/assets/brand" # il brand pack
-    reference = "social/riferimento"  # facoltativa: la copia dei progetti degli esempi
+    content = "social/content"    # texts and facts of the posts, one folder per state
+    renders = "social/out"        # HyperFrames projects and renders, regenerable
+    examples = "social/examples"  # trial posts (--example), never with the real posts
+    brand = "social/assets/brand" # the brand pack
+    reference = "social/reference"  # optional: the copy of the example projects
 
     [states]
-    drafts = "bozze"
-    approved = "approvati"
-    published = "pubblicati"
+    drafts = "drafts"
+    approved = "approved"
+    published = "published"
 
     [page]
     type = "educational"
+    language = "en"               # the language of the posts, a code of reelforge/language.py
     formats = ["reel", "carousel", "image"]
 
-    [post_types.startup]           # facoltativi: i tipi di post (#404), col modello di default
+    [post_types.startup]           # optional: the post types, with their default model
     model = "startup"
-    facts_command = ["python3", "social/auxio/facts.py"]  # facoltativo: la fonte dei fatti
+    facts_command = ["python3", "facts.py"]  # optional: the source of the facts
 
-I tipi di post sono la sola tabella facoltativa: senza, nessun tipo è dichiarato e
-`reelforge facts` lo dice. Tra le cartelle è facoltativa solo `reference`, il riferimento dei
-progetti degli esempi (reference.py): senza, `reelforge riferimento` dice che manca.
+The post types are the only optional table: without it no type is declared and
+`reelforge facts` says so. Among the folders only `reference` is optional, the reference of the
+example projects (reference.py): without it, `reelforge reference` says it is missing.
 
-La fonte dei fatti è un comando, un elenco o una stringa divisa come la shell (ma senza
-shell), lanciato dalla radice del progetto con l'identificativo del post in fondo: scrive su stdout
-i fatti in JSON (facts.py li controlla). Senza fonte il post parte coi fatti vuoti.
+`page.language` is required: the engine writes some fixed texts into the posts (the swipe hint,
+the label of a source, default tags) and picks them in that language (language.py). There is no
+default, so a project never gets posts in a language it did not choose.
+
+The source of the facts is a command, a list or a string split like the shell does (but with no
+shell), run from the project root with the post identifier appended: it writes the facts as JSON
+on stdout (facts.py checks them). Without a source the post starts with empty facts.
 """
 
 import shlex
@@ -39,34 +44,36 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
+from .language import LANGUAGES
+
 FILE = "reelforge.toml"
-# I tipi di pagina che il motore sa fare: per ora solo la pagina divulgativa.
+# The page types the engine can make: for now only the educational page.
 PAGE_TYPES = ("educational",)
-# I formati: il reel, il carosello e l'immagine singola.
+# The formats: the reel, the carousel and the single image.
 FORMATS = ("reel", "carousel", "image")
 FOLDERS = {
-    "content": "la cartella dei contenuti",
-    "renders": "la cartella delle rese",
-    "examples": "la cartella delle prove",
-    "brand": "la cartella del brand pack",
+    "content": "the content folder",
+    "renders": "the renders folder",
+    "examples": "the examples folder",
+    "brand": "the brand pack folder",
 }
 STATES = {
-    "drafts": "la cartella delle bozze",
-    "approved": "la cartella dei post approvati",
-    "published": "la cartella dei post pubblicati",
+    "drafts": "the drafts folder",
+    "approved": "the approved posts folder",
+    "published": "the published posts folder",
 }
 
 
 @dataclass(frozen=True)
 class PostType:
-    """Un tipo di post: il modello di default e il comando che ne scrive i fatti, se c'è."""
+    """A post type: its default model and the command that writes its facts, if any."""
 
     model: str
     facts_command: tuple[str, ...] | None = None
 
 
 class ConfigError(Exception):
-    """La configurazione manca, non si legge o le manca un campo: il messaggio dice quale."""
+    """The configuration is missing, unreadable or lacks a field: the message says which."""
 
 
 @dataclass(frozen=True)
@@ -81,8 +88,10 @@ class Config:
     published: str
     page_type: str
     formats: tuple[str, ...]
+    # The content language of the posts, a code of language.LANGUAGES.
+    language: str
     post_types: dict[str, PostType] = field(default_factory=dict)
-    # La copia versionata dei progetti degli esempi (reference.py), se il progetto ne tiene una.
+    # The versioned copy of the example projects (reference.py), if the project keeps one.
     reference: Path | None = None
 
     @property
@@ -91,52 +100,59 @@ class Config:
 
 
 def find(start: Path) -> Path:
-    """Il reelforge.toml di `start` o della prima cartella sopra che ne ha uno."""
+    """The reelforge.toml of `start` or of the first folder above it that has one."""
     for folder in (start, *start.parents):
         if (folder / FILE).is_file():
             return folder / FILE
     raise ConfigError(
-        f"manca {FILE}: non c'è in {start} né in una cartella sopra. Scrivilo alla radice del "
-        "progetto (reelforge/config.py ne ha un esempio)"
+        f"{FILE} is missing: it is not in {start} nor in a folder above. Write it at the root of "
+        "the project (reelforge/config.py has an example)"
     )
 
 
 def load(start: Path | None = None) -> Config:
-    """La configurazione del progetto che contiene `start` (la cartella corrente, senza)."""
+    """The configuration of the project that contains `start` (the current folder, without)."""
     file = find((start or Path.cwd()).resolve())
     try:
         data = tomllib.loads(file.read_text())
     except tomllib.TOMLDecodeError as error:
-        raise ConfigError(f"{file}: non è TOML valido ({error})") from error
+        raise ConfigError(f"{file}: not valid TOML ({error})") from error
     except OSError as error:
-        raise ConfigError(f"{file}: non si legge ({error})") from error
+        raise ConfigError(f"{file}: cannot be read ({error})") from error
 
     def text(table: str, key: str, meaning: str) -> str:
         section = data.get(table)
         value = section.get(key) if isinstance(section, dict) else None
         if not isinstance(value, str) or not value.strip():
-            raise ConfigError(f"{file}: manca {table}.{key} ({meaning}), una stringa non vuota")
+            raise ConfigError(f"{file}: {table}.{key} is missing ({meaning}), a non-empty string")
         return value
 
     folders = {key: file.parent / text("folders", key, m) for key, m in FOLDERS.items()}
     reference = (data.get("folders") or {}).get("reference")
     if reference is not None and (not isinstance(reference, str) or not reference.strip()):
         raise ConfigError(
-            f"{file}: folders.reference (il riferimento dei progetti degli esempi), se c'è, è "
-            "una stringa non vuota"
+            f"{file}: folders.reference (the reference of the example projects), if present, is "
+            "a non-empty string"
         )
     states = {key: text("states", key, meaning) for key, meaning in STATES.items()}
     seen: set[str] = set()
     for key, name in states.items():
         if Path(name).name != name or name in (".", ".."):
-            raise ConfigError(f"{file}: states.{key} è «{name}», un nome di cartella senza «/»")
+            raise ConfigError(f"{file}: states.{key} is «{name}», a folder name without «/»")
         if name in seen:
-            raise ConfigError(f"{file}: states.{key} è «{name}», come uno stato prima")
+            raise ConfigError(f"{file}: states.{key} is «{name}», like a state before it")
         seen.add(name)
-    page_type = text("page", "type", "il tipo di pagina")
+    page_type = text("page", "type", "the page type")
     if page_type not in PAGE_TYPES:
         raise ConfigError(
-            f"{file}: page.type è «{page_type}», ma il motore sa fare solo {', '.join(PAGE_TYPES)}"
+            f"{file}: page.type is «{page_type}», but the engine can only make "
+            f"{', '.join(PAGE_TYPES)}"
+        )
+    language = text("page", "language", "the language of the posts")
+    if language not in LANGUAGES:
+        raise ConfigError(
+            f"{file}: page.language is «{language}», but the engine knows only "
+            f"{', '.join(LANGUAGES)} (reelforge/language.py)"
         )
     page = data.get("page")
     formats = page.get("formats") if isinstance(page, dict) else None
@@ -147,8 +163,8 @@ def load(start: Path | None = None) -> Config:
         or len(set(formats)) != len(formats)
     ):
         raise ConfigError(
-            f"{file}: page.formats (i formati prodotti di solito) è un elenco senza ripetizioni "
-            f"tra {', '.join(FORMATS)}"
+            f"{file}: page.formats (the formats usually produced) is a list without repeats "
+            f"among {', '.join(FORMATS)}"
         )
     return Config(
         root=file.parent,
@@ -156,23 +172,26 @@ def load(start: Path | None = None) -> Config:
         **states,
         page_type=page_type,
         formats=tuple(formats),
+        language=language,
         post_types=_post_types(file, data.get("post_types", {})),
         reference=file.parent / reference if reference is not None else None,
     )
 
 
 def _post_types(file: Path, table: object) -> dict[str, PostType]:
-    """I tipi di post di [post_types], nell'ordine del file."""
+    """The post types of [post_types], in the order of the file."""
     if not isinstance(table, dict):
-        raise ConfigError(f"{file}: post_types è una tabella di tipi di post")
+        raise ConfigError(f"{file}: post_types is a table of post types")
     types = {}
     for key, declared in table.items():
         where = f"post_types.{key}"
         if not isinstance(declared, dict):
-            raise ConfigError(f"{file}: {where} è una tabella con model e, se c'è, facts_command")
+            raise ConfigError(
+                f"{file}: {where} is a table with model and, optionally, facts_command"
+            )
         model = declared.get("model")
         if not isinstance(model, str) or not model.strip():
-            raise ConfigError(f"{file}: manca {where}.model (il modello di default), una stringa")
+            raise ConfigError(f"{file}: {where}.model is missing (the default model), a string")
         command = declared.get("facts_command")
         if isinstance(command, str):
             command = shlex.split(command)
@@ -182,8 +201,8 @@ def _post_types(file: Path, table: object) -> dict[str, PostType]:
             or any(not isinstance(part, str) or not part for part in command)
         ):
             raise ConfigError(
-                f"{file}: {where}.facts_command (la fonte dei fatti) è un comando non vuoto, un "
-                "elenco di stringhe o una stringa"
+                f"{file}: {where}.facts_command (the source of the facts) is a non-empty command, "
+                "a list of strings or a string"
             )
         types[key] = PostType(model, tuple(command) if command is not None else None)
     return types
@@ -191,5 +210,5 @@ def _post_types(file: Path, table: object) -> dict[str, PostType]:
 
 @cache
 def project() -> Config:
-    """La configurazione del progetto della cartella corrente, letta una volta per processo."""
+    """The configuration of the project of the current folder, read once per process."""
     return load()

@@ -1,4 +1,4 @@
-/* Un titolo e da 3 a 5 righe, ognuna con la sua emoji. */
+/* A title and 3 to 5 rows, each with its emoji. */
 .list {
   display: flex;
   flex-direction: column;

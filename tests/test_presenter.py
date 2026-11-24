@@ -1,4 +1,4 @@
-"""Le pose della presentatrice del brand pack, tutte dallo stesso outfit."""
+"""The poses of the brand pack's presenter, all from the same outfit."""
 
 import tempfile
 import unittest
@@ -9,7 +9,7 @@ from reelforge.brand import Presenter
 
 
 def in_folder(folder: Path) -> Presenter:
-    """Una presentatrice con le pose di Auxio, nella cartella `folder`."""
+    """A presenter with a few poses, in the folder `folder`."""
     return Presenter(folder, "base", ("ciao", "festeggia"), (), {"greet": "ciao"})
 
 
@@ -21,7 +21,7 @@ class DressTest(unittest.TestCase):
             (outfits / "formale/ciao.png").write_bytes(b"")
             with self.assertRaises(SystemExit) as stop:
                 presenter.dress(project, in_folder(outfits), "formale", ("ciao", "festeggia"))
-        self.assertIn("senza le pose festeggia", str(stop.exception.code))
+        self.assertIn("without the poses festeggia", str(stop.exception.code))
 
     def test_the_poses_come_from_the_chosen_outfit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

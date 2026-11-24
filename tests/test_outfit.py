@@ -1,4 +1,4 @@
-"""Il taglio dei fogli della presentatrice: ogni figura dal suo contorno, non dalla cella."""
+"""Cutting the presenter sheets: each figure by its outline, not by its cell."""
 
 import shutil
 import tempfile
@@ -8,10 +8,10 @@ from pathlib import Path
 from reelforge import outfit
 
 
-@unittest.skipUnless(shutil.which("magick"), "serve ImageMagick 7")
+@unittest.skipUnless(shutil.which("magick"), "needs ImageMagick 7")
 class SplitTest(unittest.TestCase):
     def sheet(self, tmp: Path, figures: list[tuple[int, int, int, int]]) -> Path:
-        """Un foglio bianco 300×200 (celle 100×100) con un rettangolo nero per figura."""
+        """A white 300×200 sheet (100×100 cells) with a black rectangle per figure."""
         import numpy as np
         from PIL import Image
 
@@ -28,8 +28,8 @@ class SplitTest(unittest.TestCase):
 
         cells = [(20 + 100 * (n % 3), 20 + 100 * (n // 3)) for n in range(6)]
         figures = [(x, y, x + 50, y + 70) for x, y in cells]
-        figures[0] = (20, 20, 115, 30)  # una mano che passa nella cella accanto
-        figures.append((80, 140, 90, 150))  # un segno staccato, nella quarta cella
+        figures[0] = (20, 20, 115, 30)  # a hand reaching into the next cell
+        figures.append((80, 140, 90, 150))  # a detached mark, in the fourth cell
         with tempfile.TemporaryDirectory() as tmp:
             tiles = Path(tmp) / "tiles"
             tiles.mkdir()
@@ -37,10 +37,10 @@ class SplitTest(unittest.TestCase):
             first = np.array(Image.open(tiles / "0.png").convert("L"))
             second = np.array(Image.open(tiles / "1.png").convert("L"))
             fourth = np.array(Image.open(tiles / "3.png").convert("L"))
-        # La mano intera nel primo ritaglio, e niente di lei nel secondo.
+        # The whole hand in the first cutout, and none of it in the second.
         self.assertEqual((first < 128).sum(), 95 * 10)
         self.assertEqual((second < 128).sum(), 50 * 70)
-        # Il segno resta con la figura della sua cella.
+        # The mark stays with the figure of its cell.
         self.assertEqual((fourth < 128).sum(), 50 * 70 + 10 * 10)
 
     def test_an_empty_cell_stops(self) -> None:
@@ -50,4 +50,4 @@ class SplitTest(unittest.TestCase):
             tiles.mkdir()
             with self.assertRaises(SystemExit) as stop:
                 outfit.split(self.sheet(Path(tmp), figures), tiles)
-        self.assertIn("la figura 4 manca", str(stop.exception.code))
+        self.assertIn("figure 4 is missing", str(stop.exception.code))

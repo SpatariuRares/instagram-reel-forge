@@ -1,4 +1,4 @@
-"""Domanda: una domanda sola, a tutta pagina, prima della risposta. Solo nel carosello."""
+"""Domanda («question»): a single question, full page, before the answer. Carousel only."""
 
 from .. import Block
 

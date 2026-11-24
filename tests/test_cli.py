@@ -1,5 +1,6 @@
-"""I comandi del motore (reelforge/cli.py, #410): `reelforge`, senza niente della pubblicazione di
-un progetto. Una prova (--esempio) non tocca mai content/ e out/ dei post veri."""
+"""The engine commands (reelforge/cli.py): `reelforge`, with nothing of the publishing of a
+project. A trial post (--example) never touches the content/ and out/ of the real posts. The
+command names of the first release still work as aliases of the English ones."""
 
 import contextlib
 import io
@@ -9,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import cli as engine
-from reelforge import states
+from reelforge import images, loudness, outfit, states
 from reelforge.paths import CONTENT, EXAMPLES, OUT
 
 from .examples import write_post
@@ -27,10 +28,15 @@ class ExampleTest(unittest.TestCase):
         return calls
 
     def test_an_example_reads_and_writes_only_in_examples(self) -> None:
-        self.assertEqual(
-            self.run_render("render", "prova", "--esempio"),
-            [("prepare", "prova", EXAMPLES, EXAMPLES), ("render", "prova", EXAMPLES, EXAMPLES)],
-        )
+        for option in ("--example", "--esempio"):
+            with self.subTest(option=option):
+                self.assertEqual(
+                    self.run_render("render", "trial", option),
+                    [
+                        ("prepare", "trial", EXAMPLES, EXAMPLES),
+                        ("render", "trial", EXAMPLES, EXAMPLES),
+                    ],
+                )
 
     def test_a_real_post_stays_in_content_and_out(self) -> None:
         self.assertEqual(
@@ -38,8 +44,8 @@ class ExampleTest(unittest.TestCase):
             [("prepare", "00000000001", CONTENT, OUT), ("render", "00000000001", CONTENT, OUT)],
         )
 
-    def test_the_studio_renders_on_the_folders_it_reads(self) -> None:
-        # Da un worktree lo studio legge content/ e out/ del checkout principale: la resa lì.
+    def test_a_tool_renders_on_the_folders_it_reads(self) -> None:
+        # From a worktree a tool may read the content/ and out/ of the main checkout: render there.
         self.assertEqual(
             self.run_render("render", "00000000001", "--content=/main/content", "--out=/main/out"),
             [
@@ -54,30 +60,117 @@ class ExampleTest(unittest.TestCase):
             self.run_render("render", cf, "reel"),
             [("prepare", cf, CONTENT, OUT), ("render", cf, CONTENT, OUT, ["reel"])],
         )
-        self.assertEqual(
-            self.run_render("render", cf, "carosello")[-1],
-            ("render", cf, CONTENT, OUT, ["carousel"]),
-        )
-        self.assertEqual(
-            self.run_render("render", cf, "didascalia"), [("render", cf, CONTENT, OUT, ["caption"])]
-        )
+        for name in ("carousel", "carosello"):
+            with self.subTest(part=name):
+                self.assertEqual(
+                    self.run_render("render", cf, name)[-1],
+                    ("render", cf, CONTENT, OUT, ["carousel"]),
+                )
+        for name in ("caption", "didascalia"):
+            with self.subTest(part=name):
+                self.assertEqual(
+                    self.run_render("render", cf, name),
+                    [("render", cf, CONTENT, OUT, ["caption"])],
+                )
 
     def test_check_reads_the_texts_of_an_example_without_touching_the_templates(self) -> None:
         calls = []
         printed = io.StringIO()
         with (
             mock.patch.object(engine, "composed", lambda *a: calls.append(a)),
-            mock.patch.object(engine, "prepare", lambda *a: self.fail("check non copia i modelli")),
+            mock.patch.object(engine, "prepare", lambda *a: self.fail("check copies no templates")),
             contextlib.redirect_stdout(printed),
         ):
-            engine.main(["check", "prova", "--esempio"])
-        self.assertEqual(calls, [("prova", EXAMPLES)])
-        self.assertEqual(printed.getvalue(), "prova: le regole tornano\n")
+            engine.main(["check", "trial", "--example"])
+        self.assertEqual(calls, [("trial", EXAMPLES)])
+        self.assertEqual(printed.getvalue(), "trial: the rules hold\n")
+
+
+class AliasTest(unittest.TestCase):
+    """The English commands and, for each one renamed, the name of the first release."""
+
+    def run_quietly(self, argv: list[str]) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(engine.run(argv, CONTENT, OUT))
+
+    def test_the_renamed_commands_and_their_old_names(self) -> None:
+        self.assertEqual(
+            engine.ALIASES,
+            {
+                "riferimento": "reference",
+                "livello": "loudness",
+                "illustrazione": "illustration",
+                "immagine": "image",
+                "espressioni": "expressions",
+            },
+        )
+
+    def test_loudness_and_its_alias_measure_the_reel(self) -> None:
+        for name in ("loudness", "livello"):
+            with self.subTest(name=name):
+                with (
+                    mock.patch.object(loudness, "measure") as measure,
+                    mock.patch.object(loudness, "report", return_value="audio"),
+                ):
+                    self.run_quietly([name, "reel.mp4"])
+                measure.assert_called_once_with(Path("reel.mp4"))
+
+    def test_illustration_and_its_alias_draw_the_slide(self) -> None:
+        for name in ("illustration", "illustrazione"):
+            with self.subTest(name=name):
+                with mock.patch.object(images, "illustration") as drawn:
+                    self.run_quietly([name, "scissors", "a pair of scissors"])
+                drawn.assert_called_once_with("scissors", "a pair of scissors")
+
+    def test_image_and_its_alias_write_in_the_drafts_folder_of_the_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            prompt = Path(folder) / "prompt.txt"
+            prompt.write_text("a meme")
+            drafts = Path(folder) / "drafts"
+            cases = [
+                ("image", "sheets", "fogli"),
+                ("image", "memes", "meme"),
+                ("image", "illustrations", "illustrazioni"),
+                ("immagine", "fogli", "fogli"),
+                ("immagine", "meme", "meme"),
+                ("immagine", "illustrazioni", "illustrazioni"),
+            ]
+            for command, kind, target in cases:
+                with self.subTest(command=command, kind=kind):
+                    with (
+                        mock.patch.object(images, "drafts", return_value=drafts),
+                        mock.patch.object(images, "generate") as drawn,
+                    ):
+                        self.run_quietly([command, kind, "piano", str(prompt)])
+                    drawn.assert_called_once_with("a meme", [], "piano", drafts / target)
+            self.assertFalse(engine.run(["image", "posters", "x", str(prompt)], CONTENT, OUT))
+
+    def test_expressions_and_its_alias_cut_the_sheet(self) -> None:
+        for name in ("expressions", "espressioni"):
+            with self.subTest(name=name):
+                with mock.patch.object(outfit, "expressions") as cut:
+                    self.run_quietly([name, "sheet.png", "base", "1"])
+                cut.assert_called_once_with(Path("sheet.png"), "base", 1)
+
+    def test_reference_and_its_alias_rewrite_the_reference(self) -> None:
+        for name in ("reference", "riferimento"):
+            with self.subTest(name=name):
+                with mock.patch.object(engine, "write_reference") as written:
+                    self.run_quietly([name])
+                written.assert_called_once_with()
+
+    def test_the_usage_names_the_english_commands_and_the_aliases(self) -> None:
+        for command in ("reference", "loudness", "illustration", "image", "expressions"):
+            with self.subTest(command=command):
+                self.assertIn(f"\n    {command} ", engine.USAGE)
+        for older in engine.ALIASES:
+            with self.subTest(alias=older):
+                self.assertIn(older, engine.USAGE)
 
 
 class SplitCommandLineTest(unittest.TestCase):
-    """La riga di comando divisa (#410): il motore conosce solo i suoi comandi; quelli della
-    pubblicazione li aggiunge il progetto, che allarga la riga di comando (run, options)."""
+    """The split command line: the engine knows only its own commands; those of the publishing
+    are added by the project, which extends the command line (run, options)."""
 
     def test_the_engine_does_not_know_the_commands_of_the_publishing(self) -> None:
         for argv in (["queue", "2026-11-20", "2026-11-26"], ["calendar", "2026-11-20"], ["studio"]):
@@ -88,12 +181,12 @@ class SplitCommandLineTest(unittest.TestCase):
         self.assertEqual(stop.exception.code, engine.USAGE)
 
     def test_an_unknown_option_stays_among_the_arguments_for_the_project(self) -> None:
-        args, content, out = engine.options(["published", "--pulisci", "--esempio"])
-        self.assertEqual((args, content, out), (["published", "--pulisci"], EXAMPLES, EXAMPLES))
+        args, content, out = engine.options(["published", "--clean", "--example"])
+        self.assertEqual((args, content, out), (["published", "--clean"], EXAMPLES, EXAMPLES))
 
 
 class StateCommandTest(unittest.TestCase):
-    """`approve` e `mark-published` (#408) su un content/ senza git: spostano e dicono cosa."""
+    """`approve` and `mark-published` on a content/ without git: they move and say what."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -111,15 +204,15 @@ class StateCommandTest(unittest.TestCase):
 
     def test_approve_then_mark_published_move_the_post_and_say_so(self) -> None:
         self.assertEqual(
-            self.run_command("approve", "00000000001"), "00000000001: spostato in approvati/\n"
+            self.run_command("approve", "00000000001"), "00000000001: moved to approvati/\n"
         )
         self.assertEqual(
             self.run_command("approve", "00000000001"),
-            "00000000001: è già in approvati/, niente da fare\n",
+            "00000000001: already in approvati/, nothing to do\n",
         )
         self.assertEqual(
             self.run_command("mark-published", "00000000001"),
-            "00000000001: spostato in pubblicati/\n",
+            "00000000001: moved to pubblicati/\n",
         )
         self.assertTrue((self.content / "pubblicati/00000000001").is_dir())
 
@@ -127,13 +220,13 @@ class StateCommandTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             self.run_command("mark-published", "00000000002")
         self.assertTrue(
-            stop.exception.code.startswith("00000000002: non c'è in nessuno stato di "),
+            stop.exception.code.startswith("00000000002: not in any state of "),
             stop.exception.code,
         )
         self.assertTrue((self.content / "bozze/00000000001").is_dir())
 
     def test_an_unsafe_post_id_stops_before_moving_anything(self) -> None:
-        # «""» spostava tutta la cartella delle bozze, «..» e «../bozze/x» uscivano dallo stato.
+        # «""» moved the whole drafts folder, «..» and «../bozze/x» left the state.
         write_post(self.content, "00000000002", "approvati")
         before = sorted(self.content.rglob("*"))
         for command in ("approve", "mark-published"):
@@ -143,13 +236,13 @@ class StateCommandTest(unittest.TestCase):
                         self.run_command(command, name)
                     self.assertEqual(
                         stop.exception.code,
-                        f"«{name}» non è un identificativo di post: serve un nome di cartella di "
-                        "lettere, cifre, «.», «_» e «-», che comincia con una lettera o una cifra",
+                        f"«{name}» is not a post identifier: it needs a folder name of letters, "
+                        "digits, «.», «_» and «-», starting with a letter or a digit",
                     )
                     self.assertEqual(sorted(self.content.rglob("*")), before)
 
     def test_a_move_not_saved_stops_with_a_failure(self) -> None:
-        unsaved = states.Move(self.content / "approvati/00000000001", True, "push: rifiutato")
+        unsaved = states.Move(self.content / "approvati/00000000001", True, "push: rejected")
         with (
             mock.patch.object(states, "approve", lambda *a: unsaved),
             self.assertRaises(SystemExit) as stop,
@@ -157,5 +250,5 @@ class StateCommandTest(unittest.TestCase):
             self.run_command("approve", "00000000001")
         self.assertEqual(
             stop.exception.code,
-            "00000000001: spostato in approvati/, ma non salvato (push: rifiutato): salvalo a mano",
+            "00000000001: moved to approvati/, but not saved (push: rejected): save it by hand",
         )

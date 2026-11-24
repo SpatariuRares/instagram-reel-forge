@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=1080, height=1350">
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
-    <!-- Token del marchio: build.py li copia dal file di `tokens` del brand pack (brand.toml) -->
+    <!-- Brand tokens: the engine copies them from the `tokens` file of the brand pack (brand.toml) -->
     <link rel="stylesheet" href="assets/tokens.css">
-    <!-- Pile dei font, reset e marchio, comuni ai formati: build.py li copia da social/assets/base.css -->
+    <!-- Font stacks, reset and brand, shared by the formats: the engine copies them from its base.css -->
     <link rel="stylesheet" href="assets/base.css">
-    <!-- Le misure della copertina che dipendono dal post: le scrive il brand pack, o build.py senza -->
+    <!-- The measures of the cover that depend on the post: the brand pack writes them, or the engine without -->
     <link rel="stylesheet" href="assets/cover.css">
     <style>
       @font-face {
@@ -31,10 +31,10 @@
         color: var(--color-text);
         font-family: var(--font-body);
       }
-      /* Le regole comuni ai blocchi del carosello (social/blocks/): quelle di un blocco solo stanno
-         nel suo carousel.css, che build.py mette qui sotto dentro :where([data-block="…"]), così
-         valgono solo nelle sue slide e con la loro specificità. */
-      /* Margini da 96 px: la griglia del profilo taglia ai lati i post 4:5. */
+      /* The rules shared by the blocks of the carousel: those of a single block live in its
+         carousel.css, which the engine puts below inside :where([data-block="…"]), so they hold
+         only in its slides and with their specificity. */
+      /* 96 px margins: the profile grid crops the 4:5 posts on the sides. */
       .slide {
         position: absolute;
         inset: 0;
@@ -44,7 +44,7 @@
         justify-content: space-between;
         overflow: hidden;
       }
-      /* I fondi (`theme` di una slide): lime, chiaro, nero, tenue. */
+      /* The backgrounds (`theme` of a slide): lime, chiaro, nero, tenue. */
       .slide--lime {
         background: var(--color-accent);
       }
@@ -65,7 +65,7 @@
         --mark-outline: var(--color-accent);
         --mark-fill: var(--color-action);
       }
-      /* In alto il marchio e il numero della slide, «n/N». */
+      /* At the top the brand and the number of the slide, «n/N». */
       .top {
         display: flex;
         justify-content: space-between;
@@ -90,7 +90,7 @@
         border-radius: 999px;
         border: 3px solid currentColor;
       }
-      /* La foglia del marchio, enorme e sbiadita, come texture di fondo. */
+      /* The leaf of the mark, huge and faded, as a background texture. */
       .ghost {
         position: absolute;
         width: 760px;
@@ -129,17 +129,16 @@
         flex-direction: column;
         gap: 32px;
       }
-      /* L'aggancio delle copertine. */
+      /* The hook of the covers. */
       .hook {
-        /* Da assets/cover.css: più piccolo per gli agganci lunghi, che non vanno oltre tre righe. */
+        /* From assets/cover.css: smaller for long hooks, which do not go past three lines. */
         font-size: var(--hook-size, 100px);
-        /* Abbastanza larga perché il riquadro della città, se va a capo, non copra le aste della
-           riga sopra. */
+        /* Wide enough that a highlighted box, if it wraps, does not cover the ascenders of the
+           line above. */
         line-height: 1;
       }
-      /* La grafica delle copertine: la sagoma del brand pack dove la mette la sua composizione,
-         anche fuori dal bordo o sotto la scritta. Il brand pack ne scrive le misure in
-         assets/cover.css. */
+      /* The art of the covers: the brand pack shape where its composition puts it, even past the
+         edge or under the lettering. The brand pack writes its measures in assets/cover.css. */
       .art-frame {
         position: absolute;
         left: var(--art-x, 96px);
@@ -147,15 +146,15 @@
         width: var(--art-w, 888px);
         aspect-ratio: var(--art-ratio);
       }
-      /* Scura sul lime; più chiara dove la copre la scritta, perché il testo nero resti
-         leggibile. */
+      /* Dark on the lime; lighter where the lettering covers it, so the black text stays
+         readable. */
       .art-shape {
         position: absolute;
         inset: 0;
         background: var(--art-color, var(--lime-900));
         mask: url('assets/art.svg') center / 100% 100% no-repeat;
       }
-      /* In fondo alle copertine: «Scorri» e l'adesivo sulla stessa riga. */
+      /* At the bottom of the covers: the swipe hint and the sticker on the same line. */
       .foot {
         display: flex;
         justify-content: space-between;
@@ -181,7 +180,7 @@
       .title {
         font-size: 104px;
       }
-      /* La card inclinata: col testo, con la lista o con la cifra. */
+      /* The tilted card: with the text, the list or the figure. */
       .card {
         padding: 48px;
         border-radius: 24px;
@@ -199,13 +198,13 @@
       .slide--ink .card {
         color: var(--color-text);
       }
-      /* La presentatrice (social/assets/brand/presentatrice, una PNG per posa). */
+      /* The presenter (from the brand pack, one PNG per pose). */
       .presenter {
         flex: none;
         height: 560px;
       }
-      /* La presentatrice accanto alla card, a destra o (`stage--left`) a sinistra; a destra si
-         specchia, perché le pose guardano e indicano verso destra, cioè verso la card. */
+      /* The presenter beside the card, on the right or (`stage--left`) on the left; on the right
+         she is mirrored, because the poses look and point to the right, towards the card. */
       .stage {
         display: flex;
         align-items: flex-end;
@@ -221,7 +220,7 @@
       .stage:not(.stage--left) .presenter {
         transform: scaleX(-1);
       }
-      /* L'invito e la presentatrice che festeggia, sulla stessa riga. */
+      /* The call to action and the presenter cheering, on the same line. */
       .end-row {
         display: flex;
         justify-content: space-between;
@@ -230,7 +229,7 @@
       .end-row .presenter {
         height: 600px;
       }
-      /* Le chiusure: l'invito, il «seguici» e la mappa che arriva. */
+      /* The closings: the call to action, the «follow us» and what comes next. */
       .cta {
         font-size: 128px;
       }
@@ -255,10 +254,10 @@
         font-size: 32px;
         color: var(--color-text-secondary);
       }
-      /* blocchi */
+      /* blocks */
       :where([data-block="copertina"]) {
-        /* La copertina: marchio in alto, la grafica del brand pack dove la mette la sua composizione
-           sotto l'aggancio, la presentatrice che saluta, «Scorri» e l'adesivo in fondo. */
+        /* The cover: brand at the top, the brand pack art where its composition puts it under the
+           hook, the presenter waving, the swipe hint and the sticker at the bottom. */
         .body {
           position: relative;
         }
@@ -289,7 +288,7 @@
         .body {
           position: relative;
         }
-        /* Accanto a una lista la card è stretta: testo e figura più piccoli. */
+        /* Beside a list the card is narrow: text and figure smaller. */
         .stage .list {
           padding: 40px;
           gap: 18px;
@@ -298,9 +297,9 @@
         .stage:has(.list) .presenter {
           height: 470px;
         }
-        /* Un'espressione a mezzo busto (`stage--bust`): sotto la card, che prende tutta la larghezza,
-           tagliata in vita dal bordo della slide. Non si specchia: i suoi segni (un punto di domanda,
-           una batteria) si leggerebbero al contrario. */
+        /* A half-length expression (`stage--bust`): under the card, which takes the whole width, cut
+           at the waist by the edge of the slide. It is not mirrored: its marks (a question mark, a
+           battery) would read backwards. */
         .stage--bust {
           flex-direction: column;
           align-items: stretch;
@@ -318,7 +317,7 @@
           right: auto;
           left: 0;
         }
-        /* La card ha un contenuto solo: il testo, la lista, la cifra o l'illustrazione. */
+        /* The card has a single content: the text, the list, the figure or the illustration. */
         .list {
           display: flex;
           flex-direction: column;
@@ -337,7 +336,7 @@
           width: 52px;
           text-align: center;
         }
-        /* Una cifra della ricerca al posto del testo: enorme, con cosa conta e la fonte. */
+        /* A research figure in place of the text: huge, with what it counts and the source. */
         .figure-card {
           display: flex;
           flex-direction: column;
@@ -357,7 +356,7 @@
           font-size: 28px;
           opacity: 0.7;
         }
-        /* Un'illustrazione al posto del testo: il disegno, sul bianco come la card, e la didascalia. */
+        /* An illustration in place of the text: the drawing, on white like the card, and the caption. */
         .illustration-card {
           display: flex;
           flex-direction: column;
@@ -379,11 +378,11 @@
         }
       }
       :where([data-block="immagine"]) {
-        /* L'immagine a tutta larghezza: il marchio con l'etichetta, piccoli, poi il titolo e l'immagine,
-           che prende tutto lo spazio che resta. Esce dai margini fino a 34 px dal bordo: la griglia del
-           profilo taglia 34 px per lato dei post 4:5 (1080 px su 1012), e lì l'immagine si vede ancora
-           intera. Il titolo breve (blocks/immagine) sta su una riga; uno largo, tutto maiuscolo, va a capo
-           e l'immagine si stringe, invece di uscire dal bordo. */
+        /* The full-width image: the brand with the tag, small, then the title and the image, which
+           takes all the space left. It goes out of the margins up to 34 px from the edge: the profile
+           grid crops 34 px per side of the 4:5 posts (1080 px of 1012), and there the image is still seen
+           whole. The short title (blocks/immagine) fits on one line; a wide one, all caps, wraps and the
+           image shrinks, instead of going past the edge. */
         &.slide {
           justify-content: flex-start;
           gap: 36px;
@@ -421,7 +420,7 @@
         .body {
           position: relative;
         }
-        /* La foglia del marchio in alto a destra. */
+        /* The leaf of the mark at the top right. */
         .ghost {
           right: -280px;
           top: -240px;
@@ -435,17 +434,17 @@
     </style>
   </head>
   <body>
-    <!-- Il marchio del brand pack, disegnato una volta: i colori vengono da --mark-outline e --mark-fill. -->
+    <!-- The brand pack mark, drawn once: the colours come from --mark-outline and --mark-fill. -->
     <svg data-hf-id="hf-p3r6" width="0" height="0" style="position: absolute" aria-hidden="true">
       <symbol id="mark" viewBox="0 0 32 32">
         <rect x="4" y="4" width="24" height="24" rx="6" fill="var(--mark-fill)" stroke="var(--mark-outline)" stroke-width="2" />
       </symbol>
     </svg>
-    <!-- Una slide al secondo: build.py ci mette i blocchi del post nel loro ordine, poi riscrive
-         data-start, i numeri «n/N» e la durata. -->
+    <!-- One slide per second: the engine puts the blocks of the post here in their order, then
+         rewrites data-start, the numbers «n/N» and the duration. -->
     <div data-hf-id="hf-xfj9" id="root" data-composition-id="main" data-start="0" data-duration="7" data-width="1080" data-height="1350">
-      <!-- blocchi -->
-      <!-- 1. Copertina: la grafica del brand pack, poi l'aggancio, su lime acido. -->
+      <!-- blocks -->
+      <!-- 1. Cover: the brand pack art, then the hook, on acid lime. -->
       <section data-block="copertina" data-hf-id="hf-49kf" id="p1" class="slide slide--lime clip" data-start="0" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-sijt" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
@@ -518,7 +517,7 @@
           </div>
         </div>
       </section>
-      <!-- Immagine: a tutta larghezza, col titolo su una riga; come prima slide, la copertina. -->
+      <!-- Image: full width, with the title on one line; as the first slide, the cover. -->
       <section data-block="immagine" data-hf-id="hf-m3k1" class="slide slide--ink clip" data-start="5" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-m3k2" class="top">
           <div data-hf-id="hf-m3k3" class="lead">
@@ -530,7 +529,7 @@
         <h2 data-hf-id="hf-m3ka" class="title display">Una figura del post</h2>
         <img data-hf-id="hf-m3kb" class="picture" src="assets/illustrations/figura.png" alt="">
       </section>
-      <!-- Chiusura: seguire la pagina. -->
+      <!-- Closing: follow the page. -->
       <section data-block="chiusura" data-hf-id="hf-vfs0" id="end" class="slide slide--soft clip" data-start="6" data-duration="1" data-track-index="0">
         <svg data-hf-id="hf-y56j" class="ghost mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0cke" href="#mark" /></svg>
         <div data-hf-id="hf-9rms" class="top">
@@ -551,7 +550,7 @@
       </section>
     </div>
     <script>
-      // Slide ferme: il carosello si fotografa a metà di ogni secondo.
+      // Still slides: the carousel is captured halfway through each second.
       window.__timelines['main'] = gsap.timeline({ paused: true });
     </script>
   </body>

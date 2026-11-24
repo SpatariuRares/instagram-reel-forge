@@ -1,11 +1,12 @@
-"""Il confine del motore (#407, #410, #411): il pacchetto reelforge, coi suoi blocchi, formati,
-esempi e asset, non sa niente di un progetto che lo usa. Non nomina l'Italia, le regioni o il
-Registro (erano di Auxio, il primo progetto), non importa niente fuori da sé e dalla libreria
-standard (tranne le dipendenze in più di outfit), e importarlo non ha effetti: la configurazione
-si legge al primo uso, non all'import, e non dipende dalla cartella da cui lo si importa.
+"""The engine boundary: the reelforge package, with its blocks, formats, examples and assets,
+knows nothing of a project that uses it. It does not name the country, the regions or the company
+registry of the first project that used it, it imports nothing outside itself and the standard
+library (except the extra dependencies of outfit), and importing it has no side effects: the
+configuration is read on first use, not on import, and does not depend on the folder it is
+imported from.
 
-Dall'altra parte del confine, che un progetto importi solo l'API pubblica (reelforge.api) lo
-controlla il progetto (per Auxio social/tests/test_boundary.py)."""
+On the other side of the boundary, that a project imports only the public API (reelforge.api) is
+checked by the project itself."""
 
 import ast
 import re
@@ -16,9 +17,10 @@ import unittest
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "src" / "reelforge"
-# Le dipendenze in più di outfit.py (`instagram-reel-forge[outfit]`), importate solo lì dentro.
+# The extra dependencies of outfit.py (`instagram-reel-forge[outfit]`), imported only in there.
 EXTRAS = {"numpy", "PIL"}
-# L'Italia (anche «italiana», «Italy»), le regioni (anche «regione», `region_key`) e il Registro.
+# The country of the first project (in English or Italian, any inflection), the regions (also
+# `region_key`) and its company registry.
 PROJECT_WORDS = re.compile(r"itali|italy|region|registro", re.IGNORECASE)
 
 
@@ -27,9 +29,9 @@ def _top(module: str) -> str:
 
 
 def imported(source: str, package: str = "") -> list[str]:
-    """I moduli che `source` importa, coi relativi risolti dentro `package` (il pacchetto del
-    file, vuoto per un modulo in cima). `from x import y` conta come `x.y`: y può essere un
-    modulo."""
+    """The modules `source` imports, with the relative ones resolved inside `package` (the
+    file's package, empty for a top-level module). `from x import y` counts as `x.y`: y may be a
+    module."""
     found = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
@@ -45,18 +47,18 @@ def imported(source: str, package: str = "") -> list[str]:
 
 
 def outside_imports(source: str, package: str = "reelforge") -> list[str]:
-    """Gli import di un file del motore che escono dal motore e dalla libreria standard."""
+    """The imports of an engine file that go outside the engine and the standard library."""
     allowed = set(sys.stdlib_module_names) | {"reelforge"} | EXTRAS
     return [m for m in imported(source, package) if _top(m) not in allowed]
 
 
 def _package(path: Path) -> str:
-    """Il pacchetto di un file del motore, per risolvere i suoi import relativi."""
+    """The package of an engine file, to resolve its relative imports."""
     return ".".join(("reelforge", *path.relative_to(PACKAGE).parent.parts))
 
 
 def engine_files() -> list[Path]:
-    """Tutti i file del motore: il pacchetto coi suoi blocchi, formati, esempi e asset."""
+    """All the engine files: the package with its blocks, formats, examples and assets."""
     return [
         path
         for path in sorted(PACKAGE.rglob("*"))
@@ -93,7 +95,7 @@ class EngineBoundaryTest(unittest.TestCase):
                 self.assertEqual([m for m in found if _top(m) in EXTRAS], [])
 
     def test_importing_the_engine_reads_no_config_and_has_no_side_effects(self) -> None:
-        # Da una cartella senza reelforge.toml sopra: la configurazione si legge al primo uso.
+        # From a folder with no reelforge.toml above it: the configuration is read on first use.
         with tempfile.TemporaryDirectory() as away:
             done = subprocess.run(
                 [sys.executable, "-c", "import reelforge.api, reelforge.cli"],
@@ -107,11 +109,12 @@ class EngineBoundaryTest(unittest.TestCase):
 
 
 class BoundaryCheckerTest(unittest.TestCase):
-    """Il controllo del confine si accorge di un import che lo attraversa."""
+    """The boundary check notices an import that crosses it."""
 
     def test_an_import_of_a_project_from_the_engine_is_caught(self) -> None:
         self.assertEqual(
-            outside_imports("from auxio.names import POST_NAME\n"), ["auxio.names.POST_NAME"]
+            outside_imports("from myproject.names import POST_NAME\n"),
+            ["myproject.names.POST_NAME"],
         )
         self.assertEqual(outside_imports("import publishing.queue\n"), ["publishing.queue"])
         self.assertEqual(outside_imports("import build\n"), ["build"])

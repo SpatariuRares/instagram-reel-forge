@@ -1,11 +1,13 @@
-/* Le regole comuni a tutti i modelli, copiate da build.py sync in assets/base.css: le pile dei
-   font (dal brand pack), il reset, il titolo e il marchio. Restano nello <style> di ogni modello:
-   - i @font-face, perché hyperframes render incorpora come data URI solo i font dichiarati lì;
-   - le regole che pareggiano in specificità con una del modello (.ghost.mark con
-     .slide--ink .mark), che qui verrebbero prima e perderebbero. */
-/* Nei token le pile hanno font di sistema di riserva che il renderer non ha: qui solo i file
-   dei @font-face dei modelli. */
-/* pile dei font */
+/* The rules shared by all the models, copied by the engine into assets/base.css: the font
+   stacks (from the brand pack), the reset, the title and the brand. These stay in the <style> of
+   each model:
+   - the @font-face rules, because hyperframes render embeds as data URIs only the fonts declared
+     there;
+   - the rules that tie in specificity with one of the model (.ghost.mark with
+     .slide--ink .mark), which here would come first and lose. */
+/* In the tokens the stacks have system fallback fonts the renderer does not have: here only
+   the files of the @font-face rules of the models. */
+/* font stacks */
 * {
   margin: 0;
   padding: 0;
@@ -23,7 +25,7 @@
   letter-spacing: -0.02em;
   line-height: 0.92;
 }
-/* Il marchio: i due colori del logo del brand pack, il contorno e il riempimento. */
+/* The brand: the two colours of the brand pack logo, the outline and the fill. */
 .mark {
   --mark-outline: var(--color-action);
   --mark-fill: var(--color-accent);

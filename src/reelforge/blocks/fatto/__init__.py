@@ -1,5 +1,4 @@
-"""Fatto: un fatto della ricerca in grande, come una citazione, con la sua fonte. Solo nel
-carosello."""
+"""Fatto («fact»): a research fact in large type, like a quote, with its source. Carousel only."""
 
 from .. import Block
 

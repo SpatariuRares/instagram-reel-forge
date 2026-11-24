@@ -1,17 +1,17 @@
-"""I fatti di un post (#404): facts.json dalla fonte del suo tipo di post (reelforge.toml).
+"""The facts of a post: facts.json from the source of its post type (reelforge.toml).
 
-La fonte è un comando del progetto: il motore lo lancia dalla radice del progetto con
-l'identificativo del post in fondo, legge su stdout i fatti in JSON e ne controlla il **nucleo**:
-`name`, `research[]` di `{fact, url}`, e i facoltativi `site`, `photos[]` (URL) e il profilo
-Instagram (`instagram`, `instagram_site` di `{handle, url}`). I campi in più che leggono i blocchi
-e i modelli del brand pack li dichiara il brand pack, col loro tipo (`[facts]` di brand.toml,
-brand.py, #407): se ci sono, il motore controlla anche quelli. Quelli che nessuno dichiara passano
-senza controllo. Un tipo senza fonte parte coi fatti vuoti.
+The source is a command of the project: the engine runs it from the project root with the post
+identifier appended, reads the facts as JSON on stdout and checks their **core**: `name`,
+`research[]` of `{fact, url}`, and the optional `site`, `photos[]` (URLs) and the Instagram
+profile (`instagram`, `instagram_site` of `{handle, url}`). The extra fields read by the blocks
+and the models of the brand pack are declared by the brand pack, with their type (`[facts]` of
+brand.toml, brand.py): if present, the engine checks those too. Those nobody declares pass
+unchecked. A type without a source starts with empty facts.
 
-Quello che la ricerca aggiunge a mano (`research`, `instagram_site`) resta da un facts.json di
-prima. Un post nuovo comincia tra le bozze; uno già scritto si riscrive nella cartella del suo
-stato. Se il comando fallisce, il JSON è rotto o manca un campo del nucleo, `FactsError` e nessun
-file scritto.
+What the research adds by hand (`research`, `instagram_site`) is kept from a previous facts.json.
+A new post starts among the drafts; one already written is rewritten in the folder of its state.
+If the command fails, the JSON is broken or a core field is missing, `FactsError` and no file
+written.
 """
 
 import json
@@ -24,28 +24,29 @@ from types import MappingProxyType
 from .config import Config
 
 FILE = "facts.json"
-# I campi che la ricerca scrive a mano in facts.json: una fonte che riscrive i fatti non li perde.
+# The fields the research writes by hand in facts.json: a source that rewrites the facts keeps
+# them.
 KEPT = ("research", "instagram_site")
-# Quanto può durare la fonte, in secondi: una può chiedere a un'API.
+# How long the source may take, in seconds: one may ask an API.
 TIMEOUT = 300
-# Un identificativo sicuro come nome di cartella e come argomento: lettere, cifre, «.», «_» e
-# «-», senza «/», e non comincia con un punto («.», «..», file nascosti) o un trattino (un'opzione).
+# A safe identifier as a folder name and as an argument: letters, digits, «.», «_» and «-», with
+# no «/», not starting with a dot («.», «..», hidden files) or a dash (an option).
 POST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
 class FactsError(Exception):
-    """I fatti non si scrivono: il messaggio dice perché, e non è stato scritto niente."""
+    """The facts cannot be written: the message says why, and nothing was written."""
 
 
-# I tipi dei campi in più che un brand pack può dichiarare, e cosa vogliono dire.
+# The types of the extra fields a brand pack can declare, and what they mean.
 FIELD_TYPES = {
-    "string": "una stringa o null",
-    "strings": "un elenco di stringhe",
-    "boolean": "true o false",
-    "points": "un elenco di punti [x, y]",
-    "mapping": "una tabella di stringhe (o null)",
+    "string": "a string or null",
+    "strings": "a list of strings",
+    "boolean": "true or false",
+    "points": "a list of points [x, y]",
+    "mapping": "a table of strings (or null)",
 }
-# I campi del nucleo: un brand pack non li dichiara di nuovo.
+# The core fields: a brand pack does not declare them again.
 CORE = ("name", "research", "site", "photos", "instagram", "instagram_site")
 
 
@@ -55,15 +56,16 @@ def write(
     post_id: str,
     fields: Mapping[str, str] = MappingProxyType({}),
 ) -> Path:
-    """Scrive facts.json del post `post_id` di tipo `post_type` e ne restituisce il percorso; i
-    campi in più dichiarati dal brand pack (`fields`, nome e tipo) si controllano col nucleo."""
+    """Writes the facts.json of the post `post_id` of type `post_type` and returns its path; the
+    extra fields declared by the brand pack (`fields`, name and type) are checked with the
+    core."""
     if problem := post_id_problem(post_id):
         raise FactsError(problem)
     declared = config.post_types.get(post_type)
     if declared is None:
-        names = ", ".join(config.post_types) or "nessuno"
+        names = ", ".join(config.post_types) or "none"
         raise FactsError(
-            f"«{post_type}» non è un tipo di post di {config.root / 'reelforge.toml'} "
+            f"«{post_type}» is not a post type of {config.root / 'reelforge.toml'} "
             f"(post_types: {names})"
         )
     target = _folder(config, post_id) / FILE
@@ -79,18 +81,18 @@ def write(
 
 
 def post_id_problem(post_id: str) -> str | None:
-    """Perché `post_id` non è un identificativo di post sicuro (POST_ID), o None se lo è: lo
-    controllano anche approve e mark-published (states.py) prima di toccare una cartella."""
+    """Why `post_id` is not a safe post identifier (POST_ID), or None if it is: approve and
+    mark-published (states.py) check it too before touching a folder."""
     if POST_ID.fullmatch(post_id):
         return None
     return (
-        f"«{post_id}» non è un identificativo di post: serve un nome di cartella di lettere, "
-        "cifre, «.», «_» e «-», che comincia con una lettera o una cifra"
+        f"«{post_id}» is not a post identifier: it needs a folder name of letters, digits, «.», "
+        "«_» and «-», starting with a letter or a digit"
     )
 
 
 def _folder(config: Config, post_id: str) -> Path:
-    """La cartella del post, in quella del suo stato; un post nuovo tra le bozze."""
+    """The folder of the post, inside the folder of its state; a new post among the drafts."""
     for state in config.states:
         if (folder := config.content / state / post_id).is_dir():
             return folder
@@ -100,8 +102,8 @@ def _folder(config: Config, post_id: str) -> Path:
 def _from_source(
     command: tuple[str, ...], post_type: str, post_id: str, root: Path, fields: Mapping[str, str]
 ) -> dict:
-    """I fatti scritti dalla fonte, col nucleo controllato."""
-    source = f"la fonte dei fatti di «{post_type}»"
+    """The facts written by the source, with the core checked."""
+    source = f"the facts source of «{post_type}»"
     shown = " ".join((*command, post_id))
     try:
         done = subprocess.run(
@@ -113,56 +115,57 @@ def _from_source(
             timeout=TIMEOUT,
         )
     except OSError as error:
-        raise FactsError(f"{source} non parte: {shown} ({error})") from error
+        raise FactsError(f"{source} does not start: {shown} ({error})") from error
     except subprocess.TimeoutExpired as error:
-        raise FactsError(f"{source} non ha finito in {TIMEOUT} s: {shown}") from error
+        raise FactsError(f"{source} did not finish in {TIMEOUT} s: {shown}") from error
     if done.returncode != 0:
-        said = done.stderr.strip() or f"uscita {done.returncode}, senza messaggio"
-        raise FactsError(f"{source} si è fermata ({shown}):\n{said}")
+        said = done.stderr.strip() or f"exit {done.returncode}, without a message"
+        raise FactsError(f"{source} stopped ({shown}):\n{said}")
     try:
         facts = json.loads(done.stdout)
     except json.JSONDecodeError as error:
-        raise FactsError(f"{source} non scrive JSON valido ({error})") from error
+        raise FactsError(f"{source} does not write valid JSON ({error})") from error
     if not isinstance(facts, dict):
-        raise FactsError(f"{source} non scrive un oggetto JSON")
+        raise FactsError(f"{source} does not write a JSON object")
     if problem := core_problem(facts) or field_problem(facts, fields):
-        raise FactsError(f"i fatti scritti dalla fonte di «{post_type}» non vanno: {problem}")
+        raise FactsError(f"the facts written by the source of «{post_type}» are wrong: {problem}")
     return facts
 
 
 def core_problem(facts: dict) -> str | None:
-    """Cosa non va nel nucleo dei fatti, col campo; None se torna."""
+    """What is wrong in the core of the facts, with the field; None if it holds."""
 
     def text(value: object) -> bool:
         return isinstance(value, str) and bool(value.strip())
 
     if not text(facts.get("name")):
-        return "manca name, il nome, una stringa non vuota"
+        return "name is missing, the name, a non-empty string"
     research = facts.get("research")
     if not isinstance(research, list):
-        return "manca research, l'elenco dei fatti con la fonte (anche vuoto)"
+        return "research is missing, the list of facts with their source (even empty)"
     for n, found in enumerate(research):
         for key in ("fact", "url"):
             if not isinstance(found, dict) or not text(found.get(key)):
-                return f"research[{n}].{key} manca o non è una stringa"
+                return f"research[{n}].{key} is missing or not a string"
     if "site" in facts and not text(facts["site"]):
-        return "site è l'indirizzo del sito, una stringa"
+        return "site is the address of the website, a string"
     photos = facts.get("photos", [])
     if not isinstance(photos, list) or not all(text(photo) for photo in photos):
-        return "photos è un elenco di URL"
+        return "photos is a list of URLs"
     if facts.get("instagram") is not None and not text(facts["instagram"]):
-        return "instagram è il profilo Instagram, una stringa o null"
+        return "instagram is the Instagram profile, a string or null"
     if "instagram_site" in facts:
         profile = facts["instagram_site"]
         for key in ("handle", "url"):
             if not isinstance(profile, dict) or not text(profile.get(key)):
-                return f"instagram_site.{key} manca o non è una stringa"
+                return f"instagram_site.{key} is missing or not a string"
     return None
 
 
 def field_problem(facts: dict, fields: Mapping[str, str]) -> str | None:
-    """Cosa non va nei campi in più dichiarati dal brand pack (`fields`, nome e tipo), col campo;
-    None se torna. Un campo dichiarato che manca va bene: ogni tipo di post ha i suoi."""
+    """What is wrong in the extra fields declared by the brand pack (`fields`, name and type),
+    with the field; None if it holds. A declared field that is missing is fine: every post type
+    has its own."""
 
     def text(value: object) -> bool:
         return isinstance(value, str) and bool(value.strip())
@@ -187,5 +190,5 @@ def field_problem(facts: dict, fields: Mapping[str, str]) -> str | None:
     }
     for name, kind in fields.items():
         if name in facts and not valid[kind](facts[name]):
-            return f"{name} è {FIELD_TYPES[kind]}, come lo dichiara il brand pack"
+            return f"{name} is {FIELD_TYPES[kind]}, as the brand pack declares it"
     return None

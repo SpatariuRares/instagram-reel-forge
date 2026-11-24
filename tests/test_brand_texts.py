@@ -1,7 +1,7 @@
-"""La parte testuale del brand pack (#405): la tabella `[texts]` di brand.toml dà hashtag, chiusura
-della didascalia, emoji, frasi da evitare e voce, e può aggiungere regole sue. I test usano un
-brand pack finto, senza nessun testo del progetto: il motore non ne deve aggiungere di suoi. La
-didascalia la compone il modello del post (qui la scheda del brand pack di prova)."""
+"""The text side of the brand pack: the `[texts]` table of brand.toml gives the hashtags, the
+caption closing, the emoji, the phrases to avoid and the voice, and can add rules of its own. The
+tests use a fake brand pack, with none of the project's texts: the engine must not add any of its
+own. The caption is composed by the post's model (here the card model of the test brand pack)."""
 
 import json
 import sys
@@ -17,7 +17,7 @@ from reelforge.texts import EMOJI
 
 from .examples import write_post
 
-# Il brand pack finto: una pagina di ricette, niente del brand pack di prova.
+# The fake brand pack: a recipe page, nothing of the test brand pack.
 FAKE = """\
 [texts]
 hashtags = ["#ricette", "#cucinadicasa"]
@@ -26,13 +26,14 @@ emoji = true
 avoid = ["il libro esce domani"]
 voice = "voce.md"
 """
-# Quello che il motore non deve mai scrivere da solo: è del brand pack di prova (e di Auxio).
+# What the engine must never write on its own: it belongs to the test brand pack (and to the
+# first project that used the engine).
 PROJECT_TEXTS = ("#forgia", "#reel", "un post di prova del motore", "#auxio", "auxio.it")
 
 
 def fake_pack(folder: Path, toml: str = FAKE, rules_code: str | None = None) -> Path:
-    """Un brand pack finto in `folder`: brand.toml, la voce e, se c'è, il modulo delle regole
-    (importabile come `fakerules`)."""
+    """A fake brand pack in `folder`: brand.toml, the voice and, if given, the rules module
+    (importable as `fakerules`)."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "brand.toml").write_text(toml)
     (folder / "voce.md").write_text("Del tu, corto.\n")
@@ -48,7 +49,7 @@ class FakePackTest(unittest.TestCase):
         write_post(self.content, "00000000001")
 
     def use(self, toml: str = FAKE, rules_code: str | None = None) -> None:
-        """Il motore usa il brand pack finto al posto di quello del progetto."""
+        """The engine uses the fake brand pack instead of the project's one."""
         pack = brand_texts.load(fake_pack(self.tmp / "brand", toml, rules_code))
         self.enterContext(mock.patch.object(brand_texts, "project", return_value=pack))
 
@@ -81,8 +82,8 @@ class FakePackTest(unittest.TestCase):
         self.assertIn("emoji", problems[0])
 
     def test_a_rule_of_the_pack_changes_the_hashtags_and_checks_the_caption(self) -> None:
-        """Il punto di estensione: un modulo del brand pack con `hashtags` e `caption_problems`,
-        che ricevono i fatti del post."""
+        """The extension point: a brand pack module with `hashtags` and `caption_problems`,
+        which receive the post's facts."""
         code = """\
             def hashtags(facts, hashtags):
                 return [*hashtags, "#vegano"] if facts.get("vegan") else hashtags
