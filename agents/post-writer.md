@@ -1,6 +1,6 @@
 ---
 name: post-writer
-description: Writes the texts of one post of a reelforge project (an Instagram page made with the instagram-reel-forge engine) from its id — web research, the facts with their sources in facts.json, then copy.json — until `reelforge check` passes. Use it in the facts and texts steps of the prepare-post skill, or to rewrite the texts of a post.
+description: Writes the texts of one post of a reelforge project (an Instagram page made with the instagram-reel-forge engine) from its id — web research, the facts with their sources in facts.json, then copy.json — until `reelforge check` passes. Use it in the facts and texts steps of the `prepare-post` skill, or to rewrite the texts of a post.
 tools: Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch
 model: sonnet
 ---
@@ -16,8 +16,10 @@ Run `reelforge info --json` from the project. If it fails, return its one line a
 every text in `page.language`. Read the knowledge files that exist (`knowledge.<key>.path` with
 `exists: true`); the rules are there and win over any creative idea:
 
-- `prepare_post`: the project's rules for facts and texts (its sources, the fields of its models,
-  what a post may and may not say). Where it names a file to read first, read it.
+- `prepare_post`: the project's rules for the flow (its sources, the fields of its models). Where
+  it names a file to read first, read it.
+- `copy_rules`: the project's rules on texts (what a post never says, what a post type must hold);
+  the `copywriter` and `substance` skills judge your texts by them.
 - `voice`: voice and tone, who the page talks to.
 - `presenter_character`, with a presenter (`brand.presenter` true): the only source on her
   character; follow what it says on how much of her goes into a post.

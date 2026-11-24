@@ -26,8 +26,21 @@ Read the knowledge files that exist, and say in one line which of these are decl
 - `prepare_post`: the project's own rules for this flow (where the facts come from, the fields of
   its models, its sources, what follows the approval). **Its rules win over any creative idea and
   over the defaults of this skill**; where it names a file to read first, read it.
-- `voice`, `presenter_character` (only with a presenter), `lessons`, `hook_examples`, `swipe`,
-  `niche`: the post-writer and the critics read them; you need them to judge their answers.
+- `copy_rules`, `voice`, `presenter_character` (only with a presenter), `lessons`,
+  `hook_examples`, `swipe`, `niche`: the `post-writer` agent and the critics read them; you need
+  them to judge their answers.
+- `image_library` (step 5) and `direction_decisions` (step 7).
+
+The folders of a post's work, outside the content folder (for a test post, the same ones under
+`<examples>/<id>/`):
+
+- `<renders>/<id>/plan.md`: the design, scene by scene (step 4);
+- `<renders>/<id>/critique/`: the verdicts of the critiques, `copy.md` (`copywriter`),
+  `substance.md` (`substance`) and `critique.md` (`reel-critic`, with its frames);
+- `<renders>/<id>/direction/direction.md`: the proposals of `director`;
+- `<drafts>/references/`: the blank meme templates of `find-meme`, where `<drafts>` is `bozze/` in
+  the presenter folder (in `folders.brand` without a presenter); the `images` skill reads them
+  there.
 
 The post: look for `<id>/` in the folder of each state (`states.<state>.path`). Found, it is
 rewritten where it is. Not found, it is a new draft: its type is `$1`, or the only key of
@@ -74,14 +87,16 @@ Launch together, without waiting for the user to ask:
   Apply its corrections; if it says to rethink the post, show the user the angle it proposes and
   let them choose.
 - the `find-meme` skill, when the cover can carry a meme (an explainer, above all) and has no
-  approved one yet. Its three proposals go into the design. If the critiques change the hook, run
-  it again on the new hook.
+  approved one yet. Its three proposals go into the design, with their blank templates in
+  `<drafts>/references/`. If the critiques change the hook, run it again on the new hook.
+
+The two critics write their verdicts in `<renders>/<id>/critique/` (`copy.md`, `substance.md`).
 
 After every change to `copy.json` the plugin hook runs `reelforge check`: fix what it lists.
 
 ## 4. The design
 
-Write the design in `<renders>/<id>/project.md`, scene by scene: the block, what is seen, how
+Write the design in `<renders>/<id>/plan.md`, scene by scene: the block, what is seen, how
 long it lasts, which images it needs. A meme goes on the cover, full width. With a cover that can
 take a meme, the design also holds the choice of the cover: the three proposals of `find-meme`
 with their empty templates (send the images to the user), or the cover art of the brand pack.
@@ -92,15 +107,15 @@ what she does in the scene (walks, points inside the image, holds what appears) 
 style touches her; never standing still in a corner in front of the scene, changing pose. The
 poses she needs to move (a two-frame walk, a gesture on the beat) are listed with the images.
 
-Then run the `director` skill on the design (`director project <id>`) and put its proposals in
-`project.md`, next to the scenes they touch. Show the design in chat and **wait for the yes**.
+Then run the `director` skill on the design (`director plan <id>`: it reads that same
+`plan.md`) and put its proposals in `plan.md`, next to the scenes they touch. Show the design in chat and **wait for the yes**.
 
 ## 5. Images and voice
 
 After the yes, ask the `images` skill for every image the design needs (an illustration of a
 slide, the chosen meme, the poses of the presenter) and have each approved before the render: an
-image goes into the post only once approved. Reuse the approved images of `image_library` when
-one fits.
+image goes into the post only once approved. Reuse the approved images of `image_library` (and
+the memes of `meme_library`) when one fits.
 
 When the reel has a spoken voice (the project's rules or the user ask for one), run the `voice`
 skill on the final texts: script, synthesis, the user's ear; its timings place the cuts.
@@ -123,16 +138,17 @@ HyperFrames is `npx hyperframes`.
 ## 7. The review
 
 Look at the snapshots yourself first: readable text, nothing cut, the colours of the brand. Then
-launch together the `reel-critic` skill and `director reel <id>`. If the critic says to redo,
-fix (the text or the model, as it says) and render again until it passes.
+launch together the `reel-critic` skill (verdict in `<renders>/<id>/critique/critique.md`) and
+`director reel <id>` (proposals in `<renders>/<id>/direction/direction.md`). If the critic says to
+redo, fix (the text or the model, as it says) and render again until it passes.
 
 Then show the user the files, the caption, the verdicts of the three critiques (`copywriter`,
 `substance`, `reel-critic`) and the proposals of the director, and **wait for the approval**. The
 director's proposals on a model are applied only after the user's yes; record the answer, yes or
-no and why, where the `director` skill says, so that it does not propose again what is decided.
-With a presenter canon, a new trait of hers is proposed to the user and written in the canon only
-after the yes; when an approved post uses one of her details, add it to what the canon lists as
-already used.
+no and why, in the `direction_decisions` file (the `director` reads it and never writes it), so
+that it does not propose again what is decided. With a `presenter_character` file, a new trait of
+hers is proposed to the user and written there only after the yes; when an approved post uses one
+of her details, add it to what the file lists as already used.
 
 ## 8. Approval: where the flow stops
 

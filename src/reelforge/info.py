@@ -5,7 +5,7 @@ and the states, the page, the post types, the brand pack and the project files o
 
     {
       "info_version": 1,
-      "engine": "0.1.0",
+      "engine": "0.2.0",
       "root": "/abs/project",
       "config": "/abs/project/reelforge.toml",
       "folders": {"content": "/abs/…", "renders": "/abs/…", "examples": "/abs/…",

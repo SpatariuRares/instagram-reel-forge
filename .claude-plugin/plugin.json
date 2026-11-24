@@ -1,7 +1,7 @@
 {
   "name": "instagram-reel-forge",
   "displayName": "Instagram Reel Forge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Reels first, also carousels and single-image posts: Instagram content from copy.json and facts.json, checked as you write it, through the reelforge command.",
   "author": {
     "name": "Spatariu Rares"

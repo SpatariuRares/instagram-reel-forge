@@ -1,6 +1,6 @@
 ---
 name: viral
-description: Find out which reels really work right now in the page's niche, rank them by how far they beat the median of their own account, name the hook formulas and write the project's swipe file with hooks of our own to try. Use it once a month, or when someone asks what to do in the next reels and there is no evidence yet. It is not the critique of our texts (the copywriter skill) nor the reading of our own numbers (the analysis that writes the lessons).
+description: Find out which reels really work right now in the page's niche, rank them by how far they beat the median of their own account, name the hook formulas and write the project's swipe file with hooks of our own to try. Use it once a month, or when someone asks what to do in the next reels and there is no evidence yet. It is not the critique of our texts (the `copywriter` skill) nor the reading of our own numbers (the analysis that writes the lessons).
 argument-hint: "[topic or account to study, optional]"
 ---
 
@@ -121,7 +121,7 @@ For the top three formulas, one hook for a **real upcoming post**: a post among 
 from its `facts.json`. Never "make a reel like this one": a hook that could be said tomorrow, in
 `page.language`. The voice rules apply (`knowledge.voice`), and no claim that is not in a fact with
 its URL. Append them to the swipe file under a last heading, as proposals. Then they go through the
-copywriter skill, which grades them: here you propose, you do not approve.
+`copywriter` skill, which grades them: here you propose, you do not approve.
 
 ## Output
 

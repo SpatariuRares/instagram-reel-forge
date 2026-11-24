@@ -37,7 +37,9 @@ line and go on without it.
 trial post's `<examples>/<post>/reel.mp4`. Next to it are its texts (the `copy.json` of the post,
 in the folder of its state, `states.<state>.path/<post>/`, or next to a trial post) and its
 HyperFrames project (`reel/index.html`, with the times of the scenes in `data-start` and
-`data-duration`). The critique folder is `critique/` next to the reel. Done when you have the
+`data-duration`). The critique folder is `critique/` next to the reel, `<renders>/<post>/critique/`
+(`<examples>/<post>/critique/` for a trial post): the same folder where the `copywriter` and
+`substance` skills write `copy.md` and `substance.md`. Done when you have the
 video, the texts and the start and end of every scene.
 
 ## 2. Measure

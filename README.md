@@ -108,7 +108,7 @@ brand pack instead of the skeleton, and the example source of facts reads them f
 ## Usage
 
 ```sh
-uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.1.0
+uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.2.0
 reelforge                     # the list of the commands
 reelforge init [answers…]     # a new project here, from the answers (see above)
 reelforge info [--json]       # the resolved project, for people or for skills
@@ -153,8 +153,8 @@ are released together with one `v*` tag.
 Install the command and the plugin at the same tag:
 
 ```sh
-uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.1.0
-claude plugin marketplace add SpatariuRares/instagram-reel-forge@v0.1.0
+uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.2.0
+claude plugin marketplace add SpatariuRares/instagram-reel-forge@v0.2.0
 claude plugin install instagram-reel-forge@instagram-reel-forge
 ```
 
@@ -180,7 +180,7 @@ brand pack) the skill stops and shows its one line.
 ```json
 {
   "info_version": 1,
-  "engine": "0.1.0",
+  "engine": "0.2.0",
   "root": "/home/me/my-page",
   "config": "/home/me/my-page/reelforge.toml",
   "folders": {"content": "/home/me/my-page/content", "renders": "/home/me/my-page/out",
@@ -203,17 +203,42 @@ new fields may appear. `reelforge info` without `--json` prints the same for peo
 
 The knowledge files are the `[knowledge]` table of `brand.toml`: a key, a file (or folder)
 relative to the project root, like the other brand pack paths. All keys are optional, and a
-skill may document keys of its own (lowercase letters, digits and `_`). The known ones:
+skill may document keys of its own (lowercase letters, digits and `_`). The known ones, with the
+skills and agents of the plugin that read them (*writes*: the skill also writes the file):
 
-| Key | What the skills expect |
-| --- | --- |
-| `voice` | voice and tone of the page; without, the `texts.voice` file of `[texts]` |
-| `lessons` | what worked and what did not, from the numbers of the published posts |
-| `swipe` | the hooks that work now in the niche, to try |
-| `niche` | the niche: who the page talks to, the accounts to watch |
-| `hook_examples` | examples of good and bad hooks of the page |
-| `image_library` | the folder of the approved images, reusable across posts |
-| `presenter_character` | who the presenter is: look, character, how she speaks |
+| Key | What the skills expect | Read by |
+| --- | --- | --- |
+| `voice` | voice and tone of the page; without, the `texts.voice` file of `[texts]` | `prepare-post`, `post-writer`, `copywriter`, `substance`, `find-meme`, `voice`, `viral` |
+| `lessons` | what worked and what did not, from the numbers of the published posts | `prepare-post`, `post-writer`, `copywriter`, `director`, `find-meme`, `viral` |
+| `swipe` | the hooks that work now in the niche, to try | `prepare-post`, `post-writer`, `viral` (*writes*) |
+| `niche` | the niche: who the page talks to, the field and its roles | `prepare-post`, `post-writer`, `copywriter`, `substance`, `find-meme`, `viral` |
+| `hook_examples` | examples of good and bad hooks of the page | `prepare-post`, `post-writer`, `copywriter` |
+| `image_library` | the folder of the approved images, reusable across posts | `prepare-post`, `images` (*writes*), `find-meme` |
+| `presenter_character` | who the presenter is: look, character, how she speaks | `prepare-post` (*writes* new traits), `post-writer`, `copywriter`, `substance`, `images`, `find-meme`, `voice` |
+| `prepare_post` | the project's rules for the post flow: sources, model fields, next steps | `prepare-post`, `post-writer` |
+| `copy_rules` | the project's rules on texts: what a post never says, what a type must hold | `prepare-post`, `post-writer`, `copywriter`, `substance` |
+| `calendar` | the publishing order of the posts, to find the neighbours of a post | `copywriter`, `substance`, `find-meme` |
+| `images` | the project's rules for images: where they may appear, how they are saved | `images`, `find-meme` |
+| `meme_library` | the folder of the approved memes; without, `image_library` | `prepare-post`, `images` (*writes*), `find-meme` |
+| `presenter_guide` | the presenter's outfits, poses and expressions, and when to use each | `images` (*writes*), `find-meme` |
+| `presenter_prompts` | the prompts of the presenter's outfit and expression sheets | `images` |
+| `reel_taste` | the page's decisions on how its reels look: presenter, camera, cuts | `reel-critic`, `director` |
+| `reel_calibration` | reference reels already judged, with why they pass or must be redone | `reel-critic` |
+| `direction_decisions` | the direction proposals the user accepted or rejected, and why | `director`, `prepare-post` (*writes*) |
+| `accounts` | the accounts watched for the swipe file, with the date of the last study | `viral` |
+| `speech_voice` | the presenter's synthetic voice settings, TOML (`skills/voice/speech-voice.toml`) | `voice` |
+| `speech_notes` | notes on the spoken voice: respellings, names kept on screen | `voice` (*writes*) |
+| `speech_bench` | the test sentences for a new speech model, one per line with a code | `voice` |
+
+`reelforge init` writes them all, commented out, in the `[knowledge]` table of the skeleton.
+
+The work of a post lives outside the content folder, in `<renders>/<post>/` (in
+`<examples>/<post>/` for a trial post): the design in `plan.md` (`prepare-post` writes it,
+`director plan` reads it), the verdicts in `critique/` (`copy.md` of `copywriter`, `substance.md`
+of `substance`, `critique.md` and the frames of `reel-critic`), the proposals of `director` in
+`direction/direction.md`. Images are born as drafts in `bozze/` of the presenter folder (of the
+brand pack without a presenter), one folder per kind; the blank meme templates of `find-meme` go
+in `bozze/references/`, where the `images` skill reads them.
 
 A declared file that does not exist is `"exists": false` in the JSON and one line on stderr
 (`knowledge.lessons: … does not exist`); the command still succeeds, because a skill may be the

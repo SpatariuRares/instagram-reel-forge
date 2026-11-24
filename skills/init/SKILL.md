@@ -81,5 +81,15 @@ init wrote nothing.
 ## 4. Show what is left
 
 Relay the `to do:` lines of init (fonts, logo, presenter poses, voice) and run
-`reelforge info` to show the resolved project. The next step is the first post:
+`reelforge info` to show the resolved project.
+
+The `[knowledge]` table of the new `brand.toml` lists, commented out, the optional knowledge keys
+the skills of the plugin read: `voice`, `lessons`, `swipe`, `niche`, `hook_examples`,
+`image_library`, `presenter_character`, `prepare_post`, `copy_rules`, `calendar`, `images`,
+`meme_library`, `presenter_guide`, `presenter_prompts`, `reel_taste`, `reel_calibration`,
+`direction_decisions`, `accounts`, `speech_voice`, `speech_notes`, `speech_bench` (the engine
+README, "For skills", says which skill reads each). None is required: a skill without its file
+says so and goes on; the user uncomments a line once they write that file.
+
+The next step is the first post, with the `prepare-post` skill, or by hand:
 `reelforge facts <type> <id>`, then its `copy.json`, then `reelforge fill <id>`.

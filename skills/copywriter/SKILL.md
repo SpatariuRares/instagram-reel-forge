@@ -170,7 +170,7 @@ A personal detail is never required: it goes only where it makes the hook or the
 never at the expense of the facts.
 
 The timing, the motion and the Instagram zones of the reel belong to the reel critique (the
-`critique` skill): here only the words.
+`reel-critic` skill): here only the words.
 
 ## The rewrites
 

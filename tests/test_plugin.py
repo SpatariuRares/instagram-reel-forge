@@ -3,12 +3,29 @@ with the fields Claude Code reads, and the plugin has the same version as the pa
 are released together with one tag. `claude plugin validate .` is the full check, by hand."""
 
 import json
+import re
 import tomllib
 import unittest
 from pathlib import Path
 
+from reelforge.brand import KNOWLEDGE
+
 ROOT = Path(__file__).resolve().parent.parent
 NAME = "instagram-reel-forge"
+# The skills and agents of the plugin, by the name the others call them with.
+SKILLS = (
+    "prepare-post",
+    "post-writer",
+    "copywriter",
+    "substance",
+    "reel-critic",
+    "director",
+    "images",
+    "find-meme",
+    "voice",
+    "viral",
+    "init",
+)
 
 
 def read(path: str) -> dict:
@@ -55,3 +72,46 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(fields["description"])
         self.assertIn("one question at a time", body)
         self.assertIn("reelforge init --answers", body)
+
+
+def source(name: str) -> str:
+    """The text of a skill (its SKILL.md and the files next to it) or of an agent."""
+    agent = ROOT / "agents" / f"{name}.md"
+    if agent.is_file():
+        return agent.read_text()
+    folder = ROOT / "skills" / name
+    return "".join(
+        path.read_text() for path in sorted(folder.rglob("*")) if path.suffix in {".md", ".py"}
+    )
+
+
+class KnowledgeKeysTest(unittest.TestCase):
+    """The knowledge keys of the skills are the known keys of the engine, listed in the README
+    with the skills that read them and in the init skill as optional keys."""
+
+    def readme_table(self) -> dict[str, list[str]]:
+        section = (ROOT / "README.md").read_text().split("## For skills", 1)[1]
+        rows = re.findall(r"^\| `([a-z_]+)` \|[^|]*\| (.+) \|$", section, re.MULTILINE)
+        return {key: re.findall(r"`([a-z-]+)`", readers) for key, readers in rows}
+
+    def test_every_skill_and_agent_exists(self) -> None:
+        for name in SKILLS:
+            with self.subTest(name=name):
+                self.assertTrue(source(name))
+
+    def test_the_readme_lists_the_known_keys(self) -> None:
+        self.assertEqual(list(self.readme_table()), list(KNOWLEDGE))
+
+    def test_every_reader_in_the_readme_names_the_key(self) -> None:
+        for key, readers in self.readme_table().items():
+            self.assertTrue(readers, key)
+            for reader in readers:
+                with self.subTest(key=key, reader=reader):
+                    self.assertIn(reader, SKILLS)
+                    self.assertRegex(source(reader), rf"`(knowledge\.)?{key}`")
+
+    def test_the_init_skill_lists_every_key(self) -> None:
+        skill = (ROOT / "skills" / "init" / "SKILL.md").read_text()
+        for key in KNOWLEDGE:
+            with self.subTest(key=key):
+                self.assertIn(f"`{key}`", skill)

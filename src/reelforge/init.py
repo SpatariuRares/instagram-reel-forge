@@ -530,9 +530,18 @@ def _skeleton(
     return files, todo
 
 
+# The knowledge keys the skeleton suggests at another path than knowledge/<key>.md.
+KNOWLEDGE_PATHS = {
+    "image_library": "images",
+    "meme_library": "memes",
+    "speech_voice": "knowledge/speech-voice.toml",
+}
+
+
 def _knowledge_path(folder: str, key: str) -> str:
-    """Where the skeleton suggests the knowledge file `key`: a folder for the images."""
-    return f"{folder}/images" if key == "image_library" else f"{folder}/knowledge/{key}.md"
+    """Where the skeleton suggests the knowledge file `key`: a folder for the image libraries,
+    the TOML of the voice settings, otherwise knowledge/<key>.md."""
+    return f"{folder}/{KNOWLEDGE_PATHS.get(key, f'knowledge/{key}.md')}"
 
 
 def _fonts(root: Path, answered: object, folder: str, todo: list[str]) -> dict[str, dict]:
