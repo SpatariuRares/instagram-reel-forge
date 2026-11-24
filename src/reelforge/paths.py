@@ -1,9 +1,15 @@
-"""Le cartelle di social/ e i nomi dei file."""
+"""Le cartelle e i nomi dei file. Quelle del progetto (contenuti, rese, prove, brand pack, stati)
+vengono da reelforge.toml (config.py); quelle del motore (blocchi, formati, anteprima, asset)
+stanno accanto al pacchetto."""
 
 import re
 from pathlib import Path
 
+from .config import project
+
+CONFIG = project()
 SOCIAL = Path(__file__).resolve().parent.parent
+# I token e i font del sito: finché non passano al brand pack (#401), dal frontend di Auxio.
 FRONTEND = SOCIAL.parent / "frontend"
 # Il catalogo dei blocchi (una cartella per blocco, il pacchetto blocks) e la pagina dei due
 # formati, carosello e reel, con le regole comuni ai blocchi.
@@ -11,25 +17,25 @@ BLOCKS = SOCIAL / "blocks"
 FORMATS = SOCIAL / "formats"
 # Un post d'esempio per modello, con tutti i blocchi: build.py sync li rende in out/anteprima/.
 PREVIEW = SOCIAL / "anteprima"
-# Le fonti fisse dei blocchi: sagome (geo/), suoni e brani (audio/), profilo e presentatrice
-# (brand/).
+# Le fonti fisse dei blocchi: sagome (geo/), suoni e brani (audio/).
 ASSETS = SOCIAL / "assets"
+# Il brand pack del progetto: profilo e presentatrice.
+BRAND = CONFIG.brand
 # Quello che non si rigenera: per ogni post copy.json (i testi approvati) e facts.json (i dati della
 # scheda e la ricerca, con le URL delle fonti), e l'ordine del calendario. È il clone del repo
 # privato auxio-social-contenuti, ignorato qui: i post si salvano lì con commit diretti.
-CONTENT = SOCIAL / "content"
+CONTENT = CONFIG.content
 CALENDAR = CONTENT / "calendar.json"
 # Ogni post sta in una cartella del suo stato: i testi ancora da approvare, quelli approvati che
 # aspettano l'uscita, quelli usciti su Instagram.
-DRAFTS, APPROVED, PUBLISHED = "bozze", "approvati", "pubblicati"
-STATES = (DRAFTS, APPROVED, PUBLISHED)
+DRAFTS, APPROVED, PUBLISHED = STATES = CONFIG.states
 # Quello che si rigenera da content/ e dai modelli, non versionato: i progetti HyperFrames, le rese
 # e i file da pubblicare.
-OUT = SOCIAL / "out"
+OUT = CONFIG.renders
 TO_PUBLISH = OUT / "da-pubblicare"
 # Le prove (un caso di test per un controllo, un modello da provare): testi e rese insieme in
 # examples/<nome>/, non versionata, mai in content/ o out/ coi post veri. build.py --esempio.
-EXAMPLES = SOCIAL / "examples"
+EXAMPLES = CONFIG.examples
 # Il nome di un post: un codice fiscale (11 cifre o 16 caratteri) o lo slug di una spiegazione.
 POST_NAME = re.compile(r"\d{11}|[A-Z0-9]{16}|[a-z0-9-]*[a-z][a-z0-9-]*")
 

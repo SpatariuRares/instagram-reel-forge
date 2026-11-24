@@ -74,7 +74,7 @@ def generate(out: Path) -> Path:
     """I progetti dei post d'esempio in out/<modello>/<formato>/, come `build.py sync`, ma con i
     font segnaposto e senza la musica (dipende dai brani scaricati a mano e da ffmpeg; la durata
     del reel resta in index.html)."""
-    with _stand_ins(out / ".font"), redirect_stdout(io.StringIO()):
+    with stand_ins(out / ".font"), redirect_stdout(io.StringIO()):
         for model in MODELS:
             render.prepare(model.name, PREVIEW, out / "progetti")
     return out / "progetti"
@@ -106,7 +106,7 @@ def stored(target: Path) -> dict[str, str]:
 
 
 @contextmanager
-def _stand_ins(folder: Path) -> Iterator[None]:
+def stand_ins(folder: Path) -> Iterator[None]:
     """Font segnaposto con i nomi di quelli veri, e niente musica, finché si generano i progetti."""
     folder.mkdir(parents=True)
     fonts = [folder / font.name for font in assets.FONTS]

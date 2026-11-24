@@ -1,6 +1,7 @@
 """I moduli di social/build.py, uno per lavoro (regole in social/README.md).
 
-    paths      le cartelle di social/ e i nomi dei file
+    config     la configurazione del progetto, reelforge.toml: cartelle, stati, pagina, formati
+    paths      le cartelle (quelle del progetto da config) e i nomi dei file
     environment  le variabili d'ambiente, anche dal .env del checkout principale
     content    i testi e i fatti di un post: facts.json dall'API, copy.json composto
     texts      le regole sui testi comuni a tutti i blocchi: parole, cifre, fonti, tempo di lettura

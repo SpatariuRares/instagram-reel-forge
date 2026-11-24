@@ -5,9 +5,9 @@ import shutil
 import sys
 from pathlib import Path
 
-from .paths import ASSETS
+from .paths import BRAND
 
-PRESENTER = ASSETS / "brand/presentatrice"
+PRESENTER = BRAND / "presentatrice"
 BASE_OUTFIT = "base"
 # Copertina e chiusura usano sempre «ciao» e «festeggia».
 FIXED_POSES = ("ciao", "festeggia")
