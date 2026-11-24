@@ -91,7 +91,7 @@ class ComposedTest(unittest.TestCase):
         self.assertEqual(post["region_key"], "EMILIA-ROMAGNA")
 
     def test_the_cover_region_comes_from_the_copy_as_written(self) -> None:
-        # Una regola sola per composed e per il turno delle copertine (cover.variant_index): dal
+        # Una regola sola per composed e per il turno delle copertine (cover.variant): dal
         # copy.json com'è, gancio con le emoji; una spiegazione è senza regione.
         known = {
             "places": ["Cesena", "Milano"],

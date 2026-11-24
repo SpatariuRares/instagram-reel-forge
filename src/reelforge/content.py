@@ -129,7 +129,7 @@ def regions_of(facts: dict) -> list[str]:
 def cover_region(facts: dict, copy: dict) -> str | None:
     """La sagoma della copertina, dal copy.json com'è scritto: la regione della Sede nella città
     del gancio, se ne nomina una, se no quella del primo luogo. Una spiegazione non ha regione
-    (l'Italia). La usano composed e il turno delle copertine (cover.variant_index)."""
+    (l'Italia). La usano composed e il turno delle copertine (cover.variant)."""
     if copy.get("format") == EXPLAINER:
         return None
     place_regions = _place_regions(facts)

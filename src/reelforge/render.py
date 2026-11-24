@@ -14,7 +14,7 @@ from blocks import CATALOG, ILLUSTRATIONS
 from . import brand, compose, loudness, motion
 from .assets import music, sync
 from .content import composed
-from .cover import variant_index
+from .cover import variant as cover_variant
 from .models import MODELS, model_of
 from .paths import CONTENT, FORMATS, OUT, PREVIEW
 from .presenter import dress, pose
@@ -36,7 +36,9 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
     model = model_of(post)
     # La copertina: la sagoma della regione del gancio, o l'Italia intera senza regione.
     region = post.get("region_key")
-    variant = variant_index(cf, region, content) if "region_key" in post else 0
+    # La composizione della regione: il turno scelto alla prima composizione e salvato nei testi;
+    # una spiegazione ha l'Italia, che ne ha una sola.
+    variant = cover_variant(cf, content) if "region_key" in post else 0
     # Senza presentatrice nel brand pack i blocchi la tolgono (presenter.staged).
     presenter = brand.current().presenter
     for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, model.reel(post))):
