@@ -2,14 +2,18 @@
 
 import contextlib
 import io
+import tempfile
 import unittest
 from datetime import date, time
 from pathlib import Path
 from unittest import mock
 
 import build
+from auxio_social import states
 from auxio_social.bucket import StoreError
 from auxio_social.paths import CONTENT, EXAMPLES, OUT
+
+from .examples import write_post
 
 
 class ExampleTest(unittest.TestCase):
@@ -187,3 +191,56 @@ class StoreErrorTest(unittest.TestCase):
                 "R2 ha rifiutato la richiesta o non risponde (AccessDenied): controlla le chiavi "
                 "R2_* e i bucket nel .env della root (ADR-0013), poi rilancia",
             )
+
+
+class StateCommandTest(unittest.TestCase):
+    """`approve` e `mark-published` (#408) su un content/ senza git: spostano e dicono cosa."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.content = Path(self.tmp.name)
+        write_post(self.content, "00000000001", "bozze")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def run_command(self, *argv: str) -> str:
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            build.main([*argv, f"--content={self.content}"])
+        return printed.getvalue()
+
+    def test_approve_then_mark_published_move_the_post_and_say_so(self) -> None:
+        self.assertEqual(
+            self.run_command("approve", "00000000001"), "00000000001: spostato in approvati/\n"
+        )
+        self.assertEqual(
+            self.run_command("approve", "00000000001"),
+            "00000000001: è già in approvati/, niente da fare\n",
+        )
+        self.assertEqual(
+            self.run_command("mark-published", "00000000001"),
+            "00000000001: spostato in pubblicati/\n",
+        )
+        self.assertTrue((self.content / "pubblicati/00000000001").is_dir())
+
+    def test_a_missing_post_stops_with_the_reason(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.run_command("mark-published", "00000000002")
+        self.assertTrue(
+            stop.exception.code.startswith("00000000002: non c'è in nessuno stato di "),
+            stop.exception.code,
+        )
+        self.assertTrue((self.content / "bozze/00000000001").is_dir())
+
+    def test_a_move_not_saved_stops_with_a_failure(self) -> None:
+        unsaved = states.Move(self.content / "approvati/00000000001", True, "push: rifiutato")
+        with (
+            mock.patch.object(states, "approve", lambda *a: unsaved),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            self.run_command("approve", "00000000001")
+        self.assertEqual(
+            stop.exception.code,
+            "00000000001: spostato in approvati/, ma non salvato (push: rifiutato): salvalo a mano",
+        )

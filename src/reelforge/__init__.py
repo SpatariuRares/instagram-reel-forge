@@ -2,6 +2,7 @@
 
     config     la configurazione del progetto, reelforge.toml: cartelle, stati, pagina, formati
     paths      le cartelle (quelle del progetto da config) e i nomi dei file
+    states     gli stati di un post: approve e mark_published spostano, committano e pushano
     environment  le variabili d'ambiente, anche dal .env del checkout principale
     content    i testi e i fatti di un post: facts.json dall'API, copy.json composto
     texts      le regole sui testi comuni a tutti i blocchi: parole, cifre, fonti, tempo di lettura

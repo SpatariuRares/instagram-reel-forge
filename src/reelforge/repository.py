@@ -11,6 +11,19 @@ GIT = ("git",)
 BRANCH = "main"
 
 
+def tracked(repo: Path, path: str, git: Sequence[str] = GIT) -> bool:
+    """Se git conosce almeno un file sotto `path` (relativo a `repo`)."""
+    try:
+        done = subprocess.run(
+            [*git, "-C", str(repo), "ls-files", "--error-unmatch", "--", path],
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    return done.returncode == 0
+
+
 def commit_and_push(
     repo: Path, paths: Sequence[str], message: str, git: Sequence[str] = GIT
 ) -> str | None:
