@@ -17,6 +17,7 @@ from unittest import mock
 
 from auxio_social import paths
 from auxio_social.config import ConfigError, load
+from publishing import folders
 
 SOCIAL = Path(__file__).resolve().parent.parent
 ROOT = SOCIAL.parent
@@ -159,7 +160,9 @@ class AuxioConfigTest(unittest.TestCase):
             ),
         )
         self.assertEqual(paths.STATES, ("bozze", "approvati", "pubblicati"))
-        self.assertEqual(paths.TO_PUBLISH, SOCIAL / "out" / "da-pubblicare")
+        # Le cartelle della pubblicazione (#410) partono da quelle del motore.
+        self.assertEqual(folders.TO_PUBLISH, SOCIAL / "out" / "da-pubblicare")
+        self.assertEqual(folders.CALENDAR, SOCIAL / "content" / "calendar.json")
 
 
 class CommandTest(ProjectTest):

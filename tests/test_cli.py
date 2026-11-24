@@ -1,4 +1,6 @@
-"""I comandi di build.py: una prova (--esempio) non tocca mai content/ e out/ dei post veri."""
+"""I comandi di build.py, la porta d'ingresso di Auxio (#410): quelli del motore
+(auxio_social/cli.py), quelli della pubblicazione (publishing/cli.py) e `check` con le ore del
+calendario. Una prova (--esempio) non tocca mai content/ e out/ dei post veri."""
 
 import contextlib
 import io
@@ -9,9 +11,11 @@ from pathlib import Path
 from unittest import mock
 
 import build
+from auxio_social import cli as engine
 from auxio_social import states
-from auxio_social.bucket import StoreError
 from auxio_social.paths import CONTENT, EXAMPLES, OUT
+from publishing import cli as publishing
+from publishing.bucket import StoreError
 
 from .examples import write_post
 
@@ -20,8 +24,8 @@ class ExampleTest(unittest.TestCase):
     def run_render(self, *argv: str) -> list:
         calls = []
         with (
-            mock.patch.object(build, "prepare", lambda *a: calls.append(("prepare", *a))),
-            mock.patch.object(build, "render", lambda *a: calls.append(("render", *a))),
+            mock.patch.object(engine, "prepare", lambda *a: calls.append(("prepare", *a))),
+            mock.patch.object(engine, "render", lambda *a: calls.append(("render", *a))),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             build.main(list(argv))
@@ -66,9 +70,9 @@ class ExampleTest(unittest.TestCase):
     def test_check_reads_the_texts_of_an_example_without_touching_the_templates(self) -> None:
         calls = []
         with (
-            mock.patch.object(build, "composed", lambda *a: calls.append(a)),
+            mock.patch.object(engine, "composed", lambda *a: calls.append(a)),
             mock.patch.object(build, "check_times", lambda *a: calls.append(("times", *a))),
-            mock.patch.object(build, "prepare", lambda *a: self.fail("check non copia i modelli")),
+            mock.patch.object(engine, "prepare", lambda *a: self.fail("check non copia i modelli")),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             build.main(["check", "prova", "--esempio"])
@@ -77,7 +81,7 @@ class ExampleTest(unittest.TestCase):
     def test_check_also_reads_the_times_of_the_post_in_the_calendar(self) -> None:
         calls = []
         with (
-            mock.patch.object(build, "composed", lambda *a: None),
+            mock.patch.object(engine, "composed", lambda *a: None),
             mock.patch.object(build, "check_times", lambda *a: calls.append(a)),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -85,16 +89,51 @@ class ExampleTest(unittest.TestCase):
         self.assertEqual(calls, [("00000000001", CONTENT)])
 
 
+class SplitCommandLineTest(unittest.TestCase):
+    """La riga di comando divisa (#410): il motore conosce solo i suoi comandi, la pubblicazione
+    solo i suoi; build.py li ha tutti."""
+
+    def test_the_engine_does_not_know_the_commands_of_the_publishing(self) -> None:
+        for argv in (["queue", "2026-11-20", "2026-11-26"], ["calendar", "2026-11-20"], ["studio"]):
+            with self.subTest(argv=argv):
+                self.assertFalse(engine.run(argv, CONTENT, OUT))
+        with self.assertRaises(SystemExit) as stop:
+            engine.main(["studio"])
+        self.assertEqual(stop.exception.code, engine.USAGE)
+
+    def test_the_publishing_does_not_know_the_commands_of_the_engine(self) -> None:
+        for argv in (["fill", "prova"], ["check", "prova"], ["approve", "prova"], ["sync"]):
+            with self.subTest(argv=argv):
+                self.assertFalse(publishing.run(argv, OUT))
+
+    def test_the_engine_checks_a_post_without_the_calendar(self) -> None:
+        calls = []
+        printed = io.StringIO()
+        with (
+            mock.patch.object(engine, "composed", lambda *a: calls.append(a)),
+            mock.patch.object(build, "check_times", lambda *a: self.fail("niente calendario")),
+            contextlib.redirect_stdout(printed),
+        ):
+            engine.main(["check", "prova", "--esempio"])
+        self.assertEqual(calls, [("prova", EXAMPLES)])
+        self.assertEqual(printed.getvalue(), "prova: le regole tornano\n")
+
+    def test_an_unknown_command_of_auxio_prints_all_the_commands(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            build.main(["nessuno"])
+        self.assertEqual(stop.exception.code, build.__doc__)
+
+
 class QueueCommandTest(unittest.TestCase):
     def test_queue_reads_the_two_days(self) -> None:
         calls = []
-        with mock.patch.object(build, "write_queue", lambda *a: calls.append(a)):
+        with mock.patch.object(publishing, "write_queue", lambda *a: calls.append(a)):
             build.main(["queue", "2026-11-20", "2026-11-26"])
         self.assertEqual(calls, [(date(2026, 11, 20), date(2026, 11, 26))])
 
     def test_queue_stops_on_a_day_that_is_not_a_date(self) -> None:
         with (
-            mock.patch.object(build, "write_queue", lambda *a: self.fail("niente coda")),
+            mock.patch.object(publishing, "write_queue", lambda *a: self.fail("niente coda")),
             self.assertRaises(SystemExit) as stop,
         ):
             build.main(["queue", "20/11", "2026-11-26"])
@@ -102,7 +141,7 @@ class QueueCommandTest(unittest.TestCase):
 
     def test_queue_of_a_post_without_its_hour_asks_for_the_hour_not_for_dates(self) -> None:
         with (
-            mock.patch.object(build, "write_queue", lambda *a: self.fail("niente coda")),
+            mock.patch.object(publishing, "write_queue", lambda *a: self.fail("niente coda")),
             self.assertRaises(SystemExit) as stop,
         ):
             build.main(["queue", "00000000001", "2026-11-25"])
@@ -111,7 +150,7 @@ class QueueCommandTest(unittest.TestCase):
 
     def test_plan_stops_on_a_day_that_is_not_a_date(self) -> None:
         with (
-            mock.patch.object(build, "write_plan", lambda *a: self.fail("niente piano")),
+            mock.patch.object(publishing, "write_plan", lambda *a: self.fail("niente piano")),
             self.assertRaises(SystemExit) as stop,
         ):
             build.main(["plan", "2026-11-13", "26/11"])
@@ -119,7 +158,7 @@ class QueueCommandTest(unittest.TestCase):
 
     def test_queue_of_a_post_reads_the_day_and_the_hours_of_reel_and_carousel(self) -> None:
         calls = []
-        with mock.patch.object(build, "write_off_calendar", lambda *a: calls.append(a)):
+        with mock.patch.object(publishing, "write_off_calendar", lambda *a: calls.append(a)):
             build.main(["queue", "00000000001", "2026-11-25", "13:00", "20:15"])
             build.main(["queue", "cos-e-una-startup", "2026-11-25", "09:00"])
         self.assertEqual(
@@ -132,7 +171,9 @@ class QueueCommandTest(unittest.TestCase):
 
     def test_queue_of_a_post_stops_on_an_hour_that_is_not_an_hour(self) -> None:
         with (
-            mock.patch.object(build, "write_off_calendar", lambda *a: self.fail("niente coda")),
+            mock.patch.object(
+                publishing, "write_off_calendar", lambda *a: self.fail("niente coda")
+            ),
             self.assertRaises(SystemExit) as stop,
         ):
             build.main(["queue", "00000000001", "2026-11-25", "13", "20:15"])
@@ -142,7 +183,7 @@ class QueueCommandTest(unittest.TestCase):
 class PublishedCommandTest(unittest.TestCase):
     def run_published(self, *argv: str) -> list:
         calls = []
-        with mock.patch.object(build, "check_published", lambda *a, **k: calls.append((a, k))):
+        with mock.patch.object(publishing, "check_published", lambda *a, **k: calls.append((a, k))):
             build.main(["published", *argv])
         return calls
 
@@ -157,7 +198,7 @@ class PublishedCommandTest(unittest.TestCase):
     def test_published_without_days_reads_yesterday(self) -> None:
         [((first, last), _)] = self.run_published()
         self.assertEqual(first, last)
-        self.assertEqual(first, build.yesterday())
+        self.assertEqual(first, publishing.yesterday())
 
     def test_published_stops_on_a_day_that_is_not_a_date(self) -> None:
         with self.assertRaises(SystemExit) as stop:
@@ -182,7 +223,7 @@ class StoreErrorTest(unittest.TestCase):
         for name, argv in commands:
             with (
                 self.subTest(argv=argv),
-                mock.patch.object(build, name, self.refused),
+                mock.patch.object(publishing, name, self.refused),
                 self.assertRaises(SystemExit) as stop,
             ):
                 build.main(argv)

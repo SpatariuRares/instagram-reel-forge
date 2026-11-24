@@ -11,11 +11,11 @@ from pathlib import Path
 
 from blocks import CATALOG, ILLUSTRATIONS
 
-from . import brand, compose, loudness, motion
+from . import brand, compose, loudness, motion, paths
 from .assets import music, sync
 from .content import composed
 from .models import all_models, model_of
-from .paths import CONTENT, FORMATS, OUT, PREVIEW
+from .paths import FORMATS, PREVIEW
 from .presenter import dress, pose
 
 # I due formati di un post, il carosello per primo e poi il reel: un progetto ciascuno.
@@ -27,10 +27,19 @@ PARTS = {"reel": REEL, "carosello": CAROUSEL, "didascalia": CAPTION}
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
 
 
-def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
+def _folders(content: Path | None, out: Path | None) -> tuple[Path, Path]:
+    """Contenuti e rese scelti o, senza, quelli del progetto."""
+    return (
+        paths.CONTENT if content is None else content,
+        paths.OUT if out is None else out,
+    )
+
+
+def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> None:
     """Il post di content/<cf>/ nei suoi due formati, in out/<cf>/carousel/ e out/<cf>/reel/:
     i blocchi che sceglie il suo modello, coi testi composti; una prova legge e scrive tutto in
-    examples/<nome>/."""
+    examples/<nome>/. Senza cartelle, quelle del progetto (reelforge.toml)."""
+    content, out = _folders(content, out)
     post = composed(cf, content)
     model = model_of(post)
     # Senza presentatrice nel brand pack i blocchi la tolgono (presenter.staged).
@@ -75,7 +84,7 @@ def preview() -> None:
     """L'anteprima dei modelli: i post d'esempio di anteprima/, con tutti i blocchi del catalogo,
     nei due formati in out/anteprima/<modello>/, da aprire con `npx hyperframes preview`."""
     for model in all_models():
-        prepare(model.name, PREVIEW, OUT / "anteprima")
+        prepare(model.name, PREVIEW, paths.OUT / "anteprima")
 
 
 def hyperframes(project: Path, *args: str) -> None:
@@ -103,10 +112,14 @@ def clear_slides(folder: Path) -> None:
 
 
 def render(
-    cf: str, content: Path = CONTENT, out: Path = OUT, parts: Collection[str] = PARTS.values()
+    cf: str,
+    content: Path | None = None,
+    out: Path | None = None,
+    parts: Collection[str] = PARTS.values(),
 ) -> None:
     """Il reel in MP4, le slide in JPEG (l'API di Instagram vuole JPEG) e la didascalia, o solo i
     pezzi in `parts`: gli altri file della resa di prima restano."""
+    content, out = _folders(content, out)
     folder = out / cf
     post = composed(cf, content)
     for format in (f for f in (CAROUSEL, REEL) if f in parts):

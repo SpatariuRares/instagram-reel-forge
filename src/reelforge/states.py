@@ -13,8 +13,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from .config import project
 from .facts import post_id_problem
-from .paths import APPROVED, CONTENT, PUBLISHED, STATES
 from .repository import GIT, commit_and_push, tracked
 
 
@@ -43,30 +43,33 @@ class Move:
         return f"{name}: spostato in {state}/"
 
 
-def approve(name: str, content: Path = CONTENT, git: Sequence[str] = GIT) -> Move:
-    """Porta il post `name` (codice fiscale o slug) dalle bozze agli approvati."""
-    return _advance(name, APPROVED, "approvato", content, git)
+def approve(name: str, content: Path | None = None, git: Sequence[str] = GIT) -> Move:
+    """Porta il post `name` (codice fiscale o slug) dalle bozze agli approvati, in `content` (i
+    contenuti del progetto, senza)."""
+    return _advance(name, project().approved, "approvato", content, git)
 
 
-def mark_published(name: str, content: Path = CONTENT, git: Sequence[str] = GIT) -> Move:
+def mark_published(name: str, content: Path | None = None, git: Sequence[str] = GIT) -> Move:
     """Porta il post `name`, appena uscito su Instagram, tra i pubblicati: dagli approvati, o
     dalle bozze se è uscito senza passare dall'approvazione (a mano, da Business Suite)."""
-    return _advance(name, PUBLISHED, "pubblicato", content, git)
+    return _advance(name, project().published, "pubblicato", content, git)
 
 
-def _advance(name: str, target: str, verb: str, content: Path, git: Sequence[str]) -> Move:
+def _advance(name: str, target: str, verb: str, content: Path | None, git: Sequence[str]) -> Move:
     """Sposta il post in `target` da uno stato prima; da `target` o da uno dopo non fa niente."""
+    content = project().content if content is None else content
+    states = project().states
     # Prima di ogni cartella: «""», «..» o «../x» uscirebbero dallo stato del post.
     if problem := post_id_problem(name):
         raise StateError(problem)
-    found = [s for s in STATES if (content / s / name).is_dir()]
+    found = [s for s in states if (content / s / name).is_dir()]
     if not found:
-        raise StateError(f"{name}: non c'è in nessuno stato di {content} ({', '.join(STATES)})")
+        raise StateError(f"{name}: non c'è in nessuno stato di {content} ({', '.join(states)})")
     if len(found) > 1:
         folders = ", ".join(str(content / s / name) for s in found)
         raise StateError(f"{name}: è in più stati ({folders}): tienine una cartella sola")
     (state,) = found
-    if STATES.index(state) >= STATES.index(target):
+    if states.index(state) >= states.index(target):
         return Move(content / state / name, done=False)
     old, new = f"{state}/{name}", f"{target}/{name}"
     is_repo = (content / ".git").exists()

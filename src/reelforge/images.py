@@ -13,12 +13,6 @@ from pathlib import Path
 
 from . import brand
 
-# La presentatrice del brand pack: il suo foglio dà lo stile delle illustrazioni.
-PRESENTER = brand.current().presenter
-# Solo bozze, una cartella per tipo: mai direttamente tra gli asset, le pose o il contenuto, dove
-# si copiano solo dopo l'approvazione (README, «Le illustrazioni»). Le altre cartelle di
-# bozze/ (riferimenti/, prompt/) le riempie chi lavora a mano. Senza presentatrice, nel brand pack.
-IMAGES = (PRESENTER.folder if PRESENTER else brand.current().folder) / "bozze"
 SHEETS, MEMES, ILLUSTRATIONS = "fogli", "meme", "illustrazioni"
 KINDS = (SHEETS, MEMES, ILLUSTRATIONS)
 # Un'immagine richiede circa un minuto e mezzo: oltre i dieci, Codex è fermo.
@@ -45,15 +39,28 @@ ILLUSTRATION_STYLE = (
 )
 
 
-def illustration(name: str, subject: str, out: Path = IMAGES / ILLUSTRATIONS) -> Path:
-    """L'illustrazione di una slide della spiegazione, nello stile della presentatrice. Il fondo
-    esce quasi bianco (#FDFDFD): portato al bianco della card, non se ne vede il riquadro."""
-    if PRESENTER is None:
+def drafts() -> Path:
+    """Dove vanno le immagini: solo bozze, una cartella per tipo, mai direttamente tra gli asset,
+    le pose o il contenuto, dove si copiano solo dopo l'approvazione (README, «Le
+    illustrazioni»). Le altre cartelle di bozze/ (riferimenti/, prompt/) le riempie chi lavora a
+    mano. È nella cartella della presentatrice del brand pack o, senza, nel brand pack; si legge
+    quando serve, non all'import."""
+    pack = brand.current()
+    return (pack.presenter.folder if pack.presenter else pack.folder) / "bozze"
+
+
+def illustration(name: str, subject: str, out: Path | None = None) -> Path:
+    """L'illustrazione di una slide della spiegazione, nello stile della presentatrice (il suo
+    foglio), tra le bozze delle illustrazioni senza `out`. Il fondo esce quasi bianco (#FDFDFD):
+    portato al bianco della card, non se ne vede il riquadro."""
+    presenter = brand.current().presenter
+    if presenter is None:
         sys.exit(
             "le illustrazioni prendono lo stile dal foglio della presentatrice: "
             "il brand pack non ne ha una"
         )
-    style = [PRESENTER.folder / PRESENTER.base_outfit / "foglio.webp"]
+    style = [presenter.folder / presenter.base_outfit / "foglio.webp"]
+    out = drafts() / ILLUSTRATIONS if out is None else out
     image = generate(ILLUSTRATION_STYLE + subject, style, name, out)
     try:
         subprocess.run(

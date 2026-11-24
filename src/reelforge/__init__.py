@@ -1,12 +1,17 @@
-"""I moduli di social/build.py, uno per lavoro (regole in social/README.md).
+"""Il motore dei contenuti Instagram (instagram-reel-forge, #401): da copy.json e facts.json ai
+progetti HyperFrames e alle rese, coi blocchi, i modelli e il brand pack del progetto. Il progetto
+(per Auxio build.py, social/auxio/, il brand pack e la pubblicazione, social/publishing/) ne
+importa solo l'API pubblica, api.py; il resto è interno (#410, tests/test_engine.py).
 
+    api        l'API pubblica: la sola porta da cui il progetto entra nel motore
+    cli        la riga di comando del motore (`python3 -m auxio_social`), che il progetto allarga
     config     la configurazione del progetto, reelforge.toml: cartelle, stati, pagina, formati,
-               tipi di post
+               tipi di post; letta al primo uso, non all'import
     brand      il brand pack, brand.toml: nome e logo, token, font, suoni, la presentatrice
     brand_texts  i testi del brand pack: hashtag, chiusura, emoji, frasi da evitare, voce, regole
-    paths      le cartelle (quelle del progetto da config) e i nomi dei file
+    paths      le cartelle (quelle del progetto da config, al primo uso) e i nomi dei file
     states     gli stati di un post: approve e mark_published spostano, committano e pushano
-    environment  le variabili d'ambiente, anche dal .env del checkout principale
+    repository commit e push dei file cambiati del repo dei contenuti (content/)
     facts      facts.json dalla fonte del tipo di post, col nucleo dei fatti controllato
     content    i testi e i fatti di un post: copy.json composto con facts.json
     texts      le regole sui testi comuni a tutti i blocchi: parole, cifre, fonti, tempo di lettura
@@ -17,22 +22,13 @@
     presenter  la presentatrice delle spiegazioni: pose per ruolo, outfit, ripiego senza
     render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia; l'anteprima
     reference  il riferimento dei progetti dell'anteprima: confronto col diff e aggiornamento
+    motion     i tratti fermi e i colpi di un reel, e le soglie sotto cui è lento
+    loudness   il volume di un reel dopo la resa: misura EBU R128 e correzione al livello dei social
+    images     le immagini del brand pack con Codex: illustrazioni, meme, fogli della presentatrice
 
 Il catalogo dei blocchi è il pacchetto accanto, social/blocks/ (una cartella per blocco, con la
 sua resa, le sue regole e le sue misure), coi blocchi del brand pack (#407); la pagina di ogni
-formato sta in social/formats/. Il codice proprio di Auxio (la sua geografia, il post su una
-startup, la grafica delle copertine) sta in social/auxio/.
-    motion     i tratti fermi e i colpi di un reel, e le soglie sotto cui è lento
-    loudness   il volume di un reel dopo la resa: misura EBU R128 e correzione al livello dei social
-    promo      i reel promozionali fatti a mano: da social/promo/<nome>/ a out/<nome>/ e la resa
-    schedule   calendario e piano di Business Suite
-    bucket     la coda sul bucket R2: manifesto e file delle voci, uscite del Worker, token
-    queue      cosa mettere in coda per l'API di Instagram, coi controlli (ADR-0013)
-    published  il controllo del giorno dopo: cosa è uscito, gli id accanto ai post, la pulizia
-    insights   le statistiche dei post usciti (API di Instagram) e la tabella per l'analisi
-    studio     il server dello studio in localhost: l'app di studio/, le rese e l'API JSON
-    changes    le modifiche al programma dallo studio: anteprima, controlli e scrittura
-    repository commit e push dei file cambiati del repo dei contenuti (content/)
+formato sta in social/formats/.
 
 Una tantum, con dipendenze in più: outfit (le pose della presentatrice da un foglio di ChatGPT).
 """

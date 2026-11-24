@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 import build
-from auxio_social import reference
+from auxio_social import cli, reference
 from blocks import Block
 
 
@@ -64,7 +64,7 @@ class ReferenceTest(unittest.TestCase):
             (target / "vecchio").mkdir(parents=True)
             (target / "vecchio/index.html").write_text("<p>prima</p>\n")
             with (
-                mock.patch.object(build, "write_reference", lambda: reference.write(target)),
+                mock.patch.object(cli, "write_reference", lambda: reference.write(target)),
                 contextlib.redirect_stdout(io.StringIO()) as shown,
             ):
                 build.main(["riferimento"])

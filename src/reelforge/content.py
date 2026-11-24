@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from .models import EXPLAINER, all_models, model_of
-from .paths import CONTENT, post_folder
+from .paths import post_folder
 from .rules import caption_problems, explainer_problems
 from .texts import hook_text
 
@@ -14,12 +14,6 @@ from .texts import hook_text
 # startup: facts.json ha solo la ricerca (`research`), il modello è «spiegazione» (models.py), e
 # copy.json ha il resto, con le fonti nella didascalia.
 EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
-# I tipi di contenuto che una voce del calendario può avere: il reel e il post (un'immagine o, per i
-# contenuti di prima, un carosello).
-KINDS = ("post", "reel")
-# I tipi di una voce che non li scrive (`kinds` in calendar.json): solo il reel. Il carosello
-# gemello del reel non si fa più (decisione del 2026-11-14): un post esce solo se la voce lo chiede.
-DEFAULT_KINDS = ("reel",)
 
 
 def first_scene(copy: dict | None) -> float:
@@ -32,9 +26,10 @@ def first_scene(copy: dict | None) -> float:
     return model_of(copy).first_scene(copy)
 
 
-def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
+def composed(cf: str, folder: Path | None = None, copy: dict | None = None) -> dict:
     """copy.json completato dal suo modello coi fatti, tutti e due nella cartella del post
-    (`post_folder`): le variabili dei modelli e la didascalia. Con `copy`, quello al posto di
+    (`post_folder`, in `folder` o, senza, nei contenuti del progetto): le variabili dei modelli e
+    la didascalia. Con `copy`, quello al posto di
     copy.json: lo studio controlla una didascalia prima di scriverla."""
     saved = post_folder(cf, folder)
     if copy is None:

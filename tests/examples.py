@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from auxio_social import schedule
+from publishing import schedule
 
 # Il confine tra Business Suite e coda nei test: le date dei casi (19/11 in Business Suite, 20/11
 # in coda) sono scritte su questo, non sul LAST_BUSINESS_SUITE_DAY di produzione, che cambia.
