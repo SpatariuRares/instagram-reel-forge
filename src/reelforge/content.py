@@ -1,10 +1,9 @@
-"""I testi e i fatti di un post: facts.json dall'API locale, copy.json scritto con la skill, e il
-post composto dai due, con la didascalia."""
+"""I testi e i fatti di un post: facts.json dalla fonte del suo tipo (facts.py), copy.json scritto
+con la skill, e il post composto dai due, con la didascalia."""
 
 import json
 import re
 import sys
-import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -13,7 +12,7 @@ from blocks.copertina import SECONDS as COVER_SECONDS
 from blocks.gancio import HOOK_SECONDS, hook_seconds
 
 from .models import EXPLAINER, SPIEGAZIONE
-from .paths import CONTENT, DRAFTS, post_folder
+from .paths import CONTENT, post_folder
 from .rules import caption_problems, explainer_problems, slides_of
 
 # copy.json è la parte creativa: queste chiavi ci sono sempre. Il resto (nome, luogo, regione,
@@ -29,9 +28,6 @@ KINDS = ("post", "reel")
 # I tipi di una voce che non li scrive (`kinds` in calendar.json): solo il reel. Il carosello
 # gemello del reel non si fa più (decisione del 2026-11-14): un post esce solo se la voce lo chiede.
 DEFAULT_KINDS = ("reel",)
-API = "http://localhost:8000/api"
-# I Comuni col nome di tutti i giorni, non quello ufficiale del Registro (README, «Tono»).
-COMMON_NAMES = {"Reggio nell'Emilia": "Reggio Emilia", "Reggio di Calabria": "Reggio Calabria"}
 REGION_NAMES = {"VALLE D'AOSTA/VALLÉE D'AOSTE": "Valle d'Aosta", "VALLE D'AOSTA": "Valle d'Aosta"}
 CLOSING = "Ogni giorno una startup italiana da scoprire: seguici! 🗺️ La mappa è su auxio.it"
 HASHTAGS = "#startupitaliane #startupinnovative #lavoroinstartup #auxio"
@@ -62,63 +58,6 @@ def first_scene(copy: dict | None) -> float:
 def _hook_text(hook: str) -> str:
     """Il gancio senza le emoji: nelle grafiche l'emoji è un adesivo a parte."""
     return EMOJI.sub("", hook).strip()
-
-
-def get_json(path: str):
-    with urllib.request.urlopen(f"{API}{path}", timeout=60) as response:
-        return json.load(response)
-
-
-def facts(cf: str) -> None:
-    """La scheda della startup (le regole di pubblicazione le applica l'API) e i suoi punti dal
-    catalogo, in facts.json. Le ricerche già annotate in `research` e il profilo Instagram trovato
-    sul sito (`instagram_site`) restano."""
-    detail = get_json(f"/startups/{cf}")
-    if detail.get("site") is None or detail.get("description") is None:
-        sys.exit(f"{cf}: senza sito mostrato o descrizione la startup non va bene (skill, passo 1)")
-    catalog = get_json("/startups")
-    points = [
-        f["geometry"]["coordinates"] for f in catalog["features"] if f["properties"]["cf"] == cf
-    ]
-    offices = [p for p in detail["locations"] if p["reliability"] != "municipality"]
-    # Ogni luogo con la regione della sua Sede: una startup può averne in più regioni.
-    regions = {p["municipality"]: p.get("region") for p in offices if p.get("municipality")}
-    fallback = COMMON_NAMES.get(detail["municipality"].title(), detail["municipality"].title())
-    places = [COMMON_NAMES.get(name, name) for name in sorted(regions)] or [fallback]
-    place_regions = {
-        COMMON_NAMES.get(name, name): region or detail["region"] for name, region in regions.items()
-    } or {fallback: detail["region"]}
-    presentation = detail.get("presentation")
-    links = detail["communicated"]["catalog"].get("links", {}).get("value", {})
-    # Una startup nuova comincia tra le bozze; una già scritta resta nella cartella del suo stato.
-    folder = post_folder(cf, CONTENT)
-    target = (folder if folder.is_dir() else CONTENT / DRAFTS / cf) / "facts.json"
-    previous = json.loads(target.read_text()) if target.exists() else {}
-    target.parent.mkdir(parents=True, exist_ok=True)
-    found = {
-        "cf": cf,
-        "name": detail["name"],
-        # Segnalata (ADR-0015) o trovata (#379): fuori dal Registro, i testi non la chiamano
-        # startup innovativa.
-        "reported": detail.get("reported", False) or detail.get("origin", "registry") != "registry",
-        # La sezione del Registro (ADR-0016): solo `startup` è una startup innovativa.
-        "section": detail.get("section", "startup"),
-        "places": places,
-        "region": detail["region"],
-        "place_regions": place_regions,
-        "what": presentation["text"] if presentation else detail["description"]["text"],
-        "description_source": "startup" if presentation else "ai",
-        "site": detail["site"]["url"],
-        "instagram": links.get("instagram"),
-        # Le foto dei Dati comunicati, le sole che un post può mostrare (slide «foto»).
-        "photos": detail["communicated"]["catalog"].get("photos", {}).get("value", []),
-        "points": points,
-        "research": previous.get("research", []),
-    }
-    if "instagram_site" in previous:
-        found["instagram_site"] = previous["instagram_site"]
-    target.write_text(json.dumps(found, ensure_ascii=False, indent=2))
-    print(target)
 
 
 def region_name(key: str) -> str:

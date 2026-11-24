@@ -226,3 +226,69 @@ class CommandTest(ProjectTest):
         self.assertIn("folders.renders", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
         self.assertEqual(files(self.root), before)
+
+
+POST_TYPES = """
+[post_types.storia]
+model = "startup"
+facts_command = ["python3", "fonte.py", "--json"]
+
+[post_types.tema]
+model = "spiegazione"
+facts_command = "python3 altra.py"
+
+[post_types.libero]
+model = "spiegazione"
+"""
+
+
+class PostTypesTest(ProjectTest):
+    """I tipi di post (#404): ognuno col suo modello e, facoltativa, la fonte dei fatti."""
+
+    def test_each_post_type_has_its_model_and_its_facts_command(self) -> None:
+        self.write_config(VALID + POST_TYPES)
+        types = load(self.inside).post_types
+        self.assertEqual(list(types), ["storia", "tema", "libero"])
+        self.assertEqual(types["storia"].model, "startup")
+        self.assertEqual(types["storia"].facts_command, ("python3", "fonte.py", "--json"))
+        # Una stringa si divide come la shell, senza passare dalla shell.
+        self.assertEqual(types["tema"].facts_command, ("python3", "altra.py"))
+        # Senza comando il post parte con i fatti vuoti.
+        self.assertIsNone(types["libero"].facts_command)
+
+    def test_without_post_types_none_is_declared(self) -> None:
+        self.write_config()
+        self.assertEqual(load(self.inside).post_types, {})
+
+    def test_a_post_type_without_model_or_with_a_wrong_command_is_refused(self) -> None:
+        command = 'facts_command = ["python3", "fonte.py", "--json"]'
+        wrong = {
+            "post_types.storia.model": ('model = "startup"', "model = 3"),
+            "post_types.storia.facts_command": (command, 'facts_command = ["python3", 3]'),
+        }
+        for field, (line, replacement) in wrong.items():
+            with self.subTest(field=field):
+                self.write_config(VALID + POST_TYPES.replace(line, replacement, 1))
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertIn(field, str(error.exception))
+        for empty in ("facts_command = []", 'facts_command = "  "'):
+            with self.subTest(command=empty):
+                self.write_config(VALID + POST_TYPES.replace(command, empty))
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertIn("post_types.storia.facts_command", str(error.exception))
+        self.write_config(VALID + "[post_types]\nstoria = 3\n")
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        self.assertIn("post_types.storia", str(error.exception))
+
+    def test_auxio_declares_the_startup_from_the_api_and_the_explainer_without_source(
+        self,
+    ) -> None:
+        types = load(SOCIAL).post_types
+        self.assertEqual(set(types), {"startup", "spiegazione"})
+        self.assertEqual(types["startup"].model, "startup")
+        self.assertEqual(types["startup"].facts_command, ("python3", "social/auxio/facts.py"))
+        self.assertEqual(types["spiegazione"].model, "spiegazione")
+        self.assertIsNone(types["spiegazione"].facts_command)

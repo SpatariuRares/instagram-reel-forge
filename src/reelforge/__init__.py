@@ -1,9 +1,11 @@
 """I moduli di social/build.py, uno per lavoro (regole in social/README.md).
 
-    config     la configurazione del progetto, reelforge.toml: cartelle, stati, pagina, formati
+    config     la configurazione del progetto, reelforge.toml: cartelle, stati, pagina, formati,
+               tipi di post
     paths      le cartelle (quelle del progetto da config) e i nomi dei file
     environment  le variabili d'ambiente, anche dal .env del checkout principale
-    content    i testi e i fatti di un post: facts.json dall'API, copy.json composto
+    facts      facts.json dalla fonte del tipo di post, col nucleo dei fatti controllato
+    content    i testi e i fatti di un post: copy.json composto con facts.json
     texts      le regole sui testi comuni a tutti i blocchi: parole, cifre, fonti, tempo di lettura
     models     i modelli di esempio, «startup» e «spiegazione»: le sequenze di blocchi
     rules      le regole dei modelli (ordine, quante slide, fondi vicini, durata del reel)

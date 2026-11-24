@@ -18,10 +18,20 @@ file. Il motore legge le cartelle solo da qui: se il file o un campo manca si fe
     [page]
     type = "educational"
     formats = ["reel", "carousel", "image"]
+
+    [post_types.startup]           # facoltativi: i tipi di post (#404), col modello di default
+    model = "startup"
+    facts_command = ["python3", "social/auxio/facts.py"]  # facoltativo: la fonte dei fatti
+
+I tipi di post sono la sola tabella facoltativa: senza, nessun tipo è dichiarato e `build.py facts`
+lo dice. La fonte dei fatti è un comando, un elenco o una stringa divisa come la shell (ma senza
+shell), lanciato dalla radice del progetto con l'identificativo del post in fondo: scrive su stdout
+i fatti in JSON (facts.py li controlla). Senza fonte il post parte coi fatti vuoti.
 """
 
+import shlex
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
@@ -43,6 +53,14 @@ STATES = {
 }
 
 
+@dataclass(frozen=True)
+class PostType:
+    """Un tipo di post: il modello di default e il comando che ne scrive i fatti, se c'è."""
+
+    model: str
+    facts_command: tuple[str, ...] | None = None
+
+
 class ConfigError(Exception):
     """La configurazione manca, non si legge o le manca un campo: il messaggio dice quale."""
 
@@ -59,6 +77,7 @@ class Config:
     published: str
     page_type: str
     formats: tuple[str, ...]
+    post_types: dict[str, PostType] = field(default_factory=dict)
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -123,7 +142,36 @@ def load(start: Path | None = None) -> Config:
         **states,
         page_type=page_type,
         formats=tuple(formats),
+        post_types=_post_types(file, data.get("post_types", {})),
     )
+
+
+def _post_types(file: Path, table: object) -> dict[str, PostType]:
+    """I tipi di post di [post_types], nell'ordine del file."""
+    if not isinstance(table, dict):
+        raise ConfigError(f"{file}: post_types è una tabella di tipi di post")
+    types = {}
+    for key, declared in table.items():
+        where = f"post_types.{key}"
+        if not isinstance(declared, dict):
+            raise ConfigError(f"{file}: {where} è una tabella con model e, se c'è, facts_command")
+        model = declared.get("model")
+        if not isinstance(model, str) or not model.strip():
+            raise ConfigError(f"{file}: manca {where}.model (il modello di default), una stringa")
+        command = declared.get("facts_command")
+        if isinstance(command, str):
+            command = shlex.split(command)
+        if command is not None and (
+            not isinstance(command, list)
+            or not command
+            or any(not isinstance(part, str) or not part for part in command)
+        ):
+            raise ConfigError(
+                f"{file}: {where}.facts_command (la fonte dei fatti) è un comando non vuoto, un "
+                "elenco di stringhe o una stringa"
+            )
+        types[key] = PostType(model, tuple(command) if command is not None else None)
+    return types
 
 
 @cache

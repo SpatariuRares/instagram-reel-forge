@@ -1,12 +1,9 @@
 """Il post composto dai testi versionati in content/<cf>/: copy.json e facts.json."""
 
-import contextlib
-import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from auxio_social import content
 
@@ -64,87 +61,12 @@ class ComposedTest(unittest.TestCase):
                 caption = content.composed("00000000001", folder)["caption"]
                 self.assertNotIn("#startupinnovative", caption)
 
-    def test_new_facts_keep_the_profile_linked_from_the_site(self) -> None:
-        detail = {
-            "name": "Officine Lumen",
-            "municipality": "MODENA",
-            "region": "EMILIA-ROMAGNA",
-            "locations": [],
-            "site": {"url": "https://www.lumen.example/"},
-            "description": {"text": "Lampade."},
-            "communicated": {"catalog": {}},
-        }
-        catalog = {"features": []}
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            write_post(folder, "00000000001")
-            facts = folder / "00000000001/facts.json"
-            site = {"handle": "lumen.lab", "url": "https://www.lumen.example/"}
-            facts.write_text(json.dumps(json.loads(facts.read_text()) | {"instagram_site": site}))
-            answers = {"/startups/00000000001": detail, "/startups": catalog}
-            with (
-                mock.patch.object(content, "CONTENT", folder),
-                mock.patch.object(content, "get_json", answers.get),
-                contextlib.redirect_stdout(io.StringIO()),
-            ):
-                content.facts("00000000001")
-            known = json.loads(facts.read_text())
-        self.assertIsNone(known["instagram"])
-        self.assertEqual(known["instagram_site"], site)
-
-    def test_a_found_startup_is_written_as_outside_the_registry(self) -> None:
-        """Una Startup trovata nelle notizie (#383) non è nel Registro, come una segnalata."""
-        detail = {
-            "name": "Viaggiamo",
-            "origin": "found",
-            "reported": False,
-            "municipality": "MILANO",
-            "region": "LOMBARDIA",
-            "locations": [],
-            "site": {"url": "https://www.viaggiamo.example/"},
-            "description": {"text": "Viaggi di gruppo."},
-            "communicated": {"catalog": {}},
-        }
-        answers = {"/startups/00000000001": detail, "/startups": {"features": []}}
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            with (
-                mock.patch.object(content, "CONTENT", folder),
-                mock.patch.object(content, "get_json", answers.get),
-                contextlib.redirect_stdout(io.StringIO()),
-            ):
-                content.facts("00000000001")
-            facts = json.loads(next(folder.rglob("facts.json")).read_text())
-        self.assertFalse(content.is_innovative_startup(facts))
-
     def test_the_post_is_found_in_the_folder_of_its_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             write_post(folder, "00000000001", "approvati")
             post = content.composed("00000000001", folder)
         self.assertEqual(post["name"], "Officine Lumen")
-
-    def test_the_facts_of_a_new_startup_start_among_the_drafts(self) -> None:
-        detail = {
-            "name": "Officine Lumen",
-            "municipality": "MODENA",
-            "region": "EMILIA-ROMAGNA",
-            "locations": [],
-            "site": {"url": "https://www.lumen.example/"},
-            "description": {"text": "Lampade."},
-            "communicated": {"catalog": {}},
-        }
-        answers = {"/startups/00000000001": detail, "/startups": {"features": []}}
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            with (
-                mock.patch.object(content, "CONTENT", folder),
-                mock.patch.object(content, "get_json", answers.get),
-                contextlib.redirect_stdout(io.StringIO()),
-            ):
-                content.facts("00000000001")
-            written = sorted(str(path.relative_to(folder)) for path in folder.rglob("*.json"))
-        self.assertEqual(written, ["bozze/00000000001/facts.json"])
 
     def test_a_copy_without_its_hook_stops_the_build(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
