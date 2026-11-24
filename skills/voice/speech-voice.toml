@@ -1,0 +1,47 @@
+# The synthetic voice of the presenter, for the `voice` skill of instagram-reel-forge. Copy this
+# file into the project (for example brand/knowledge/speech-voice.toml) and declare it in the
+# [knowledge] table of brand.toml:
+#
+#     [knowledge]
+#     speech_voice = "brand/knowledge/speech-voice.toml"
+#
+# The keys are never written here: only the names of the variables that hold them.
+
+# Required. The voice as ElevenLabs shows it, and its id (My Voices, or the API).
+name = "My Presenter"
+voice_id = "<the voice id>"
+# Required, and must be true: the voice is synthetic (made with Voice Design, or a provider's own
+# voice), never the clone of a real person.
+synthetic = true
+# Required: the line every caption with this voice carries (check: `voice.py disclosure`).
+ai_disclosure = "🎙️ The voice is AI-generated."
+# Optional: how the voice was made, for whoever asks where it comes from.
+design = "The Voice Design description the voice was generated from."
+
+# Optional, with their defaults.
+# model = "eleven_v3"              # performs the [tags] instead of reading them
+# output_format = "mp3_44100_128"  # the only one of the free plan
+# key_env = "ELEVENLABS_API_KEY"
+# language = "en"                  # default: page.language of reelforge.toml
+# seeds = [7, 11, 23]              # one attempt per seed, each costs credits
+# pass_ratio = 0.93                # how much of the text Whisper must hear
+
+# Optional: Whisper, behind an OpenAI-compatible API (POST <url>/v1/audio/transcriptions).
+# Without `url` the check is skipped and the skill says so.
+[check]
+# url = "http://127.0.0.1:8000"
+# model = "small"
+# key_env = "WHISPER_API_KEY"      # only if the server wants a bearer key
+
+# Spellings Whisper may write for the same word, read as one.
+[check.same]
+# "start-up" = "startup"
+
+# Optional: other names for the files in the voices folder of a post (speech_settings.NAMES).
+[files]
+# script = "script.json"
+# voice = "voice"                  # voice.wav and voice.mp3
+# timings = "timings.json"
+# line = "line"                    # line-N.wav
+# takes = "takes"
+# trial = "trial"

@@ -1,0 +1,106 @@
+---
+name: voice
+description: Make the presenter's voice for a reel or a video of a reelforge project (an Instagram page made with the instagram-reel-forge engine) - a script with expressive tags, synthesis with ElevenLabs in the synthetic voice declared by the brand pack, a check with Whisper and by ear, then voice.wav and timings.json to align the video. Use when a reel needs the presenter's voice, to redo a line that sounds wrong, or to try a new voice model.
+---
+
+# Voice
+
+The voice of a reel is made with **ElevenLabs** and checked with **Whisper**; the providers are
+fixed, the voice belongs to the project. The scripts are in `scripts/` next to this file; run
+them from the project root with a Python of at least 3.11:
+
+```sh
+uv run --no-project --python '>=3.11' python <this skill>/scripts/voice.py <command> …
+```
+
+Below, `voice.py` stands for that line. Without arguments it prints its commands.
+
+## 0. The project and its voice
+
+`voice.py show` runs `reelforge info --json` and prints the voice of the project. If it stops,
+relay its one line and stop:
+
+- no `reelforge.toml` or a broken brand pack: the line of `reelforge info`;
+- no voice declared: the brand pack needs `speech_voice = "<file>"` in its `[knowledge]` table,
+  a TOML file made from the template `speech-voice.toml` next to this skill (voice name and id,
+  `synthetic = true`, the `ai_disclosure` line). Offer to copy the template; the voice id and the
+  `[knowledge]` line are the user's to fill in, never guessed;
+- `synthetic = true` or `ai_disclosure` missing: the voice is refused, see "The voice is AI".
+
+Read also, when `reelforge info --json` declares them and they exist: `presenter_character`
+(who the presenter is and how she speaks: the tone of the tags comes from there), `voice` (the
+page's voice and tone) and `speech_notes` (the project's notes on its voice: names and words
+that need a respelling, what went wrong before). Without them, go on with this method.
+
+The keys (`ELEVENLABS_API_KEY`, and the Whisper one if `check.key_env` names it) are read only
+by `scripts/speech_providers.py`, from the environment or the project's `.env.local` / `.env`. Never read,
+print or pass them yourself; if a command is blocked because it touches a secret, the user runs
+it (in Claude Code, with `!`).
+
+The free plan of ElevenLabs gives 10,000 credits a month (one character, one credit) and only
+MP3; through the API only your own voices and the default ones work, not those of the Voice
+Library (HTTP 402 `paid_plan_required`). Every seed costs credits.
+
+## Steps
+
+The voices folder of a post is `voices/` in the post's folder (under the state folder of
+`reelforge info --json`, `states.<state>.path/<post>/`). File names below are the defaults; the
+settings' `[files]` may rename them (`voice.py show` prints them).
+
+1. **The script** in `voices/script.json`, one block per sentence of the video, in
+   `page.language`:
+   - `tags`: the text with the intention of each sentence (`[excited]`, `[thoughtful]`,
+     `[happy]`, `[short pause]`). It is the script to approve **and what goes to the model**:
+     `eleven_v3` performs the tags, it does not read them.
+   - `pauses`: the seconds of pause after each block (0.35 normal, 0.6–0.75 before a turn, 0 on
+     the last one).
+   The first block and the hook on screen start together: they must not be the same sentence
+   read twice (on screen the short one, in the voice the one that completes it).
+   Done when every sentence of the video has its block and the user approved the script.
+2. **Generate**: `voice.py lines <post>/voices/script.json <post>/voices`. Up to one attempt per
+   seed of the settings (each costs credits): it keeps the first that Whisper recognises
+   (`pass_ratio`, compared with the text without tags), otherwise the best. If Whisper does not
+   answer (no `check.url`, server off, no key, an error) it keeps the best already checked, or the
+   first attempt, and says so: paid audio is never lost. Run again, it skips the blocks that
+   already have `line-N.wav`; ElevenLabs is retried on rate limits and server errors. Done when
+   `voice.wav`, `voice.mp3`, `timings.json` exist and every block printed what Whisper heard.
+3. **Read the transcripts** line by line: a word missing or extra, a name mangled. For each
+   doubtful block: `voice.py take <post>/voices "<text>" 11 23 31`, then
+   `voice.py pick <post>/voices <n> <take.mp3>` to put the good one in place.
+4. **The user's ear**: send `voice.mp3` to the user and ask about stress and tone. Whisper does
+   not hear stress and does not judge tone: the user decides. Done with their ok.
+5. **Align the video**: `voice.py phrases <post>/voices <offset>` prints the spans of speech
+   (moved by the start offset of the video): cuts, entrances and subtitles go on those;
+   `timings.json` gives the blocks.
+6. **The caption**: `voice.py disclosure <caption.txt>` (from `reelforge render <post> caption`,
+   or the post's caption) fails if the caption does not carry the `ai_disclosure` line. Add it
+   to the caption in `copy.json`, never to the rendered file only.
+
+## Good to know
+
+- **Tags** work with `eleven_v3`. Another model may read them aloud: try it first (step 3).
+- **Stress and names**: if a word comes out with the wrong stress or pronunciation, respell it
+  (a written accent, a phonetic spelling) in that block only, and note it in `speech_notes` if
+  the project has one. A name that never comes out right is not said: it goes on screen.
+- **Whisper's spellings**: a word Whisper always writes another way ("start-up" for
+  "startup") goes in `[check.same]` of the settings, not in the script.
+- **A new model** is tried with the bench in `bench.md` next to this file, against the current
+  one, before switching.
+
+## Knowledge keys of this skill
+
+| Key | File |
+| --- | --- |
+| `speech_voice` | required: the voice settings, TOML, from `speech-voice.toml` |
+| `speech_notes` | optional: the project's notes on its voice (respellings, names to keep on screen) |
+| `speech_bench` | optional: the sentences of the bench for a new model (`bench.md`) |
+
+`speech_voice` is not `voice`: `voice` is how the page writes, `speech_voice` is how it sounds.
+
+## The voice is AI
+
+The voice is **synthetic**: made with Voice Design or one of the provider's own voices. **Never
+the voice of a real person, and never a clone of one** (voices of the Voice Library with a notice
+period are real people). The settings declare it (`synthetic = true`) and how it was made
+(`design`). On publishing: Meta's AI label on, and the `ai_disclosure` line in the caption
+(step 6).
