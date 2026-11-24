@@ -31,7 +31,7 @@ BLOCK = Block(
         variable("emoji", "Emoji del settore", "🚲"),
         variable("tag_who", "Etichetta di chi è", "Chi è"),
     ),
-    poses=("spiega", "indica"),
+    poses=("explain", "point"),
     seconds=lambda slide, post: who_seconds(f"{post['name']} {post['what']}"),
     # La presentatrice cambia posa a metà tra la card e il timbro: il suo suono la segue.
     sounds=lambda seconds: {"sfx-pose": seconds / 2 - 0.45},

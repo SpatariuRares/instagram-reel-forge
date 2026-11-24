@@ -4,24 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=1080, height=1920">
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
-    <!-- Token del sito: build.py li copia da frontend/src/design-system/tokens.css -->
+    <!-- Token del marchio: build.py li copia dal file di `tokens` del brand pack (brand.toml) -->
     <link rel="stylesheet" href="assets/tokens.css">
     <!-- Pile dei font, reset e marchio, comuni ai formati: build.py li copia da social/assets/base.css -->
     <link rel="stylesheet" href="assets/base.css">
     <!-- Le misure della copertina che dipendono dal post: build.py le scrive da facts.json -->
     <link rel="stylesheet" href="assets/cover.css">
     <style>
-      @font-face {
-        font-family: 'Mona Sans Variable';
-        font-weight: 200 900;
-        font-stretch: 75% 125%;
-        src: url('assets/fonts/mona-sans-latin-wdth-normal.woff2') format('woff2-variations');
-      }
-      @font-face {
-        font-family: 'Wix Madefor Display Variable';
-        font-weight: 400 800;
-        src: url('assets/fonts/wix-madefor-display-latin-wght-normal.woff2') format('woff2-variations');
-      }
+      /* font */
       html,
       body {
         width: 1080px;
@@ -241,13 +231,9 @@
     </style>
   </head>
   <body>
-    <!-- Il marchio, disegnato una volta: i colori vengono da --mark-outline e --mark-fill. -->
+    <!-- Il marchio del brand pack, disegnato una volta: i colori vengono da --mark-outline e --mark-fill. -->
     <svg data-hf-id="hf-p3r6" width="0" height="0" style="position: absolute" aria-hidden="true">
-      <symbol data-hf-id="hf-wnuu" id="mark" viewBox="314 312 400 400">
-        <path data-hf-id="hf-w6p4" fill="var(--mark-outline)" d="M604.4 325.7C611.8 324.9 623.8 325.4 631.5 325.5L677.5 325.6C677.6 334.5 676.9 344 677.3 352.7C679.6 408 659.7 456.6 610.1 486.3C627.6 520.3 633.3 557.2 622.4 594.3C611.4 630.5 586.5 660.8 553.1 678.7C519.4 696.8 483.3 699.3 446.9 688.5C432.1 683.9 418.1 676.8 405.7 667.5C374.9 644.5 355.4 612.5 349.9 574.3C345 537.7 354.7 500.7 377 471.2C395.9 446.1 422.6 427.8 452.9 419.2C461.5 416.8 469.1 415.8 478 414.5C483.1 401.7 491.2 388.9 500.2 378.4C527.8 346.1 562.3 329.1 604.4 325.7Z" />
-        <path data-hf-id="hf-tw3n" fill="var(--mark-fill)" d="M466.1 442.6L468.8 442.4L469.4 443C467.9 455.3 468.9 479.6 469.1 493.1L470.6 587.4L491 587.4C490.8 569.6 492.6 556.5 501.5 541.1C512.3 522.6 530.4 509 551.3 504.3C563 501.6 573.8 500.4 585.9 497.3C612.6 543.7 604.8 596.6 568.5 635.2C552 651.6 533.5 662 510.6 666.6C481.4 672.6 450.9 666.7 426.1 650.2C400.6 633.2 383 606.6 377.2 576.5C371.5 547.6 377.1 516 393.6 491.5C410.3 466.2 436.4 448.6 466.1 442.6Z" />
-        <path data-hf-id="hf-wptm" fill="var(--mark-fill)" d="M605.3 351.2C618.1 350.5 637.2 350.9 650 351.6C650.1 370.9 650.5 387.8 644.1 406.4C632.5 440.1 607.2 465.1 572.3 473.2C552.2 477.8 540.3 478.1 521.2 487.7C510.5 493.1 503.6 498.3 494.9 506.6C494.8 475.6 491.7 452.1 503.2 422.5C507.9 410.2 514.8 399 523.5 389.2C545.3 364.7 573 352.9 605.3 351.2Z" />
-      </symbol>
+      <!-- simbolo del marchio -->
     </svg>
     <!-- build.py ci mette le scene dei blocchi del post, ognuna lunga quanto serve a leggerla, e il
          taglio (cut.html: tendina e fruscio) tra una scena e l'altra; poi i tempi, la durata e

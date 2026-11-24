@@ -12,10 +12,11 @@ import shutil
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager, redirect_stdout
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from . import assets, render
+from . import brand, render
 from .models import MODELS
 from .paths import PREVIEW
 
@@ -24,8 +25,9 @@ REFERENCE = PREVIEW / "riferimento"
 # questo elenco, con dimensione e SHA-256: il diff dice quale è cambiato senza pesare sul repo.
 TEXT = {".html", ".css", ".js", ".json", ".svg", ".md", ".txt"}
 BINARIES = "binari.txt"
-# Il segnaposto dei font del sito: i veri stanno in frontend/node_modules, che la CI non ha, e
-# cambiano con npm, non col montaggio. Il riferimento controlla quali font si copiano, non i byte.
+# Il segnaposto dei font del brand pack: quelli di Auxio stanno in frontend/node_modules, che la CI
+# non ha, e cambiano con npm, non col montaggio. Il riferimento controlla quali font si copiano,
+# non i byte.
 FONT_STAND_IN = b"segnaposto: il font vero viene da frontend/node_modules\n"
 
 
@@ -107,13 +109,15 @@ def stored(target: Path) -> dict[str, str]:
 
 @contextmanager
 def stand_ins(folder: Path) -> Iterator[None]:
-    """Font segnaposto con i nomi di quelli veri, e niente musica, finché si generano i progetti."""
+    """Font segnaposto con i nomi di quelli del brand pack, e niente musica, finché si generano i
+    progetti."""
     folder.mkdir(parents=True)
-    fonts = [folder / font.name for font in assets.FONTS]
+    pack = brand.current()
+    fonts = tuple(replace(font, file=folder / font.file.name) for font in pack.fonts)
     for font in fonts:
-        font.write_bytes(FONT_STAND_IN)
+        font.file.write_bytes(FONT_STAND_IN)
     with (
-        mock.patch.object(assets, "FONTS", fonts),
+        mock.patch.object(brand, "current", lambda: replace(pack, fonts=fonts)),
         mock.patch.object(render, "music", lambda *_: None),
     ):
         yield

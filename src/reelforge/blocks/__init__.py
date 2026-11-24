@@ -7,6 +7,11 @@ Nei frammenti HTML i testi sono quelli d'esempio: build.py ci scrive quelli del 
 segnati da un commento (<!-- tag -->…<!-- /tag -->) e negli elementi con data-var-text, le variabili
 della composizione. L'elemento radice ha data-block col nome del blocco, che lega al blocco il suo
 CSS (build.py lo mette dentro :where([data-block="…"])) e il suo reel.js (blocks.<nome>).
+
+Quello che è del marchio viene dal brand pack (auxio_social/brand.py), mai dai frammenti: lo spazio
+del marchio in alto è `<!-- marchio -->`, che build.py riempie con logo e nome; il logo altrove è
+`<use href="#mark" />`; la presentatrice è `assets/presenter/<ruolo>.png`, con la posa che il brand
+pack dà a quel ruolo, e senza presentatrice nel brand pack l'elemento che la mostra se ne va.
 """
 
 import html
@@ -162,7 +167,8 @@ class Block:
     # Le variabili della composizione che il blocco mostra (data-var-text), coi valori d'esempio
     # dei frammenti: build.py ci scrive quelli del post.
     variables: tuple[dict, ...] = ()
-    # Nel reel: le pose della presentatrice che usa sempre, quanto dura la sua scena (dalla slide
+    # Nel reel: i ruoli delle pose della presentatrice che usa sempre (presenter.roles del brand
+    # pack: `greet`, `celebrate`, …), quanto dura la sua scena (dalla slide
     # e dal post composto) e quando suonano i suoi effetti, se non all'ora scritta nel frammento.
     poses: tuple[str, ...] = ()
     seconds: Callable[[dict, Mapping], float] | None = None

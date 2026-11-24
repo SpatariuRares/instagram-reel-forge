@@ -3,10 +3,12 @@ Vuole magick, uvx (per rembg), numpy e Pillow, che il resto di build.py non usa.
 
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-from .presenter import EXPRESSION_SHEETS, POSES, PRESENTER
+from . import brand
+from .brand import Presenter
 
 # Un pixel più scuro di così (in percento del bianco) è inchiostro: il resto è lo sfondo.
 INK = 94
@@ -18,13 +20,26 @@ FRINGE = 2
 
 def outfit(sheet: Path, name: str) -> None:
     """Le sei pose dell'outfit dal suo foglio, che resta nella cartella come `foglio.*`."""
-    cut(sheet, PRESENTER / name, POSES, "foglio")
+    presenter = required()
+    cut(sheet, presenter.folder / name, presenter.poses, "foglio")
 
 
 def expressions(sheet: Path, name: str, number: int) -> None:
     """Le sei espressioni a mezzo busto del foglio `number` (EXPRESSION_SHEETS, da 1), che resta
     nella cartella dell'outfit come `espressioni-<number>.*`."""
-    cut(sheet, PRESENTER / name, EXPRESSION_SHEETS[number - 1], f"espressioni-{number}")
+    presenter = required()
+    if not 1 <= number <= len(presenter.expression_sheets):
+        sys.exit(f"il brand pack ha {len(presenter.expression_sheets)} fogli di espressioni")
+    sheets = presenter.expression_sheets
+    cut(sheet, presenter.folder / name, sheets[number - 1], f"espressioni-{number}")
+
+
+def required() -> Presenter:
+    """La presentatrice del brand pack; si ferma se non ne ha una."""
+    presenter = brand.current().presenter
+    if presenter is None:
+        sys.exit("il brand pack non ha la presentatrice ([presenter] in brand.toml)")
+    return presenter
 
 
 def cut(sheet: Path, target: Path, names: tuple[str, ...], keep: str) -> None:

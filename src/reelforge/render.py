@@ -11,13 +11,13 @@ from pathlib import Path
 
 from blocks import CATALOG, ILLUSTRATIONS
 
-from . import compose, loudness, motion
+from . import brand, compose, loudness, motion
 from .assets import music, sync
 from .content import composed
 from .cover import variant_index
 from .models import MODELS, model_of
 from .paths import CONTENT, FORMATS, OUT, PREVIEW
-from .presenter import BASE_OUTFIT, dress
+from .presenter import dress, pose
 
 # I due formati di un post, il carosello per primo e poi il reel: un progetto ciascuno.
 CAROUSEL, REEL = "carousel", "reel"
@@ -37,21 +37,28 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
     # La copertina: la sagoma della regione del gancio, o l'Italia intera senza regione.
     region = post.get("region_key")
     variant = variant_index(cf, region, content) if "region_key" in post else 0
+    # Senza presentatrice nel brand pack i blocchi la tolgono (presenter.staged).
+    presenter = brand.current().presenter
     for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, model.reel(post))):
         project = out / cf / format
         project.mkdir(parents=True, exist_ok=True)
         for name in PROJECT_FILES:
             shutil.copy(FORMATS / format / name, project / name)
         sync(project, region, post.get("points", []), post["hook_text"], variant)
-        poses = tuple(
-            dict.fromkeys(
-                pose
-                for slide in slides
-                for pose in (*CATALOG[slide["kind"]].poses, *filter(None, [slide.get("pose")]))
+        if presenter:
+            # Le pose dei ruoli dei blocchi e quelle che scelgono le slide.
+            poses = tuple(
+                dict.fromkeys(
+                    name
+                    for slide in slides
+                    for name in (
+                        *(pose(presenter, role) for role in CATALOG[slide["kind"]].poses),
+                        *filter(None, [slide.get("pose")]),
+                    )
+                )
             )
-        )
-        if poses:
-            dress(project, post.get("outfit", BASE_OUTFIT), poses)
+            if poses:
+                dress(project, presenter, post.get("outfit", presenter.base_outfit), poses)
         if "images" in post:
             # Le illustrazioni approvate stanno accanto a copy.json (content.composed).
             illustrations = project / ILLUSTRATIONS

@@ -9,7 +9,8 @@ già dentro (`image_has_presenter`) vuole `"presenter": false`."""
 
 import re
 
-from auxio_social.presenter import EXPRESSIONS, FIXED_POSES, POSES
+from auxio_social import brand
+from auxio_social.presenter import IMAGE, fixed_poses
 from auxio_social.texts import MAX_WORDS, too_long, unknown_numbers
 
 from .. import IMAGE_HAS_PRESENTER, SLOT, Block, Check, Fill, image_problems, slot_html, with_theme
@@ -36,8 +37,9 @@ PRESENTER = {
 
 
 def has_presenter(slide: dict) -> bool:
-    """Se la slide mostra la presentatrice ritagliata: sì, se non dice `"presenter": false`."""
-    return slide.get("presenter", True) is not False
+    """Se la slide mostra la presentatrice ritagliata: sì, se il brand pack ne ha una e la slide
+    non dice `"presenter": false`."""
+    return brand.current().presenter is not None and slide.get("presenter", True) is not False
 
 
 def reading_seconds(slide: dict) -> int:
@@ -83,11 +85,14 @@ def point_problems(slide: dict, check: Check) -> list[str]:
         problems.append(f"{where}: {', '.join(unknown)} non è nei fatti della ricerca")
     if reading_seconds(slide) > SCENE_SECONDS[1]:
         problems.append(f"{where}: nel reel non si legge in {SCENE_SECONDS[1]} secondi")
+    presenter = brand.current().presenter
+    if presenter is None and "pose" in slide:
+        problems.append(f"{where}: il brand pack non ha la presentatrice, togli «pose»")
     if not shown:
         return problems
-    if slide["pose"] in FIXED_POSES:
+    if slide["pose"] in fixed_poses(presenter):
         problems.append(f"{where}: «{slide['pose']}» è di copertina e chiusura")
-    elif slide["pose"] not in POSES + EXPRESSIONS:
+    elif slide["pose"] not in presenter.poses + presenter.expressions:
         problems.append(f"{where}: «{slide['pose']}» non è una posa né un'espressione")
     if check.previous and slide["pose"] == check.previous.get("pose"):
         problems.append(f"{where}: la stessa posa della slide prima")
@@ -120,8 +125,8 @@ def fill(source: str, slide: dict, fill: Fill) -> str:
     source = with_theme(source, slide)
     if not has_presenter(slide):
         return PRESENTER[fill.format].sub("", source, count=1)
-    source = source.replace("presenter/spiega.png", f"presenter/{slide['pose']}.png")
-    left, bust = slide.get("side") == LEFT, slide["pose"] in EXPRESSIONS
+    source = IMAGE.sub(f"assets/presenter/{slide['pose']}.png", source, count=1)
+    left, bust = slide.get("side") == LEFT, slide["pose"] in brand.current().presenter.expressions
     if fill.format == "carousel":
         stage = f"stage{' stage--left' if left else ''}{' stage--bust' if bust else ''}"
         return source.replace('class="stage"', f'class="{stage}"')

@@ -19,6 +19,6 @@ BLOCK = Block(
         variable("emoji", "Emoji del tema", "📚"),
         variable("tag_hook", "Etichetta del gancio", "Da sapere"),
     ),
-    poses=("ciao",),
+    poses=("greet",),
     seconds=lambda slide, post: SECONDS,
 )

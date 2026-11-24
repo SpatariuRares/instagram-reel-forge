@@ -11,12 +11,14 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from .presenter import BASE_OUTFIT, PRESENTER
+from . import brand
 
+# La presentatrice del brand pack: il suo foglio dà lo stile delle illustrazioni.
+PRESENTER = brand.current().presenter
 # Solo bozze, una cartella per tipo: mai direttamente tra gli asset, le pose o il contenuto, dove
 # si copiano solo dopo l'approvazione (README, «Le illustrazioni»). Le altre cartelle di
-# bozze/ (riferimenti/, prompt/) le riempie chi lavora a mano.
-IMAGES = PRESENTER / "bozze"
+# bozze/ (riferimenti/, prompt/) le riempie chi lavora a mano. Senza presentatrice, nel brand pack.
+IMAGES = (PRESENTER.folder if PRESENTER else brand.current().folder) / "bozze"
 SHEETS, MEMES, ILLUSTRATIONS = "fogli", "meme", "illustrazioni"
 KINDS = (SHEETS, MEMES, ILLUSTRATIONS)
 # Un'immagine richiede circa un minuto e mezzo: oltre i dieci, Codex è fermo.
@@ -46,7 +48,12 @@ ILLUSTRATION_STYLE = (
 def illustration(name: str, subject: str, out: Path = IMAGES / ILLUSTRATIONS) -> Path:
     """L'illustrazione di una slide della spiegazione, nello stile della presentatrice. Il fondo
     esce quasi bianco (#FDFDFD): portato al bianco della card, non se ne vede il riquadro."""
-    style = [PRESENTER / BASE_OUTFIT / "foglio.webp"]
+    if PRESENTER is None:
+        sys.exit(
+            "le illustrazioni prendono lo stile dal foglio della presentatrice: "
+            "il brand pack non ne ha una"
+        )
+    style = [PRESENTER.folder / PRESENTER.base_outfit / "foglio.webp"]
     image = generate(ILLUSTRATION_STYLE + subject, style, name, out)
     try:
         subprocess.run(
