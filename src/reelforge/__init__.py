@@ -12,6 +12,7 @@
     assets     token, font, suoni e musica copiati nei progetti
     presenter  la presentatrice delle spiegazioni
     render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia; l'anteprima
+    reference  il riferimento dei progetti dell'anteprima: confronto col diff e aggiornamento
 
 Il catalogo dei blocchi è il pacchetto accanto, social/blocks/ (una cartella per blocco, con la
 sua resa, le sue regole e le sue misure); la pagina di ogni formato sta in social/formats/.
