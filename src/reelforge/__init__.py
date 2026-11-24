@@ -2,6 +2,8 @@
 
     config     la configurazione del progetto, reelforge.toml: cartelle, stati, pagina, formati,
                tipi di post
+    brand      il brand pack, brand.toml: nome e logo, token, font, suoni, la presentatrice
+    brand_texts  i testi del brand pack: hashtag, chiusura, emoji, frasi da evitare, voce, regole
     paths      le cartelle (quelle del progetto da config) e i nomi dei file
     states     gli stati di un post: approve e mark_published spostano, committano e pushano
     environment  le variabili d'ambiente, anche dal .env del checkout principale
@@ -13,8 +15,8 @@
     compose    un post nei due formati, dai blocchi: variabili, slide, scene, tempi, suoni
     geo        proiezione, sagome e pin sulla mappa
     cover      le misure della copertina che dipendono dalla startup
-    assets     token, font, suoni e musica copiati nei progetti
-    presenter  la presentatrice delle spiegazioni
+    assets     token, font, suoni e musica del brand pack copiati nei progetti
+    presenter  la presentatrice delle spiegazioni: pose per ruolo, outfit, ripiego senza
     render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia; l'anteprima
     reference  il riferimento dei progetti dell'anteprima: confronto col diff e aggiornamento
 

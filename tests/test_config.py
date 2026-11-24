@@ -151,6 +151,17 @@ class AuxioConfigTest(unittest.TestCase):
 class CommandTest(ProjectTest):
     """build.py lanciato da una sottocartella di un progetto temporaneo."""
 
+    def write_config(self, text: str = VALID) -> None:
+        """La configurazione col brand pack del progetto temporaneo: quello di Auxio, coi percorsi
+        assoluti, perché sono relativi alla radice del progetto (brand.py)."""
+        pack = self.root / "marca"
+        pack.mkdir(exist_ok=True)
+        auxio = (BRAND / "brand.toml").read_text()
+        for folder in ("social/", "frontend/"):
+            auxio = auxio.replace(f'"{folder}', f'"{ROOT}/{folder}')
+        (pack / "brand.toml").write_text(auxio)
+        (self.root / "reelforge.toml").write_text(text.format(brand="marca"))
+
     def build(self, *argv: str) -> subprocess.CompletedProcess:
         # I font segnaposto e niente musica, come il riferimento dell'anteprima (reference.py):
         # i font veri e ffmpeg non ci sono nella CI. I segnaposto stanno fuori dal progetto.

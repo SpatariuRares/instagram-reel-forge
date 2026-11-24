@@ -1,33 +1,55 @@
-"""La presentatrice delle spiegazioni: una cartella per outfit, una PNG per posa o espressione
-(assets/brand/presentatrice/README.md)."""
+"""La presentatrice delle spiegazioni, se il brand pack ne ha una ([presenter] in brand.toml): una
+cartella per outfit, una PNG per posa o espressione. Cartella, outfit di base, nomi di pose ed
+espressioni vengono dal brand pack; i blocchi chiedono una posa per ruolo (`greet`, `celebrate`,
+…), e nei loro frammenti l'immagine è `assets/presenter/<ruolo>.png`. Un brand pack senza
+presentatrice funziona: i blocchi la tolgono."""
 
+import re
 import shutil
 import sys
 from pathlib import Path
 
-from .paths import BRAND
+from .brand import Presenter
 
-PRESENTER = BRAND / "presentatrice"
-BASE_OUTFIT = "base"
-# Copertina e chiusura usano sempre «ciao» e «festeggia».
-FIXED_POSES = ("ciao", "festeggia")
-# Le pose nell'ordine del foglio del personaggio, tre per riga.
-POSES = ("presenta", "ciao", "spiega", "indica", "pensa", "festeggia")
-# Le espressioni a mezzo busto: un foglio da sei per riga, nell'ordine del foglio
-# (`espressioni-<n>.*` nella cartella dell'outfit).
-EXPRESSION_SHEETS = (
-    ("arrabbiata", "imbarazzata", "sorpresa", "perplessa", "soddisfatta", "scarica"),
-    ("ride", "sorride", "decisa", "nervosa", "scettica", "sbuffa"),
-    ("telefono", "portatile", "boh", "lente", "checklist", "bacchetta"),
-    ("idea", "cuori", "carica", "bandiera-rossa", "sopraffatta", "stop"),
+# I ruoli delle pose di copertina e chiusura, sempre quelle: un punto non può usarle.
+FIXED_ROLES = ("greet", "celebrate")
+# L'immagine della presentatrice nei frammenti dei blocchi, per ruolo o per posa.
+IMAGE = re.compile(r"assets/presenter/([\w-]+)\.png")
+# Gli elementi che la mostrano: un <div> col solo <img> dentro, o l'<img> da sola.
+SHOWN = (
+    re.compile(r'\n?[ \t]*<div [^>]*><img [^>]*src="assets/presenter/[^"]*"[^>]*></div>'),
+    re.compile(r'\n?[ \t]*<img [^>]*src="assets/presenter/[^"]*"[^>]*>'),
 )
-EXPRESSIONS = tuple(name for sheet in EXPRESSION_SHEETS for name in sheet)
 
 
-def dress(project: Path, outfit: str, poses: tuple[str, ...]) -> None:
+def pose(presenter: Presenter, role: str) -> str:
+    """La posa del ruolo `role`; si ferma se il brand pack non la dice."""
+    if role not in presenter.roles:
+        sys.exit(
+            f"il brand pack non dà la posa del ruolo «{role}» ([presenter.roles] di brand.toml)"
+        )
+    return presenter.roles[role]
+
+
+def fixed_poses(presenter: Presenter) -> tuple[str, ...]:
+    """Le pose di copertina e chiusura."""
+    return tuple(presenter.roles[role] for role in FIXED_ROLES if role in presenter.roles)
+
+
+def staged(source: str, presenter: Presenter | None) -> str:
+    """Il frammento di un blocco con le pose al posto dei ruoli; senza presentatrice, senza gli
+    elementi che la mostrano."""
+    if presenter is None:
+        for shown in SHOWN:
+            source = shown.sub("", source)
+        return source
+    return IMAGE.sub(lambda m: f"assets/presenter/{pose(presenter, m[1])}.png", source)
+
+
+def dress(project: Path, presenter: Presenter, outfit: str, poses: tuple[str, ...]) -> None:
     """Le pose della presentatrice nell'outfit del post, in assets/presenter/: tutte dallo stesso
     outfit, quindi si ferma se ne manca una invece di prenderla da un altro."""
-    source = PRESENTER / outfit
+    source = presenter.folder / outfit
     missing = [pose for pose in poses if not (source / f"{pose}.png").exists()]
     if missing:
         sys.exit(f"outfit «{outfit}» senza le pose {', '.join(missing)} ({source})")

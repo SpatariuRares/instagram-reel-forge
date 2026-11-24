@@ -4,7 +4,7 @@ le sue misure, e i modelli scelgono solo blocchi del catalogo."""
 import re
 import unittest
 
-from auxio_social import content, models, paths, presenter
+from auxio_social import brand, content, models, paths, presenter
 from auxio_social.rules import stale
 from blocks import CATALOG, FOLDER, FORMATS, Check
 
@@ -56,9 +56,11 @@ class CatalogTest(unittest.TestCase):
                             self.assertEqual(text, variable["default"])
 
     def test_the_poses_of_a_block_are_in_every_outfit(self) -> None:
-        outfits = [p for p in presenter.PRESENTER.iterdir() if (p / "ciao.png").exists()]
+        cast = brand.current().presenter
+        outfits = [p for p in cast.folder.iterdir() if (p / f"{cast.poses[0]}.png").exists()]
         for name, block in CATALOG.items():
-            for pose in block.poses:
+            for role in block.poses:
+                pose = presenter.pose(cast, role)
                 for outfit in outfits:
                     with self.subTest(name, pose=pose, outfit=outfit.name):
                         self.assertTrue((outfit / f"{pose}.png").exists())

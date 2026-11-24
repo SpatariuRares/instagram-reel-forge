@@ -1,10 +1,16 @@
-"""Le pose della presentatrice, tutte dallo stesso outfit."""
+"""Le pose della presentatrice del brand pack, tutte dallo stesso outfit."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
 from auxio_social import presenter
+from auxio_social.brand import Presenter
+
+
+def in_folder(folder: Path) -> Presenter:
+    """Una presentatrice con le pose di Auxio, nella cartella `folder`."""
+    return Presenter(folder, "base", ("ciao", "festeggia"), (), {"greet": "ciao"})
 
 
 class DressTest(unittest.TestCase):
@@ -13,12 +19,8 @@ class DressTest(unittest.TestCase):
             outfits, project = Path(tmp) / "presentatrice", Path(tmp) / "progetto"
             (outfits / "formale").mkdir(parents=True)
             (outfits / "formale/ciao.png").write_bytes(b"")
-            original, presenter.PRESENTER = presenter.PRESENTER, outfits
-            try:
-                with self.assertRaises(SystemExit) as stop:
-                    presenter.dress(project, "formale", ("ciao", "festeggia"))
-            finally:
-                presenter.PRESENTER = original
+            with self.assertRaises(SystemExit) as stop:
+                presenter.dress(project, in_folder(outfits), "formale", ("ciao", "festeggia"))
         self.assertIn("senza le pose festeggia", str(stop.exception.code))
 
     def test_the_poses_come_from_the_chosen_outfit(self) -> None:
@@ -29,12 +31,31 @@ class DressTest(unittest.TestCase):
                 (outfits / outfit / "ciao.png").write_text(outfit)
             (project / "assets/presenter").mkdir(parents=True)
             (project / "assets/presenter/ciao.png").write_text("base")
-            original, presenter.PRESENTER = presenter.PRESENTER, outfits
-            try:
-                presenter.dress(project, "formale", ("ciao",))
-            finally:
-                presenter.PRESENTER = original
+            presenter.dress(project, in_folder(outfits), "formale", ("ciao",))
             self.assertEqual((project / "assets/presenter/ciao.png").read_text(), "formale")
+
+
+class StagedTest(unittest.TestCase):
+    PART = (
+        '<div class="end">\n'
+        '  <img class="presenter" src="assets/presenter/greet.png" alt="">\n'
+        '  <div id="p" class="presenter"><img src="assets/presenter/greet.png" alt=""></div>\n'
+        "</div>\n"
+    )
+
+    def test_the_role_of_a_block_becomes_the_pose_of_the_brand_pack(self) -> None:
+        staged = presenter.staged(self.PART, in_folder(Path("/")))
+        self.assertEqual(staged.count("assets/presenter/ciao.png"), 2)
+        self.assertNotIn("greet", staged)
+
+    def test_without_a_presenter_the_elements_that_show_her_go(self) -> None:
+        self.assertEqual(presenter.staged(self.PART, None), '<div class="end">\n</div>\n')
+
+    def test_a_role_the_brand_pack_does_not_give_stops_with_its_name(self) -> None:
+        part = self.PART.replace("greet", "celebrate")
+        with self.assertRaises(SystemExit) as stop:
+            presenter.staged(part, in_folder(Path("/")))
+        self.assertIn("«celebrate»", str(stop.exception.code))
 
 
 if __name__ == "__main__":

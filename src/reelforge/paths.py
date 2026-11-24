@@ -9,8 +9,6 @@ from .config import project
 
 CONFIG = project()
 SOCIAL = Path(__file__).resolve().parent.parent
-# I token e i font del sito: finché non passano al brand pack (#401), dal frontend di Auxio.
-FRONTEND = SOCIAL.parent / "frontend"
 # Il catalogo dei blocchi (una cartella per blocco, il pacchetto blocks) e la pagina dei due
 # formati, carosello e reel, con le regole comuni ai blocchi.
 BLOCKS = SOCIAL / "blocks"
@@ -19,7 +17,8 @@ FORMATS = SOCIAL / "formats"
 PREVIEW = SOCIAL / "anteprima"
 # Le fonti fisse dei blocchi: sagome (geo/), suoni e brani (audio/).
 ASSETS = SOCIAL / "assets"
-# Il brand pack del progetto: profilo e presentatrice.
+# Il brand pack del progetto (brand.toml, letto da brand.py): nome e logo, token, font, suoni e la
+# presentatrice.
 BRAND = CONFIG.brand
 # Quello che non si rigenera: per ogni post copy.json (i testi approvati) e facts.json (i dati della
 # scheda e la ricerca, con le URL delle fonti), e l'ordine del calendario. È il clone del repo

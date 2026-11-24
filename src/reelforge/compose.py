@@ -1,6 +1,7 @@
 """Un post nei suoi due formati: le slide del carosello e le scene del reel, ognuna dal suo blocco
 del catalogo (social/blocks/), nella pagina del formato (social/formats/), coi testi del post, i
-tempi e la numerazione."""
+tempi e la numerazione. Quello che è del marchio (logo, nome, font, la presentatrice) lo mette il
+brand pack (brand.py)."""
 
 import html
 import json
@@ -10,8 +11,10 @@ from pathlib import Path
 
 from blocks import CATALOG, Block, Fill
 
+from . import brand
 from .models import Model
 from .paths import FORMATS
+from .presenter import staged
 from .rules import WIPE
 
 # Tra apici nelle pagine scritte a mano, tra virgolette quando le salva l'app di HyperFrames.
@@ -28,6 +31,13 @@ TRACK = re.compile(r'data-track-index="(\d+)"')
 CUT = FORMATS / "reel/cut.html"
 # Dove vanno i blocchi nella pagina: il loro CSS, le slide o le scene, i loro script.
 STYLES, PARTS, SCRIPTS = "      /* blocchi */\n", "      <!-- blocchi -->\n", "      // blocchi\n"
+# Dove vanno nella pagina i @font-face e il logo del brand pack, e lo spazio del marchio dei
+# blocchi.
+FONTS, SYMBOL, HEADER = (
+    "      /* font */\n",
+    "      <!-- simbolo del marchio -->\n",
+    "<!-- marchio -->",
+)
 
 
 def carousel(project: Path, post: dict, slides: list[dict]) -> None:
@@ -94,13 +104,15 @@ def blocks_of(slides: list[dict]) -> list[Block]:
 
 
 def part(slide: dict, format: str) -> str:
-    return CATALOG[slide["kind"]].part(format, "html")
+    """Il frammento del blocco della slide, con le pose della presentatrice del brand pack."""
+    return staged(CATALOG[slide["kind"]].part(format, "html"), brand.current().presenter)
 
 
 def assemble(format: str, used: list[Block], parts: list[str], page: str | None = None) -> str:
     """La pagina del formato coi frammenti delle slide al loro posto e, una volta per blocco, il
     suo CSS dentro :where([data-block="…"]) (le sue regole valgono solo nelle sue slide, con la
-    loro specificità) e il suo script."""
+    loro specificità) e il suo script; poi i font e il logo del brand pack e, in ogni blocco, lo
+    spazio del marchio."""
     page = page or (FORMATS / format / "index.html").read_text()
     styles = "".join(
         textwrap.indent(
@@ -114,10 +126,14 @@ def assemble(format: str, used: list[Block], parts: list[str], page: str | None 
     )
     scripts = "".join(textwrap.indent(block.part(format, "js"), "      ") for block in used)
     shown = "".join(textwrap.indent(source, "      ") for source in parts)
+    pack = brand.current()
     return (
         page.replace(STYLES, STYLES + styles, 1)
         .replace(PARTS, PARTS + shown, 1)
         .replace(SCRIPTS, SCRIPTS + scripts, 1)
+        .replace(FONTS, textwrap.indent(pack.font_faces, "      "), 1)
+        .replace(SYMBOL, textwrap.indent(pack.symbol, "      "), 1)
+        .replace(HEADER, pack.header)
     )
 
 
