@@ -18,18 +18,23 @@ BASE_CSS = ASSETS / "base.css"
 FONT_STACKS = "/* font stacks */\n"
 # Beyond this, at 100 px the hook of the cover goes over four lines: it drops to 88 px.
 HOOK_CHARS = 58
+# The art of a brand pack without `cover.art`: the formats mask the cover with assets/art.svg,
+# and a missing file is an error of the HyperFrames check.
+NO_ART = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"></svg>\n'
 
 
 def sync(project: Path, post: dict, cf: str, content: Path) -> None:
     """Tokens, fonts, sounds and the cover of the post `cf` in the project: the background art
     (assets/art.svg) and its measures (assets/cover.css) are written by the brand pack
-    (`cover.art` of brand.toml, brand.py); without it, the cover only has the size of the hook."""
+    (`cover.art` of brand.toml, brand.py); without it, the cover only has the size of the hook
+    and an empty art, so the mask of the formats finds its file and draws nothing."""
     base(project)
     art = brand.current().art
     if art:
         art(project, post, cf, content)
     else:
         size = hook_size(post["hook_text"])
+        (project / "assets/art.svg").write_text(NO_ART)
         (project / "assets/cover.css").write_text(f":root {{\n  --hook-size: {size}px;\n}}\n")
 
 

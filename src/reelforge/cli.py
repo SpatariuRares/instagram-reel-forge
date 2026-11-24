@@ -3,6 +3,11 @@ found by walking up from the current folder) and from the brand pack, with nothi
 publishing (queue, calendar, studio, which belong to the project). `reelforge <command>` (or
 `python -m reelforge <command>`); a project extends it with its own commands (run, options).
 
+    init [answers…]         # a new project here: reelforge.toml and a brand pack skeleton from
+                            # the answers (flags or --answers <file.json>, reelforge/init.py);
+                            # on a configured project it prints the configuration, writes nothing
+    info [--json]           # the resolved project: root, folders, states, page, post types,
+                            # brand pack and the [knowledge] files, for people or for skills
     facts <type> <id>       # facts.json of the post from the source of its type (post_types of
                             # reelforge.toml), among the drafts or in the folder of its state
     sync                    # the preview of the models, with all the blocks: the example of each
@@ -41,7 +46,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import brand, hook, images, loudness, motion, outfit, paths, states
+from . import brand, hook, images, info, init, loudness, motion, outfit, paths, states
 from .config import ConfigError, project
 from .content import composed
 from .facts import FactsError
@@ -101,6 +106,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
     if args:
         args = [ALIASES.get(args[0], args[0]), *args[1:]]
     match args:
+        case ["info"] | ["info", "--json"]:
+            info.main(as_json=args[1:] == ["--json"])
         case ["sync"]:
             preview()
         case ["reference"]:
@@ -157,6 +164,10 @@ def main(argv: list[str] | None = None) -> None:
     # The plugin hook finds its project from the edited file, not from the current folder.
     if argv == ["hook-check"]:
         hook.main()
+    # init makes the configuration the other commands read: it runs without one.
+    if argv[:1] == ["init"]:
+        init.main(argv[1:])
+        return
     ready()
     args, content, out = options(argv)
     if not run(args, content, out):
