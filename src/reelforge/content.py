@@ -12,9 +12,11 @@ from blocks import CATALOG
 from blocks.copertina import SECONDS as COVER_SECONDS
 from blocks.gancio import HOOK_SECONDS, hook_seconds
 
+from . import brand_texts
 from .models import EXPLAINER, SPIEGAZIONE
 from .paths import CONTENT, DRAFTS, post_folder
 from .rules import caption_problems, explainer_problems, slides_of
+from .texts import EMOJI
 
 # copy.json è la parte creativa: queste chiavi ci sono sempre. Il resto (nome, luogo, regione,
 # sito, pin) viene da facts.json, e copy.json lo sovrascrive solo quando serve (la presentazione).
@@ -33,13 +35,6 @@ API = "http://localhost:8000/api"
 # I Comuni col nome di tutti i giorni, non quello ufficiale del Registro (README, «Tono»).
 COMMON_NAMES = {"Reggio nell'Emilia": "Reggio Emilia", "Reggio di Calabria": "Reggio Calabria"}
 REGION_NAMES = {"VALLE D'AOSTA/VALLÉE D'AOSTE": "Valle d'Aosta", "VALLE D'AOSTA": "Valle d'Aosta"}
-CLOSING = "Ogni giorno una startup italiana da scoprire: seguici! 🗺️ La mappa è su auxio.it"
-HASHTAGS = "#startupitaliane #startupinnovative #lavoroinstartup #auxio"
-# Una Startup segnalata (ADR-0015) non è nel Registro, e una PMI innovativa o un incubatore sono
-# in un'altra sezione (ADR-0016): nessuna delle due è una startup innovativa per legge.
-REPORTED_HASHTAGS = "#startupitaliane #lavoroinstartup #auxio"
-# Le emoji (e i loro modificatori): nelle grafiche l'emoji del settore è un adesivo a parte.
-EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]+")
 
 
 def first_scene(copy: dict | None) -> float:
@@ -143,9 +138,10 @@ def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
         if missing:
             sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
         known = saved / "facts.json"
-        research = json.loads(known.read_text()).get("research", []) if known.exists() else []
+        found = json.loads(known.read_text()) if known.exists() else {}
+        research = found.get("research", [])
         problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
-        problems += caption_problems(copy["caption"])
+        problems += caption_problems(copy["caption"], found)
         # Le illustrazioni approvate stanno accanto a copy.json, dove le copia la resa.
         images = [saved / str(slide["image"]) for slide in copy["slides"] if "image" in slide]
         problems += [f"{image.name} non è in {saved}" for image in images if not image.is_file()]
@@ -179,21 +175,8 @@ def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
         post["hook_text"], known["places"]
     )
     if "caption" not in post:
-        where = f"📍 {post['place']}\n🔗 {post['site']}"
-        # Il profilo comunicato dalla startup vince su quello linkato dal suo sito.
-        handle = known.get("instagram") or known.get("instagram_site", {}).get("handle")
-        if handle:
-            where += f"\n👋 @{handle}"
-        blocks = [
-            f"{post['hook_text']} {post['emoji']}",
-            post["what"],
-            "\n".join(post.get("extra", [])),
-            where,
-            CLOSING,
-            HASHTAGS if is_innovative_startup(known) else REPORTED_HASHTAGS,
-        ]
-        post["caption"] = "\n\n".join(block for block in blocks if block)
-    if problems := caption_problems(post["caption"]):
+        post["caption"] = _caption(post, known, brand_texts.project())
+    if problems := caption_problems(post["caption"], known):
         sys.exit(f"la didascalia di {cf} non va:\n" + "\n".join(problems))
     return post | {"points": known["points"], "region_key": cover_region(known, copy)}
 
@@ -240,7 +223,23 @@ def split_hook(hook: str, places: list[str]) -> tuple[str, str, str, str]:
     return hook[: first.start()], first.group(0), glue, tail
 
 
-def is_innovative_startup(facts: dict) -> bool:
-    """Una startup innovativa per legge: nel Registro (non segnalata) e nella sua sezione startup.
-    I `facts.json` scritti prima dell'ADR-0016 non hanno `section`: erano tutte startup."""
-    return not facts.get("reported") and facts.get("section", "startup") == "startup"
+def _caption(post: dict, facts: dict, texts: brand_texts.Texts) -> str:
+    """La didascalia di un post su una startup senza una sua: gancio, cosa fa, le righe in più,
+    luogo, sito e profilo, poi chiusura e hashtag del brand pack. Se il brand pack non vuole emoji,
+    il gancio senza la sua e le righe senza i segni davanti (un'emoji scritta in `what` o `extra`
+    la ferma caption_problems)."""
+    marks = ("📍 ", "🔗 ", "👋 ") if texts.emoji else ("", "", "")
+    where = [f"{marks[0]}{post['place']}", f"{marks[1]}{post['site']}"]
+    # Il profilo comunicato dalla startup vince su quello linkato dal suo sito.
+    handle = facts.get("instagram") or facts.get("instagram_site", {}).get("handle")
+    if handle:
+        where.append(f"{marks[2]}@{handle}")
+    blocks = [
+        f"{post['hook_text']} {post['emoji']}" if texts.emoji else post["hook_text"],
+        post["what"],
+        "\n".join(post.get("extra", [])),
+        "\n".join(where),
+        texts.closing,
+        " ".join(texts.hashtags_of(facts)),
+    ]
+    return "\n\n".join(block for block in blocks if block)
