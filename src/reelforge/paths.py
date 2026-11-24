@@ -75,13 +75,3 @@ def unapproved(cf: str, content: Path = CONTENT) -> str | None:
     if post_folder(cf, content).parent.name == DRAFTS:
         return f"{cf}: è in {DRAFTS}/, esce solo da {APPROVED}/ (dopo il sì ai testi)"
     return None
-
-
-def to_published(folder: Path, content: Path = CONTENT) -> Path:
-    """Sposta in pubblicati/ il post appena visto su Instagram; restituisce la cartella nuova.
-    Una prova di examples/, senza stati, resta dov'è."""
-    if folder.parent.name not in STATES or folder.parent.name == PUBLISHED:
-        return folder
-    target = content / PUBLISHED / folder.name
-    target.parent.mkdir(exist_ok=True)
-    return folder.rename(target)
