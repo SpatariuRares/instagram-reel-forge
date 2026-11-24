@@ -15,7 +15,7 @@ BLOCKS = SOCIAL / "blocks"
 FORMATS = SOCIAL / "formats"
 # Un post d'esempio per modello, con tutti i blocchi: build.py sync li rende in out/anteprima/.
 PREVIEW = SOCIAL / "anteprima"
-# Le fonti fisse dei blocchi: sagome (geo/), suoni e brani (audio/).
+# Le fonti fisse dei blocchi del motore: il CSS comune (base.css), suoni e brani (audio/).
 ASSETS = SOCIAL / "assets"
 # Il brand pack del progetto (brand.toml, letto da brand.py): nome e logo, token, font, suoni e la
 # presentatrice.

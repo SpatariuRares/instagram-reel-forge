@@ -15,10 +15,19 @@ ROOT = re.compile(r"<(section|div) data-block=\"([^\"]+)\"")
 
 class CatalogTest(unittest.TestCase):
     def test_every_folder_is_a_block_with_its_own_name(self) -> None:
-        folders = sorted(p.parent.name for p in FOLDER.glob("*/__init__.py"))
-        self.assertEqual(sorted(CATALOG), folders)
+        # Quelli del motore e quelli del brand pack di Auxio (#407), ognuno con la sua cartella.
+        pack = brand.current().blocks
+        folders = sorted(
+            p.parent for p in [*FOLDER.glob("*/__init__.py"), *pack.glob("*/__init__.py")]
+        )
+        self.assertEqual(sorted(block.folder for block in CATALOG.values()), folders)
         for name, block in CATALOG.items():
             self.assertEqual(block.name, name)
+            self.assertEqual(block.folder.name, name)
+        self.assertEqual(
+            sorted(name for name, block in CATALOG.items() if block.folder.parent == pack),
+            ["chiusura", "dove", "gancio", "sito"],
+        )
 
     def test_every_block_renders_in_a_format_with_its_root_tagged(self) -> None:
         for name, block in CATALOG.items():
@@ -90,18 +99,19 @@ class CatalogTest(unittest.TestCase):
 
 class ModelsTest(unittest.TestCase):
     def test_both_models_use_only_blocks_of_the_catalog_in_their_formats(self) -> None:
-        startup = {"slides": [{"kind": kind} for kind in models.STARTUP.kinds]}
+        startup = {"slides": [{"kind": kind} for kind in models.model_of({}).kinds]}
         explainer = {"format": models.EXPLAINER, "slides": [dict(FIGURE), dict(FIGURE)]}
-        for model, post in ((models.STARTUP, startup), (models.SPIEGAZIONE, explainer)):
+        for model, post in ((models.model_of({}), startup), (models.SPIEGAZIONE, explainer)):
             for format in FORMATS:
                 for slide in getattr(model, format)(post):
                     with self.subTest(model.name, format=format, kind=slide["kind"]):
                         self.assertIn(format, CATALOG[slide["kind"]].formats)
 
     def test_a_startup_has_its_four_scenes_in_the_reel(self) -> None:
-        self.assertIs(models.model_of({}), models.STARTUP)
+        self.assertEqual(models.model_of({}).name, "startup")
         self.assertEqual(
-            [scene["kind"] for scene in models.STARTUP.reel({})], ["gancio", "chi", "dove", "sito"]
+            [scene["kind"] for scene in models.model_of({}).reel({})],
+            ["gancio", "chi", "dove", "sito"],
         )
 
     def test_an_explainer_wraps_its_points_and_alternates_them(self) -> None:
@@ -146,7 +156,7 @@ class ModelsTest(unittest.TestCase):
 
     def test_the_previews_pass_the_rules_and_show_every_block(self) -> None:
         shown = set()
-        for model in models.MODELS:
+        for model in models.all_models():
             post = content.composed(model.name, paths.PREVIEW)
             self.assertIs(models.model_of(post), model)
             shown |= {s["kind"] for f in FORMATS for s in getattr(model, f)(post)}

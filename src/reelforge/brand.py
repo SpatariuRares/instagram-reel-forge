@@ -27,20 +27,42 @@ e pagina restano allineati. Se il file o un campo manca il motore si ferma con `
     [presenter.roles]                    # la posa che un blocco chiede per ruolo
     greet = "ciao"
     celebrate = "festeggia"
+
+    [blocks]                             # facoltativa: i blocchi del brand pack (#407)
+    folder = "social/assets/brand/blocks"  # una cartella per blocco, come social/blocks/
+
+    [models]                             # facoltativa: i modelli del brand pack
+    folder = "social/assets/brand/models"  # un file per modello, con MODEL
+    default = "startup"                  # il modello di un post senza `format` in copy.json
+    closing = "chiusura"                 # il blocco che chiude una spiegazione
+
+    [cover]                              # facoltativa: la grafica di sfondo delle copertine
+    art = "pacchetto.modulo"             # un modulo con art(project, post, cf, content)
+
+    [facts]                              # facoltativa: i campi in più dei fatti, col tipo
+    places = "strings"                   # string, strings, boolean, points o mapping
+
+I blocchi e i modelli del brand pack hanno lo stesso contratto di quelli del motore: un blocco è
+una cartella col suo nome, con `BLOCK` in __init__.py (blocks.Block) e le sue parti; un modello è
+un file Python con `MODEL` (models.Model). Il catalogo li carica da qui (blocks.catalog_of,
+models.all_models). La grafica delle copertine la scrive in assets/ il modulo di `cover.art`
+(art.svg, la sagoma, e cover.css, le sue misure): senza, le copertine non hanno grafica.
 """
 
 import html
+import importlib
 import re
 import textwrap
 import tomllib
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
 
 from . import config
 from .config import ConfigError
+from .facts import CORE, FIELD_TYPES
 
 FILE = "brand.toml"
 # I due font dei modelli: i titoli (`.display`) e il testo.
@@ -98,6 +120,16 @@ class Brand:
     sfx: Path
     music: Path | None = None
     presenter: Presenter | None = None
+    # I blocchi e i modelli del brand pack (#407): le loro cartelle, il modello di un post che non
+    # ne sceglie uno e il blocco che chiude una spiegazione.
+    blocks: Path | None = None
+    models: Path | None = None
+    default_model: str | None = None
+    closing: str | None = None
+    # La grafica di sfondo delle copertine: art(project, post, cf, content) la scrive in assets/.
+    art: Callable[[Path, dict, str, Path], None] | None = None
+    # I campi in più dei fatti che leggono i suoi blocchi e modelli, col loro tipo (facts.py).
+    facts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
     @property
     def header(self) -> str:
@@ -139,6 +171,8 @@ def load(folder: Path, root: Path) -> Brand:
         data = tomllib.loads(file.read_text())
     except FileNotFoundError as error:
         raise BrandError(f"manca {file}: il brand pack dice nome, marchio, token e font") from error
+    except OSError as error:
+        raise BrandError(f"{file}: non si legge ({error.strerror or error})") from error
     except tomllib.TOMLDecodeError as error:
         raise BrandError(f"{file}: non è TOML valido ({error})") from error
 
@@ -161,6 +195,12 @@ def load(folder: Path, root: Path) -> Brand:
         value = (table(*where) or {}).get(key)
         return value if isinstance(value, str) and value.strip() else None
 
+    def folder_of(name: str) -> Path | None:
+        """La cartella di [blocks] o [models], se il brand pack ne ha una."""
+        if table(name) is None:
+            return None
+        return path((name,), "folder", f"la cartella dei {name} del brand pack")
+
     fonts = tuple(
         Font(
             role=role,
@@ -181,7 +221,38 @@ def load(folder: Path, root: Path) -> Brand:
         sfx=path(("style",), "sfx", "la cartella degli effetti sonori"),
         music=root / music if music else None,
         presenter=_presenter(file, table("presenter"), root),
+        blocks=folder_of("blocks"),
+        models=folder_of("models"),
+        default_model=optional(("models",), "default"),
+        closing=optional(("models",), "closing"),
+        art=_art(file, optional(("cover",), "art")),
+        facts=_facts(file, table("facts") or {}),
     )
+
+
+def _art(file: Path, name: str | None) -> Callable | None:
+    """La funzione `art` del modulo di [cover], se il brand pack ne ha uno."""
+    if name is None:
+        return None
+    try:
+        module = importlib.import_module(name)
+    except ImportError as error:
+        raise BrandError(f"{file}: cover.art è «{name}», un modulo che non si importa") from error
+    if not callable(getattr(module, "art", None)):
+        raise BrandError(f"{file}: cover.art è «{name}», un modulo senza art()")
+    return module.art
+
+
+def _facts(file: Path, data: dict) -> Mapping[str, str]:
+    """I campi in più dei fatti di [facts], col loro tipo: mai uno del nucleo."""
+    for name, kind in data.items():
+        if name in CORE:
+            raise BrandError(f"{file}: facts.{name} è del nucleo dei fatti, non si dichiara")
+        if not isinstance(kind, str) or kind not in FIELD_TYPES:
+            raise BrandError(
+                f"{file}: facts.{name} è «{kind}», ma i tipi sono {', '.join(FIELD_TYPES)}"
+            )
+    return MappingProxyType(dict(data))
 
 
 def _presenter(file: Path, data: dict | None, root: Path) -> Presenter | None:

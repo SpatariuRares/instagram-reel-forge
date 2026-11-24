@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="assets/tokens.css">
     <!-- Pile dei font, reset e marchio, comuni ai formati: build.py li copia da social/assets/base.css -->
     <link rel="stylesheet" href="assets/base.css">
-    <!-- Le misure della copertina che dipendono dal post: build.py le scrive da facts.json -->
+    <!-- Le misure della copertina che dipendono dal post: le scrive il brand pack, o build.py senza -->
     <link rel="stylesheet" href="assets/cover.css">
     <style>
       /* font */
@@ -127,23 +127,23 @@
            riga sopra. */
         line-height: 1;
       }
-      /* La sagoma delle copertine, dove la mette la sua composizione
-         (social/assets/geo/regions/layouts.json), anche fuori dal bordo o sotto la scritta.
-         build.py ne scrive le misure in assets/cover.css. */
-      .region-frame {
+      /* La grafica delle copertine: la sagoma del brand pack dove la mette la sua composizione,
+         anche fuori dal bordo o sotto la scritta. Il brand pack ne scrive le misure in
+         assets/cover.css. */
+      .art-frame {
         position: absolute;
-        left: var(--region-x, 96px);
-        top: var(--region-y, 180px);
-        width: var(--region-w, 888px);
-        aspect-ratio: var(--region-ratio);
+        left: var(--art-x, 96px);
+        top: var(--art-y, 180px);
+        width: var(--art-w, 888px);
+        aspect-ratio: var(--art-ratio);
       }
       /* Scura sul lime; più chiara dove la copre la scritta, perché il testo nero resti
          leggibile. */
-      .region-shape {
+      .art-shape {
         position: absolute;
         inset: 0;
-        background: var(--region-color, var(--lime-900));
-        mask: url('assets/region.svg') center / 100% 100% no-repeat;
+        background: var(--art-color, var(--lime-900));
+        mask: url('assets/art.svg') center / 100% 100% no-repeat;
       }
       /* In fondo alle copertine: «Scorri» e l'adesivo sulla stessa riga. */
       .foot {

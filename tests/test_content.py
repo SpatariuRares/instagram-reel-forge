@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from auxio import startup
 from auxio_social import content
 
 from .examples import write_post
@@ -99,14 +100,14 @@ class ComposedTest(unittest.TestCase):
             "place_regions": {"Cesena": "EMILIA-ROMAGNA", "Milano": "LOMBARDIA"},
         }
         hooked = {"hook": "Lampade che si accendono? A Milano. 💡"}
-        self.assertEqual(content.cover_region(known, hooked), "LOMBARDIA")
-        self.assertEqual(content.cover_region(known, {"hook": "Lampade? 💡"}), "EMILIA-ROMAGNA")
-        self.assertIsNone(content.cover_region(known, hooked | {"format": "explainer"}))
+        self.assertEqual(startup.cover_region(known, hooked), "LOMBARDIA")
+        self.assertEqual(startup.cover_region(known, {"hook": "Lampade? 💡"}), "EMILIA-ROMAGNA")
+        self.assertIsNone(startup.cover_region(known, hooked | {"format": "explainer"}))
 
     def test_three_places_read_as_a_list(self) -> None:
-        self.assertEqual(content.spoken(["Cesena", "Milano", "Modena"]), "Cesena, Milano e Modena")
-        self.assertEqual(content.spoken(["Cesena", "Milano"]), "Cesena e Milano")
-        self.assertEqual(content.spoken(["Cesena"]), "Cesena")
+        self.assertEqual(startup.spoken(["Cesena", "Milano", "Modena"]), "Cesena, Milano e Modena")
+        self.assertEqual(startup.spoken(["Cesena", "Milano"]), "Cesena e Milano")
+        self.assertEqual(startup.spoken(["Cesena"]), "Cesena")
 
 
 if __name__ == "__main__":

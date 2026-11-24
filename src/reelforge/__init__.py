@@ -10,18 +10,18 @@
     facts      facts.json dalla fonte del tipo di post, col nucleo dei fatti controllato
     content    i testi e i fatti di un post: copy.json composto con facts.json
     texts      le regole sui testi comuni a tutti i blocchi: parole, cifre, fonti, tempo di lettura
-    models     i modelli di esempio, «startup» e «spiegazione»: le sequenze di blocchi
+    models     i modelli: la spiegazione e quelli del brand pack, sequenze di blocchi
     rules      le regole dei modelli (ordine, quante slide, fondi vicini, durata del reel)
     compose    un post nei due formati, dai blocchi: variabili, slide, scene, tempi, suoni
-    geo        proiezione, sagome e pin sulla mappa
-    cover      le misure della copertina che dipendono dalla startup
     assets     token, font, suoni e musica del brand pack copiati nei progetti
     presenter  la presentatrice delle spiegazioni: pose per ruolo, outfit, ripiego senza
     render     da copy.json ai progetti HyperFrames, poi MP4, JPEG e didascalia; l'anteprima
     reference  il riferimento dei progetti dell'anteprima: confronto col diff e aggiornamento
 
 Il catalogo dei blocchi è il pacchetto accanto, social/blocks/ (una cartella per blocco, con la
-sua resa, le sue regole e le sue misure); la pagina di ogni formato sta in social/formats/.
+sua resa, le sue regole e le sue misure), coi blocchi del brand pack (#407); la pagina di ogni
+formato sta in social/formats/. Il codice proprio di Auxio (la sua geografia, il post su una
+startup, la grafica delle copertine) sta in social/auxio/.
     motion     i tratti fermi e i colpi di un reel, e le soglie sotto cui è lento
     loudness   il volume di un reel dopo la resa: misura EBU R128 e correzione al livello dei social
     promo      i reel promozionali fatti a mano: da social/promo/<nome>/ a out/<nome>/ e la resa
@@ -34,6 +34,5 @@ sua resa, le sue regole e le sue misure); la pagina di ogni formato sta in socia
     changes    le modifiche al programma dallo studio: anteprima, controlli e scrittura
     repository commit e push dei file cambiati del repo dei contenuti (content/)
 
-Una tantum, con dipendenze in più: maps (in assets/geo/ italy.svg e le regioni, da Natural Earth)
-e outfit (le pose della presentatrice da un foglio di ChatGPT).
+Una tantum, con dipendenze in più: outfit (le pose della presentatrice da un foglio di ChatGPT).
 """

@@ -1,5 +1,5 @@
-/* La copertina: l'Italia dove la mette la sua composizione (layouts.json, ITALIA, in scala nella
-   zona sicura), la presentatrice che saluta e l'aggancio in basso, leggibili al fotogramma 0.
+/* La copertina: la grafica del brand pack dove la mette la sua composizione (in scala nella zona
+   sicura), la presentatrice che saluta e l'aggancio in basso, leggibili al fotogramma 0.
    L'aggancio finisce 40px sopra la fascia delle scene (fino a 1250px): la fascia bassa di
    Instagram parte da 1248px, e al fotogramma 0 l'aggancio entra ingrandito. */
 .cover-band {

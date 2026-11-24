@@ -14,8 +14,7 @@ from blocks import CATALOG, ILLUSTRATIONS
 from . import brand, compose, loudness, motion
 from .assets import music, sync
 from .content import composed
-from .cover import variant as cover_variant
-from .models import MODELS, model_of
+from .models import all_models, model_of
 from .paths import CONTENT, FORMATS, OUT, PREVIEW
 from .presenter import dress, pose
 
@@ -34,11 +33,6 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
     examples/<nome>/."""
     post = composed(cf, content)
     model = model_of(post)
-    # La copertina: la sagoma della regione del gancio, o l'Italia intera senza regione.
-    region = post.get("region_key")
-    # La composizione della regione: il turno scelto alla prima composizione e salvato nei testi;
-    # una spiegazione ha l'Italia, che ne ha una sola.
-    variant = cover_variant(cf, content) if "region_key" in post else 0
     # Senza presentatrice nel brand pack i blocchi la tolgono (presenter.staged).
     presenter = brand.current().presenter
     for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, model.reel(post))):
@@ -46,7 +40,8 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
         project.mkdir(parents=True, exist_ok=True)
         for name in PROJECT_FILES:
             shutil.copy(FORMATS / format / name, project / name)
-        sync(project, region, post.get("points", []), post["hook_text"], variant)
+        # La copertina: la grafica del brand pack, se ne ha una (assets.sync).
+        sync(project, post, cf, content)
         if presenter:
             # Le pose dei ruoli dei blocchi e quelle che scelgono le slide.
             poses = tuple(
@@ -79,7 +74,7 @@ def prepare(cf: str, content: Path = CONTENT, out: Path = OUT) -> None:
 def preview() -> None:
     """L'anteprima dei modelli: i post d'esempio di anteprima/, con tutti i blocchi del catalogo,
     nei due formati in out/anteprima/<modello>/, da aprire con `npx hyperframes preview`."""
-    for model in MODELS:
+    for model in all_models():
         prepare(model.name, PREVIEW, OUT / "anteprima")
 
 

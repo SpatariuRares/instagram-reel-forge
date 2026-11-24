@@ -1,25 +1,15 @@
 """I testi e i fatti di un post: facts.json dalla fonte del suo tipo (facts.py), copy.json scritto
-con la skill, e il post composto dai due, con la didascalia."""
+con la skill, e il post composto dai due dal suo modello (models.py), con la didascalia."""
 
 import json
-import re
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from blocks import CATALOG
-from blocks.copertina import SECONDS as COVER_SECONDS
-from blocks.gancio import HOOK_SECONDS, hook_seconds
-
-from . import brand_texts
-from .models import EXPLAINER, SPIEGAZIONE
+from .models import EXPLAINER, all_models, model_of
 from .paths import CONTENT, post_folder
-from .rules import caption_problems, explainer_problems, slides_of
-from .texts import EMOJI
+from .rules import caption_problems, explainer_problems
+from .texts import hook_text
 
-# copy.json è la parte creativa: queste chiavi ci sono sempre. Il resto (nome, luogo, regione,
-# sito, pin) viene da facts.json, e copy.json lo sovrascrive solo quando serve (la presentazione).
-FIELDS = ("hook", "emoji", "what")
 # Una spiegazione («Cos'è una startup innovativa», `"format": "explainer"`) non parla di una
 # startup: facts.json ha solo la ricerca (`research`), il modello è «spiegazione» (models.py), e
 # copy.json ha il resto, con le fonti nella didascalia.
@@ -30,155 +20,45 @@ KINDS = ("post", "reel")
 # I tipi di una voce che non li scrive (`kinds` in calendar.json): solo il reel. Il carosello
 # gemello del reel non si fa più (decisione del 2026-11-14): un post esce solo se la voce lo chiede.
 DEFAULT_KINDS = ("reel",)
-REGION_NAMES = {"VALLE D'AOSTA/VALLÉE D'AOSTE": "Valle d'Aosta", "VALLE D'AOSTA": "Valle d'Aosta"}
 
 
 def first_scene(copy: dict | None) -> float:
-    """Quanto dura la prima scena del reel, in secondi, da copy.json (anche non composto): il
-    gancio di una startup, lungo il tempo di leggerlo senza le emoji (blocks/gancio, lo stesso della
-    resa), o la copertina di una spiegazione, quella fissa o l'immagine che la fa (lo dice il suo
-    blocco). La usa la copertina della coda. Senza copy.json (None: un giorno che il calendario non
-    ha) la più corta, che va bene per ogni reel; con un copy.json senza gancio, la copertina fissa,
-    come per una spiegazione."""
+    """Quanto dura la prima scena del reel, in secondi, da copy.json (anche non composto): lo dice
+    il blocco della prima scena del suo modello (Model.first_scene), lo stesso della resa. La usa
+    la copertina della coda. Senza copy.json (None: un giorno che il calendario non ha) la più
+    corta tra i modelli, che va bene per ogni reel."""
     if copy is None:
-        return min(HOOK_SECONDS[0], COVER_SECONDS)
-    if copy.get("format") == EXPLAINER:
-        cover = SPIEGAZIONE.reel(copy)[0]
-        return CATALOG[cover["kind"]].seconds(cover, copy)
-    if not copy.get("hook"):
-        return COVER_SECONDS
-    return hook_seconds(_hook_text(copy["hook"]))
-
-
-def _hook_text(hook: str) -> str:
-    """Il gancio senza le emoji: nelle grafiche l'emoji è un adesivo a parte."""
-    return EMOJI.sub("", hook).strip()
-
-
-def region_name(key: str) -> str:
-    return REGION_NAMES.get(key, key.title())
-
-
-def spoken(names: list[str]) -> str:
-    """Luoghi o regioni come si dicono: «Bologna, Firenze e Imola», non «Bologna e Firenze e
-    Imola»."""
-    return " e ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
+        return min(model.first_scene({}) for model in all_models())
+    return model_of(copy).first_scene(copy)
 
 
 def composed(cf: str, folder: Path = CONTENT, copy: dict | None = None) -> dict:
-    """copy.json completato da facts.json, tutti e due nella cartella del post (`post_folder`): le
-    variabili dei modelli e la didascalia. Una spiegazione ha già tutto in copy.json. Con `copy`,
-    quello al posto di copy.json: lo studio controlla una didascalia prima di scriverla."""
+    """copy.json completato dal suo modello coi fatti, tutti e due nella cartella del post
+    (`post_folder`): le variabili dei modelli e la didascalia. Con `copy`, quello al posto di
+    copy.json: lo studio controlla una didascalia prima di scriverla."""
     saved = post_folder(cf, folder)
     if copy is None:
         copy = json.loads((saved / "copy.json").read_text())
-    if copy.get("format") == EXPLAINER:
-        missing = [field for field in EXPLAINER_FIELDS if not copy.get(field)]
-        if missing:
-            sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
-        known = saved / "facts.json"
-        found = json.loads(known.read_text()) if known.exists() else {}
-        research = found.get("research", [])
-        problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
-        problems += caption_problems(copy["caption"], found)
-        # Le illustrazioni approvate stanno accanto a copy.json, dove le copia la resa.
-        images = [saved / str(slide["image"]) for slide in copy["slides"] if "image" in slide]
-        problems += [f"{image.name} non è in {saved}" for image in images if not image.is_file()]
-        if problems:
-            sys.exit(f"le slide di {copy['name']} non vanno:\n" + "\n".join(problems))
-        return copy | {
-            "research": research,
-            "hook_text": _hook_text(copy["hook"]),
-            "images": images,
-        }
-    missing = [field for field in FIELDS if not copy.get(field)]
+    return model_of(copy).compose(cf, saved, copy)
+
+
+def explainer(cf: str, saved: Path, copy: dict) -> dict:
+    """Una spiegazione, dalla sua cartella `saved`: ha già tutto in copy.json; i fatti sono solo
+    la ricerca, se c'è."""
+    missing = [field for field in EXPLAINER_FIELDS if not copy.get(field)]
     if missing:
         sys.exit(f"copy.json di {cf} senza {', '.join(missing)}")
-    # Il fatto forte, facoltativo: le parole di `what` su cui il reel passa l'evidenziatore.
-    copy.setdefault("what_key", "")
-    if copy["what_key"] not in copy["what"]:
-        sys.exit(f"copy.json di {cf}: what_key «{copy['what_key']}» non è in what")
-    known = json.loads((saved / "facts.json").read_text())
-    post = {
-        "name": known["name"],
-        "place": spoken(known["places"]),
-        "region": spoken([region_name(region) for region in regions_of(known)]),
-        "site": urlsplit(known["site"]).hostname.removeprefix("www."),
-        "research": known.get("research", []),
-        "photos": known.get("photos", []),
-        **copy,
-    }
-    post["slides"] = slides_of(post)
-    post["hook_text"] = _hook_text(post["hook"])
-    post["hook_lead"], post["hook_place"], post["hook_glue"], post["hook_tail"] = split_hook(
-        post["hook_text"], known["places"]
-    )
-    if "caption" not in post:
-        post["caption"] = _caption(post, known, brand_texts.project())
-    if problems := caption_problems(post["caption"], known):
-        sys.exit(f"la didascalia di {cf} non va:\n" + "\n".join(problems))
-    return post | {"points": known["points"], "region_key": cover_region(known, copy)}
+    known = saved / "facts.json"
+    found = json.loads(known.read_text()) if known.exists() else {}
+    research = found.get("research", [])
+    problems = explainer_problems(copy["slides"], research, copy["reel_seconds"])
+    problems += caption_problems(copy["caption"], found)
+    # Le illustrazioni approvate stanno accanto a copy.json, dove le copia la resa.
+    images = [saved / str(slide["image"]) for slide in copy["slides"] if "image" in slide]
+    problems += [f"{image.name} non è in {saved}" for image in images if not image.is_file()]
+    if problems:
+        sys.exit(f"le slide di {copy['name']} non vanno:\n" + "\n".join(problems))
+    return copy | {"research": research, "hook_text": hook_text(copy["hook"]), "images": images}
 
 
-def regions_of(facts: dict) -> list[str]:
-    """Le regioni delle Sedi, una volta sola e nell'ordine dei luoghi: una startup può averne in
-    più regioni. Senza, quella del Registro."""
-    return [region for region in dict.fromkeys(_place_regions(facts).values()) if region]
-
-
-def cover_region(facts: dict, copy: dict) -> str | None:
-    """La sagoma della copertina, dal copy.json com'è scritto: la regione della Sede nella città
-    del gancio, se ne nomina una, se no quella del primo luogo. Una spiegazione non ha regione
-    (l'Italia). La usano composed e il turno delle copertine (cover.variant)."""
-    if copy.get("format") == EXPLAINER:
-        return None
-    place_regions = _place_regions(facts)
-    hook_place = split_hook(_hook_text(copy.get("hook", "")), facts["places"])[1].lower()
-    hooked = next(
-        (region for place, region in place_regions.items() if place.lower() == hook_place), None
-    )
-    return hooked or next(iter(regions_of(facts)), None)
-
-
-def _place_regions(facts: dict) -> dict[str, str | None]:
-    """La regione della Sede di ogni luogo, nell'ordine dei luoghi; senza, quella del Registro."""
-    known = facts.get("place_regions", {})
-    return {place: known.get(place) or facts.get("region") for place in facts["places"]}
-
-
-def split_hook(hook: str, places: list[str]) -> tuple[str, str, str, str]:
-    """L'aggancio diviso attorno alla prima città della startup che nomina, che la copertina
-    evidenzia: prima, città, la punteggiatura attaccata alla città (che non va a capo da sola),
-    dopo. Se non ne nomina nessuna, tutto prima della città."""
-    found = [
-        match
-        for place in places
-        if (match := re.search(rf"\b{re.escape(place)}\b", hook, re.IGNORECASE))
-    ]
-    if not found:
-        return hook, "", "", ""
-    first = min(found, key=lambda match: match.start())
-    glue, tail = re.match(r"(\S*)(.*)", hook[first.end() :], re.DOTALL).groups()
-    return hook[: first.start()], first.group(0), glue, tail
-
-
-def _caption(post: dict, facts: dict, texts: brand_texts.Texts) -> str:
-    """La didascalia di un post su una startup senza una sua: gancio, cosa fa, le righe in più,
-    luogo, sito e profilo, poi chiusura e hashtag del brand pack. Se il brand pack non vuole emoji,
-    il gancio senza la sua e le righe senza i segni davanti (un'emoji scritta in `what` o `extra`
-    la ferma caption_problems)."""
-    marks = ("📍 ", "🔗 ", "👋 ") if texts.emoji else ("", "", "")
-    where = [f"{marks[0]}{post['place']}", f"{marks[1]}{post['site']}"]
-    # Il profilo comunicato dalla startup vince su quello linkato dal suo sito.
-    handle = facts.get("instagram") or facts.get("instagram_site", {}).get("handle")
-    if handle:
-        where.append(f"{marks[2]}@{handle}")
-    blocks = [
-        f"{post['hook_text']} {post['emoji']}" if texts.emoji else post["hook_text"],
-        post["what"],
-        "\n".join(post.get("extra", [])),
-        "\n".join(where),
-        texts.closing,
-        " ".join(texts.hashtags_of(facts)),
-    ]
-    return "\n\n".join(block for block in blocks if block)
+__all__ = ["EXPLAINER"]

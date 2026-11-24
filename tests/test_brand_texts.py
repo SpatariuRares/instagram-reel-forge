@@ -12,6 +12,7 @@ from unittest import mock
 
 from auxio_social import brand_texts, content, rules
 from auxio_social.brand_texts import BrandError
+from auxio_social.texts import EMOJI
 
 from .examples import write_post
 
@@ -72,7 +73,7 @@ class FakePackTest(unittest.TestCase):
     def test_without_emoji_the_caption_has_none(self) -> None:
         self.use(FAKE.replace("emoji = true", "emoji = false"))
         caption = self.caption()
-        self.assertEqual(content.EMOJI.findall(caption), [])
+        self.assertEqual(EMOJI.findall(caption), [])
         self.assertIn("Modena\nlumen.example", caption)
         problems = rules.caption_problems("Pasta e ceci 🍝")
         self.assertEqual(len(problems), 1)

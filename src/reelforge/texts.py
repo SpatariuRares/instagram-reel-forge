@@ -20,6 +20,11 @@ FIGURE_FIELDS = ("tag", "value", "label", "text", "question", "title", "caption"
 HOOK_WORDS_PER_SECOND = 3.5
 
 
+def hook_text(hook: str) -> str:
+    """Il gancio senza le emoji: nelle grafiche l'emoji è un adesivo a parte."""
+    return EMOJI.sub("", hook).strip()
+
+
 def too_long(slide: dict, where: str, words: dict[str, int]) -> list[str]:
     """I campi della slide oltre il loro tetto di parole."""
     return [

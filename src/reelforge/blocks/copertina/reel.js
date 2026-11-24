@@ -6,7 +6,7 @@ blocks.copertina = (scene) => {
   const asked = hookWords.findIndex((word) => /[?!.…]$/.test(word.textContent));
   const answer = asked >= 0 ? hookWords.slice(asked + 1) : [];
   tl.fromTo('#hook-text', { scale: 1.08, transformOrigin: 'left center' }, { scale: 1, duration: 0.7, ease }, at);
-  tl.fromTo('#cover-region', { scale: 1.04 }, { scale: 1, duration: 0.7, ease }, at);
+  tl.fromTo('#cover-art', { scale: 1.04 }, { scale: 1, duration: 0.7, ease }, at);
   tag('#cover-tag', at + 0.15);
   tl.fromTo('#cover-presenter', { y: 24 }, { y: 0, duration: 0.7, ease }, at);
   if (answer.length) {

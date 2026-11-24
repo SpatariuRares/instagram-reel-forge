@@ -1,15 +1,12 @@
 """Le regole che build.py controlla prima di comporre (README, «I blocchi» e «I modelli»): quelle
-di ogni slide le dà il suo blocco (social/blocks/), qui quelle dei due modelli, cioè l'ordine delle
-slide, quante, i fondi vicini e la durata del reel. Ognuna si ferma con l'elenco di quelle che non
-tornano."""
-
-import itertools
-import sys
+di ogni slide le dà il suo blocco (social/blocks/), qui quelle della spiegazione (i blocchi, la
+durata del reel), i fondi vicini e la didascalia; le regole di un modello del brand pack le ha il
+brand pack (#407). Ognuna si ferma con l'elenco di quelle che non tornano."""
 
 from blocks import CATALOG, THEME_CLASSES, Check
 
 from . import brand_texts
-from .models import DEFAULT_SLIDES, POINT, SPIEGAZIONE, STARTUP
+from .models import POINT, SPIEGAZIONE
 from .texts import EMOJI, HASHTAG, by_source
 
 MAX_SLIDES = 10  # il limite di Instagram per un carosello
@@ -24,51 +21,6 @@ WIPE = 0.5
 # schermo, come nella copertina del post: la domanda dal primo fotogramma, la risposta e la città
 # entro 2 secondi, l'adesivo da 2,2. Prima la risposta può mancare, dopo la tendina lo copre.
 COVER_MARGIN = 0.05
-
-
-def slides_of(post: dict) -> list[dict]:
-    """Le slide del post su una startup da copy.json (o la sequenza di sempre), ognuna col suo
-    fondo. Si ferma con l'elenco delle regole che non rispetta."""
-    slides = [dict(slide) for slide in post.get("slides", DEFAULT_SLIDES)]
-    problems = slide_problems(slides, post)
-    if not problems:
-        themes = slide_themes(slides)
-        problems = [
-            f"slide {n} e {n + 1}: tutte e due su «{theme}»"
-            for n, (theme, following) in enumerate(itertools.pairwise(themes), start=1)
-            if theme == following
-        ]
-        for slide, theme in zip(slides, themes, strict=True):
-            slide["theme"] = theme
-    if problems:
-        sys.exit(f"le slide di {post['name']} non vanno:\n" + "\n".join(problems))
-    return slides
-
-
-def slide_problems(slides: list[dict], post: dict) -> list[str]:
-    """Le regole del modello «startup»: si apre col gancio e si chiude col sito, da 3 a 10 slide,
-    i blocchi `once` al più una volta; poi quelle di ogni slide, dal suo blocco."""
-    kinds = [slide.get("kind") for slide in slides]
-    problems = []
-    if kinds[:1] != ["gancio"] or kinds[-1:] != ["sito"]:
-        problems.append("la prima slide è «gancio» e l'ultima «sito»")
-    if not 3 <= len(slides) <= MAX_SLIDES:
-        problems.append(f"{len(slides)} slide, ne servono da 3 a {MAX_SLIDES}")
-    problems += [
-        f"«{kind}» al più una volta"
-        for kind in STARTUP.kinds
-        if CATALOG[kind].once and kinds.count(kind) > 1
-    ]
-    research = by_source(post.get("research", []))
-    photos = post.get("photos", [])
-    for n, slide in enumerate(slides, start=1):
-        kind = slide.get("kind")
-        where = f"slide {n} ({kind})"
-        if kind not in STARTUP.kinds:
-            problems.append(f"{where}: tipo sconosciuto, sono {', '.join(STARTUP.kinds)}")
-            continue
-        problems += CATALOG[kind].problems_of(slide, Check(where, research, photos))
-    return problems
 
 
 def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) -> list[str]:

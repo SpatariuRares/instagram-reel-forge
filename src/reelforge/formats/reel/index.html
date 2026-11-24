@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="assets/tokens.css">
     <!-- Pile dei font, reset e marchio, comuni ai formati: build.py li copia da social/assets/base.css -->
     <link rel="stylesheet" href="assets/base.css">
-    <!-- Le misure della copertina che dipendono dal post: build.py le scrive da facts.json -->
+    <!-- Le misure della copertina che dipendono dal post: le scrive il brand pack, o build.py senza -->
     <link rel="stylesheet" href="assets/cover.css">
     <style>
       /* font */
@@ -196,25 +196,25 @@
       .word {
         display: inline-block;
       }
-      /* La sagoma delle copertine come nel carosello: la regione dove la mette la sua composizione
-         (social/assets/geo/regions/layouts.json, riportata in scala nella zona sicura del reel).
-         build.py ne scrive le misure in assets/cover.css. */
-      .region-frame {
+      /* La grafica delle copertine come nel carosello: la sagoma del brand pack dove la mette la
+         sua composizione (riportata in scala nella zona sicura del reel). Il brand pack ne scrive
+         le misure in assets/cover.css. */
+      .art-frame {
         position: absolute;
-        left: var(--reel-region-x, 80px);
-        top: var(--reel-region-y, 300px);
-        width: var(--reel-region-w, 850px);
-        aspect-ratio: var(--region-ratio);
+        left: var(--reel-art-x, 80px);
+        top: var(--reel-art-y, 300px);
+        width: var(--reel-art-w, 850px);
+        aspect-ratio: var(--art-ratio);
       }
       /* Scura sul lime; più chiara dove la copre la scritta, perché il testo nero resti
          leggibile. */
-      .region-shape {
+      .art-shape {
         position: absolute;
         inset: 0;
-        background: var(--region-color, var(--lime-900));
-        mask: url('assets/region.svg') center / 100% 100% no-repeat;
+        background: var(--art-color, var(--lime-900));
+        mask: url('assets/art.svg') center / 100% 100% no-repeat;
       }
-      /* Le onde: dalla città sulla regione, dai pin sulla mappa. */
+      /* Le onde: da un punto sulla grafica, dai pin sulla mappa. */
       .ring {
         width: 320px;
         height: 320px;

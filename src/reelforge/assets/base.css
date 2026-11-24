@@ -28,7 +28,7 @@
   --mark-outline: var(--color-action);
   --mark-fill: var(--color-accent);
 }
-.region-band {
+.art-band {
   position: absolute;
   inset: 0;
 }

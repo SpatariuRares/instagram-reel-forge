@@ -3,6 +3,11 @@ resa nel carosello (carousel.html, carousel.css) e nel reel (reel.html, reel.css
 __init__.py, le sue regole e le sue misure (BLOCK). La pagina e le regole comuni a tutti i blocchi
 di un formato stanno in social/formats/. Aggiungere un blocco è aggiungere una cartella.
 
+Il catalogo (CATALOG) ha i blocchi del motore, in questa cartella, e quelli del brand pack (#407,
+`[blocks]` di brand.toml), con lo stesso contratto: una cartella per blocco, col `BLOCK` in
+__init__.py che importa da qui (`from blocks import Block`). Un blocco del brand pack non può
+avere il nome di uno del motore.
+
 Nei frammenti HTML i testi sono quelli d'esempio: build.py ci scrive quelli del post nei posti
 segnati da un commento (<!-- tag -->…<!-- /tag -->) e negli elementi con data-var-text, le variabili
 della composizione. L'elemento radice ha data-block col nome del blocco, che lega al blocco il suo
@@ -16,12 +21,17 @@ pack dà a quel ruolo, e senza presentatrice nel brand pack l'elemento che la mo
 
 import html
 import importlib
+import importlib.util
 import re
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+import sys
+import zlib
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field, replace
+from functools import cache
 from pathlib import Path, PurePath
 from urllib.parse import urlsplit
 
+from auxio_social import brand
 from auxio_social.texts import MAX_WORDS, too_long, unknown_numbers
 
 FOLDER = Path(__file__).parent
@@ -173,10 +183,13 @@ class Block:
     poses: tuple[str, ...] = ()
     seconds: Callable[[dict, Mapping], float] | None = None
     sounds: Callable[[float], dict[str, float]] = lambda seconds: {}
+    # La cartella delle sue parti: in social/blocks/ per quelli del motore, nella cartella dei
+    # blocchi del brand pack per i suoi (la mette il catalogo).
+    folder: Path | None = None
 
-    @property
-    def folder(self) -> Path:
-        return FOLDER / self.name
+    def __post_init__(self) -> None:
+        if self.folder is None:
+            object.__setattr__(self, "folder", FOLDER / self.name)
 
     @property
     def formats(self) -> tuple[str, ...]:
@@ -221,9 +234,63 @@ def variable(id: str, label: str, default: str) -> dict:
     return {"id": id, "type": "string", "label": label, "default": default}
 
 
-def _catalog() -> dict[str, Block]:
+def _engine() -> dict[str, Block]:
     names = sorted(path.parent.name for path in FOLDER.glob("*/__init__.py"))
     return {name: importlib.import_module(f"{__name__}.{name}").BLOCK for name in names}
 
 
-CATALOG = _catalog()
+# I blocchi del motore, in social/blocks/.
+ENGINE = _engine()
+
+
+@cache
+def _pack_blocks(folder: Path) -> dict[str, Block]:
+    """I blocchi della cartella `folder` di un brand pack, letti una volta per processo: ognuno
+    importato dal suo __init__.py con un nome che non si confonde con quelli di un altro brand
+    pack, e con la sua cartella."""
+    found = {}
+    prefix = f"_brand_blocks_{zlib.crc32(str(folder).encode()):08x}"
+    for init in sorted(folder.glob("*/__init__.py")):
+        name = init.parent.name
+        spec = importlib.util.spec_from_file_location(f"{prefix}.{name}", init)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        found[name] = replace(module.BLOCK, folder=init.parent)
+    return found
+
+
+def catalog_of(pack: brand.Brand) -> dict[str, Block]:
+    """Il catalogo con un brand pack: i blocchi del motore e quelli suoi, con lo stesso contratto.
+    Un blocco del brand pack col nome di uno del motore si ferma con BrandError."""
+    if pack.blocks is None:
+        return ENGINE
+    found = _pack_blocks(pack.blocks)
+    for name, block in found.items():
+        if name in ENGINE:
+            raise brand.BrandError(
+                f"{pack.blocks / name}: «{name}» è già un blocco del motore, scegli un altro nome"
+            )
+        if block.name != name:
+            raise brand.BrandError(f"{pack.blocks / name}: il suo BLOCK si chiama «{block.name}»")
+    return ENGINE | found
+
+
+class Catalog(Mapping[str, Block]):
+    """Il catalogo dei blocchi del progetto: quelli del motore e quelli del suo brand pack
+    (brand.current), per nome."""
+
+    def _blocks(self) -> dict[str, Block]:
+        return catalog_of(brand.current())
+
+    def __getitem__(self, name: str) -> Block:
+        return self._blocks()[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._blocks())
+
+    def __len__(self) -> int:
+        return len(self._blocks())
+
+
+CATALOG = Catalog()

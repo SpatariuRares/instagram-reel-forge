@@ -72,14 +72,14 @@ class FactsTest(unittest.TestCase):
     def source(self, code: str) -> None:
         (self.root / "fonte.py").write_text(textwrap.dedent(code))
 
-    def write(self, post_type: str, post_id: str) -> Path:
-        return write(load(self.root), post_type, post_id)
+    def write(self, post_type: str, post_id: str, fields: dict | None = None) -> Path:
+        return write(load(self.root), post_type, post_id, fields or {})
 
-    def refused(self, post_type: str, post_id: str) -> str:
+    def refused(self, post_type: str, post_id: str, fields: dict | None = None) -> str:
         """Il messaggio della fermata; intanto controlla che non sia stato scritto niente."""
         before = files(self.root)
         with self.assertRaises(FactsError) as error:
-            self.write(post_type, post_id)
+            self.write(post_type, post_id, fields)
         self.assertEqual(files(self.root), before)
         return str(error.exception)
 
@@ -145,6 +145,44 @@ class FactsTest(unittest.TestCase):
                 message = self.refused("azienda", "lumen")
                 self.assertIn(field, message)
                 self.assertIn("azienda", message)
+
+    def test_the_fields_declared_by_the_brand_pack_are_checked_and_written(self) -> None:
+        # I campi in più dei fatti che leggono i blocchi e i modelli del brand pack (#407), col
+        # loro tipo ([facts] di brand.toml); quelli che il brand pack non dichiara passano.
+        fields = {
+            "places": "strings",
+            "region": "string",
+            "place_regions": "mapping",
+            "points": "points",
+            "reported": "boolean",
+        }
+        good = {
+            "name": "Lumen",
+            "research": [],
+            "places": ["Modena"],
+            "region": None,
+            "place_regions": {"Modena": "EMILIA-ROMAGNA", "Carpi": None},
+            "points": [[10.9, 44.6], [11, 44]],
+            "reported": False,
+            "what": "Lampade.",
+        }
+        self.source(f"import json\nprint(json.dumps({good!r}))\n")
+        written = self.write("azienda", "lumen", fields)
+        self.assertEqual(json.loads(written.read_text()), good)
+        wrong = {
+            "places": "Modena",
+            "region": 3,
+            "place_regions": {"Modena": 3},
+            "points": [[10.9]],
+            "reported": "no",
+        }
+        for field, value in wrong.items():
+            with self.subTest(field=field):
+                facts = dict(good, **{field: value})
+                self.source(f"import json\nprint(json.dumps({facts!r}))\n")
+                message = self.refused("azienda", "lumen", fields)
+                self.assertIn(field, message)
+                self.assertIn("brand pack", message)
 
     def test_broken_json_stops_and_writes_nothing(self) -> None:
         for output in ('{"name": "Lumen",', '["Lumen"]'):

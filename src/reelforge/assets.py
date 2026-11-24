@@ -1,6 +1,6 @@
 """Quello che un progetto HyperFrames copia in assets/: token, font, suoni e musica del brand pack
-(brand.toml), sagome e copertina. La presentatrice e le illustrazioni le copia la resa
-(render.prepare), le foto il blocco foto."""
+(brand.toml), e la grafica della copertina del brand pack, se ne ha una. La presentatrice e le
+illustrazioni le copia la resa (render.prepare), le foto il blocco foto."""
 
 import re
 import shutil
@@ -10,32 +10,37 @@ import zlib
 from pathlib import Path
 
 from . import brand
-from .cover import cover_css
-from .geo import ITALY, REGIONS
-from .paths import ASSETS, slug
+from .paths import ASSETS
 
 FONT_STACK = re.compile(r"\s*--font-(display|body):")
 # Font, reset e marchio, uguali in tutti i formati; le pile dei font vengono dal brand pack.
 BASE_CSS = ASSETS / "base.css"
 FONT_STACKS = "/* pile dei font */\n"
+# Oltre, a 100 px l'aggancio della copertina va su quattro righe: scende a 88 px.
+HOOK_CHARS = 58
 
 
-def sync(
-    project: Path, region: str | None, points: list[list[float]], hook: str, variant: int = 0
-) -> None:
-    """Token, font, sagome, la copertina del post (cover.css) e i suoni nel progetto."""
+def sync(project: Path, post: dict, cf: str, content: Path) -> None:
+    """Token, font, suoni e la copertina del post `cf` nel progetto: la grafica di sfondo
+    (assets/art.svg) e le sue misure (assets/cover.css) le scrive il brand pack (`cover.art` di
+    brand.toml, brand.py); senza, la copertina ha solo la misura dell'aggancio."""
     base(project)
-    # Senza regione (la presentazione, le spiegazioni) la copertina mostra l'Italia intera.
-    shape = REGIONS / f"{slug(region)}.svg" if region else ITALY
-    shutil.copy(shape, project / "assets/region.svg")
-    (project / "assets/cover.css").write_text(
-        cover_css(shape, region, points if region else [], hook, variant)
-    )
+    art = brand.current().art
+    if art:
+        art(project, post, cf, content)
+    else:
+        size = hook_size(post["hook_text"])
+        (project / "assets/cover.css").write_text(f":root {{\n  --hook-size: {size}px;\n}}\n")
+
+
+def hook_size(hook: str) -> int:
+    """La misura dell'aggancio della copertina, in px: più piccola per gli agganci lunghi."""
+    return 100 if len(hook) <= HOOK_CHARS else 88
 
 
 def base(project: Path) -> None:
     """Quello che ogni progetto copia, di un post o promozionale: token e font del brand pack, reset
-    e marchio, la sagoma dell'Italia, i suoni."""
+    e marchio, i suoni."""
     pack = brand.current()
     fonts = project / "assets/fonts"
     fonts.mkdir(parents=True, exist_ok=True)
@@ -48,7 +53,6 @@ def base(project: Path) -> None:
     )
     for font in pack.fonts:
         shutil.copy(font.file, fonts / font.file.name)
-    shutil.copy(ITALY, project / "assets/italy.svg")
     shutil.copytree(pack.sfx, project / "assets/sfx", dirs_exist_ok=True)
 
 

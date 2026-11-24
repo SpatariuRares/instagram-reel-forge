@@ -2,6 +2,7 @@
 
 import unittest
 
+from auxio import startup as startup_model
 from auxio_social import rules
 from blocks import punto
 
@@ -176,18 +177,18 @@ class ExplainerProblemsTest(unittest.TestCase):
 class SlidesTest(unittest.TestCase):
     def stop(self, post: dict) -> str:
         with self.assertRaises(SystemExit) as stop:
-            rules.slides_of(post)
+            startup_model.slides_of(post)
         return str(stop.exception.code)
 
     def test_without_slides_the_post_keeps_its_four(self) -> None:
-        slides = rules.slides_of(startup())
+        slides = startup_model.slides_of(startup())
         self.assertEqual(
             [(s["kind"], s["theme"]) for s in slides],
             [("gancio", "lime"), ("chi", "chiaro"), ("dove", "nero"), ("sito", "tenue")],
         )
 
     def test_a_free_slide_takes_a_background_unlike_its_neighbours(self) -> None:
-        slides = rules.slides_of(
+        slides = startup_model.slides_of(
             startup(
                 {"kind": "gancio"},
                 {

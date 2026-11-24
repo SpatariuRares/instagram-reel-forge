@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from . import brand, render
-from .models import MODELS
+from .models import all_models
 from .paths import PREVIEW
 
 REFERENCE = PREVIEW / "riferimento"
@@ -77,7 +77,7 @@ def generate(out: Path) -> Path:
     font segnaposto e senza la musica (dipende dai brani scaricati a mano e da ffmpeg; la durata
     del reel resta in index.html)."""
     with stand_ins(out / ".font"), redirect_stdout(io.StringIO()):
-        for model in MODELS:
+        for model in all_models():
             render.prepare(model.name, PREVIEW, out / "progetti")
     return out / "progetti"
 

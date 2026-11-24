@@ -8,6 +8,7 @@ file finti scritti dal test. Niente rete, niente HyperFrames, niente musica."""
 
 import io
 import json
+import shutil
 import tempfile
 import textwrap
 import unittest
@@ -15,7 +16,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from auxio_social import brand, render
+import blocks
+from auxio_social import brand, models, render
 from auxio_social.brand import BrandError
 from blocks import CATALOG, Check
 
@@ -87,6 +89,81 @@ def write_fake_brand(root: Path) -> Path:
     return folder
 
 
+# Un blocco e un modello del brand pack finto (#407), con lo stesso contratto di quelli del motore:
+# la vetrina di un faro, la copertina del motore e poi il faro, su nero.
+FAKE_BLOCKS = """
+[blocks]
+folder = "marca/blocchi"
+
+[models]
+folder = "marca/modelli"
+default = "vetrina"
+"""
+LIGHTHOUSE = {
+    "__init__.py": """\
+        from blocks import Block, variable
+
+        BLOCK = Block(
+            name="faro",
+            theme="nero",
+            once=True,
+            variables=(variable("keeper", "Chi tiene il faro", "Il guardiano"),),
+            seconds=lambda slide, post: 2,
+        )
+        """,
+    "carousel.html": """\
+        <section data-block="faro" id="faro" class="slide slide--ink clip"
+          data-start="0" data-duration="1" data-track-index="0">
+          <div class="top">
+            <!-- marchio -->
+            <span class="count">2/2</span>
+          </div>
+          <h2 class="display" data-var-text="keeper">Il guardiano</h2>
+        </section>
+        """,
+    "carousel.css": ".display {\n  letter-spacing: 0.02em;\n}\n",
+    "reel.html": """\
+        <section data-block="faro" id="faro-scene" class="scene slide--ink clip"
+          data-start="0" data-duration="2" data-track-index="1">
+          <!-- marchio -->
+          <h2 class="display" data-var-text="keeper">Il guardiano</h2>
+        </section>
+        """,
+    "reel.js": "blocks.faro = (scene) => {\n  slam('#faro-scene h2', start(scene));\n};\n",
+}
+SHOWCASE = """\
+from auxio_social.models import Model
+from auxio_social.texts import hook_text
+
+SLIDES = ({"kind": "copertina"}, {"kind": "faro"})
+
+
+def compose(cf, folder, copy):
+    return copy | {"hook_text": hook_text(copy["hook"]), "caption": copy["hook"]}
+
+
+MODEL = Model(
+    name="vetrina",
+    carousel=lambda post: [dict(slide) for slide in SLIDES],
+    reel=lambda post: [dict(slide) for slide in SLIDES],
+    kinds=("faro",),
+    compose=compose,
+)
+"""
+
+
+def write_fake_blocks(folder: Path) -> None:
+    """Il blocco «faro» e il modello «vetrina» nel brand pack finto in `folder`, dichiarati in
+    brand.toml."""
+    block = folder / "blocchi/faro"
+    block.mkdir(parents=True)
+    for name, text in LIGHTHOUSE.items():
+        (block / name).write_text(textwrap.dedent(text))
+    (folder / "modelli").mkdir()
+    (folder / "modelli/vetrina.py").write_text(SHOWCASE)
+    (folder / "brand.toml").write_text(FAKE_TOML + FAKE_BLOCKS)
+
+
 def texts(folder: Path) -> dict[str, str]:
     """I file di testo dei progetti, per nome relativo."""
     return {
@@ -128,9 +205,12 @@ class FakeBrandTest(unittest.TestCase):
             for line in AUXIO_TOKENS.read_text().splitlines()
             if line.strip().startswith("--color-accent:")
         )
-        everything = "\n".join(found.values())
+        # Senza badare alle maiuscole: neanche auxio.it, l'Italia o il Registro (#407).
+        everything = "\n".join(found.values()).lower()
         for auxio in (
-            "Auxio",
+            "auxio",
+            "itali",
+            "registro",
             "Mona Sans",
             "Wix Madefor",
             accent,
@@ -138,7 +218,7 @@ class FakeBrandTest(unittest.TestCase):
             "assets/presenter/",
         ):
             with self.subTest(auxio):
-                self.assertNotIn(auxio, everything)
+                self.assertNotIn(auxio.lower(), everything)
         for format in ("carousel", "reel"):
             with self.subTest(format):
                 self.assertFalse((projects / format / "assets/presenter").exists())
@@ -167,6 +247,68 @@ class FakeBrandTest(unittest.TestCase):
                     "--font-display: 'Lanterna Grotesk', sans-serif;",
                     (projects / format / "assets/base.css").read_text(),
                 )
+
+
+class FakeBrandBlocksTest(unittest.TestCase):
+    """Un brand pack che porta un blocco e un modello suoi (#407): il motore li compone come i
+    propri."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name).resolve()
+        folder = write_fake_brand(self.root)
+        write_fake_blocks(folder)
+        self.fake = brand.load(folder, self.root)
+        patcher = mock.patch.object(brand, "current", lambda: self.fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def generate(self) -> Path:
+        content, out = self.root / "contenuti", self.root / "rese"
+        (content / "faro").mkdir(parents=True)
+        copy = {"hook": "Chi tiene acceso il faro? Uno solo. 💡", "keeper": "Marta"}
+        (content / "faro/copy.json").write_text(json.dumps(copy, ensure_ascii=False))
+        with (
+            mock.patch.object(render, "music", lambda *_: None),
+            redirect_stdout(io.StringIO()),
+        ):
+            render.prepare("faro", content, out)
+        return out / "faro"
+
+    def test_the_block_of_the_brand_pack_is_in_the_catalog_with_the_engine_ones(self) -> None:
+        self.assertIn("faro", CATALOG)
+        self.assertIn("punto", CATALOG)
+        self.assertEqual(CATALOG["faro"].formats, ("carousel", "reel"))
+        self.assertEqual(CATALOG["faro"].folder, self.root / "marca/blocchi/faro")
+
+    def test_a_post_without_format_uses_the_default_model_of_the_brand_pack(self) -> None:
+        self.assertEqual(models.model_of({}).name, "vetrina")
+        self.assertEqual([m.name for m in models.all_models()], ["vetrina", "spiegazione"])
+
+    def test_the_model_and_the_block_of_the_brand_pack_are_composed_like_the_engine_ones(
+        self,
+    ) -> None:
+        projects = self.generate()
+        carousel = (projects / "carousel/index.html").read_text()
+        self.assertIn('data-block="copertina"', carousel)
+        self.assertIn('<section data-block="faro" id="faro"', carousel)
+        # Il suo CSS nella pagina, solo nelle sue slide; il marchio e la variabile del post.
+        self.assertIn(':where([data-block="faro"]) {\n        .display {', carousel)
+        self.assertEqual(carousel.count('<span class="display">Lanterna</span>'), 2)
+        self.assertIn('data-var-text="keeper">Marta</h2>', carousel)
+        self.assertIn('class="count">2/2<', carousel)
+        reel = (projects / "reel/index.html").read_text()
+        self.assertIn("blocks.faro = (scene) => {", reel)
+        # La copertina del motore (3 secondi) e il faro (2).
+        self.assertRegex(reel, r'id="faro-scene"[^>]*data-start="3" data-duration="2"')
+        self.assertRegex(reel, r'id="root"[^>]*data-duration="5"')
+
+    def test_a_block_of_the_brand_pack_cannot_take_the_name_of_an_engine_block(self) -> None:
+        shutil.copytree(self.root / "marca/blocchi/faro", self.root / "marca/blocchi/punto")
+        with self.assertRaises(BrandError) as error:
+            blocks.catalog_of(brand.load(self.root / "marca", self.root))
+        self.assertIn("punto", str(error.exception))
 
 
 class LoadTest(unittest.TestCase):
@@ -204,6 +346,37 @@ class LoadTest(unittest.TestCase):
         ):
             with self.subTest(field):
                 (self.folder / "brand.toml").write_text(FAKE_TOML.replace(line, ""))
+                with self.assertRaises(BrandError) as error:
+                    brand.load(self.folder, self.root)
+                self.assertIn(field, str(error.exception))
+
+    def test_blocks_models_cover_art_and_fact_fields_are_optional(self) -> None:
+        loaded = brand.load(self.folder, self.root)
+        self.assertEqual(
+            (loaded.blocks, loaded.models, loaded.default_model, loaded.closing, loaded.art),
+            (None, None, None, None, None),
+        )
+        self.assertEqual(dict(loaded.facts), {})
+
+    def test_the_folders_of_blocks_and_models_are_relative_to_the_project(self) -> None:
+        extra = 'closing = "faro"\n\n[facts]\nplaces = "strings"\npoints = "points"\n'
+        (self.folder / "brand.toml").write_text(FAKE_TOML + FAKE_BLOCKS + extra)
+        loaded = brand.load(self.folder, self.root)
+        self.assertEqual(loaded.blocks, self.root / "marca/blocchi")
+        self.assertEqual(loaded.models, self.root / "marca/modelli")
+        self.assertEqual((loaded.default_model, loaded.closing), ("vetrina", "faro"))
+        self.assertEqual(dict(loaded.facts), {"places": "strings", "points": "points"})
+
+    def test_a_wrong_fact_field_cover_art_or_folder_is_named_in_the_error(self) -> None:
+        for table, field in (
+            ('[facts]\nplaces = "luoghi"\n', "facts.places"),
+            ('[facts]\nname = "string"\n', "facts.name"),
+            ('[cover]\nart = "modulo_che_non_esiste"\n', "cover.art"),
+            ('[cover]\nart = "json"\n', "cover.art"),
+            ("[models]\nfolder = 3\n", "models.folder"),
+        ):
+            with self.subTest(field):
+                (self.folder / "brand.toml").write_text(FAKE_TOML + table)
                 with self.assertRaises(BrandError) as error:
                     brand.load(self.folder, self.root)
                 self.assertIn(field, str(error.exception))

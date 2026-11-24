@@ -1,6 +1,6 @@
-"""Copertina: la prima slide di una spiegazione. L'Italia intera, la presentatrice che saluta e
-l'aggancio, su lime; nel reel la risposta dell'aggancio entra una parola alla volta. Sempre la
-prima."""
+"""Copertina: la prima slide di una spiegazione. La grafica di sfondo del brand pack
+(assets/art.svg, se ne ha una), la presentatrice che saluta e l'aggancio, su lime; nel reel la
+risposta dell'aggancio entra una parola alla volta. Sempre la prima."""
 
 from .. import Block, variable
 

@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auxio_social import compose, content, models, rules
+from auxio import startup as startup_model
+from auxio_social import compose, content, models
 
 from .examples import FIGURE, startup
 
@@ -300,7 +301,7 @@ class StartupReelTest(unittest.TestCase):
 
 class ComposeTest(unittest.TestCase):
     def test_the_slides_follow_copy_with_their_texts_and_backgrounds(self) -> None:
-        slides = rules.slides_of(
+        slides = startup_model.slides_of(
             startup(
                 {"kind": "gancio"},
                 {"kind": "domanda", "question": "Luce & ombra?"},
