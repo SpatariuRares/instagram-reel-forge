@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auxio_social import presenter
-from auxio_social.brand import Presenter
+from reelforge import presenter
+from reelforge.brand import Presenter
 
 
 def in_folder(folder: Path) -> Presenter:

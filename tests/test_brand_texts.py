@@ -1,6 +1,7 @@
 """La parte testuale del brand pack (#405): la tabella `[texts]` di brand.toml dà hashtag, chiusura
 della didascalia, emoji, frasi da evitare e voce, e può aggiungere regole sue. I test usano un
-brand pack finto, senza nessun testo di Auxio: il motore non ne deve aggiungere di suoi."""
+brand pack finto, senza nessun testo del progetto: il motore non ne deve aggiungere di suoi. La
+didascalia la compone il modello del post (qui la scheda del brand pack di prova)."""
 
 import json
 import sys
@@ -10,13 +11,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from auxio_social import brand_texts, content, rules
-from auxio_social.brand_texts import BrandError
-from auxio_social.texts import EMOJI
+from reelforge import brand_texts, content, rules
+from reelforge.brand_texts import BrandError
+from reelforge.texts import EMOJI
 
 from .examples import write_post
 
-# Il brand pack finto: una pagina di ricette, niente di Auxio.
+# Il brand pack finto: una pagina di ricette, niente del brand pack di prova.
 FAKE = """\
 [texts]
 hashtags = ["#ricette", "#cucinadicasa"]
@@ -25,8 +26,8 @@ emoji = true
 avoid = ["il libro esce domani"]
 voice = "voce.md"
 """
-# Quello che il motore non deve mai scrivere da solo: è del brand pack di Auxio.
-AUXIO_TEXTS = ("#startupitaliane", "#startupinnovative", "#auxio", "auxio.it", "startup italiana")
+# Quello che il motore non deve mai scrivere da solo: è del brand pack di prova (e di Auxio).
+PROJECT_TEXTS = ("#forgia", "#reel", "un post di prova del motore", "#auxio", "auxio.it")
 
 
 def fake_pack(folder: Path, toml: str = FAKE, rules_code: str | None = None) -> Path:
@@ -60,7 +61,7 @@ class FakePackTest(unittest.TestCase):
         self.assertTrue(
             caption.endswith("Una ricetta al giorno: seguici!\n\n#ricette #cucinadicasa"), caption
         )
-        for text in AUXIO_TEXTS:
+        for text in PROJECT_TEXTS:
             self.assertNotIn(text, caption.lower())
 
     def test_a_phrase_to_avoid_stops_the_caption(self) -> None:
@@ -74,7 +75,7 @@ class FakePackTest(unittest.TestCase):
         self.use(FAKE.replace("emoji = true", "emoji = false"))
         caption = self.caption()
         self.assertEqual(EMOJI.findall(caption), [])
-        self.assertIn("Modena\nlumen.example", caption)
+        self.assertIn("\n\nlumen.example\n\n", caption)
         problems = rules.caption_problems("Pasta e ceci 🍝")
         self.assertEqual(len(problems), 1)
         self.assertIn("emoji", problems[0])

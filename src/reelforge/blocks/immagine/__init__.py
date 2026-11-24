@@ -7,7 +7,7 @@ l'etichetta del post (`tag_hook`) piccola, col marchio, e nel carosello «Scorri
 import html
 import re
 
-from auxio_social.texts import too_long, unknown_numbers
+from reelforge.texts import too_long, unknown_numbers
 
 from .. import (
     ILLUSTRATIONS,

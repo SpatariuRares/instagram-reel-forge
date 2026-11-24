@@ -1,5 +1,5 @@
 """Da copy.json ai progetti HyperFrames in out/<cf>/, uno per formato (fill), poi il reel in MP4,
-le slide in JPEG e la didascalia (render); l'anteprima dei modelli (sync)."""
+le slide in JPEG e la didascalia (render); l'anteprima dei modelli dai loro esempi (sync)."""
 
 import json
 import math
@@ -9,12 +9,12 @@ import sys
 from collections.abc import Collection
 from pathlib import Path
 
-from blocks import CATALOG, ILLUSTRATIONS
+from reelforge.blocks import CATALOG, ILLUSTRATIONS
 
 from . import brand, compose, loudness, motion, paths
 from .assets import music, sync
 from .content import composed
-from .models import all_models, model_of
+from .models import Model, all_models, model_of
 from .paths import FORMATS, PREVIEW
 from .presenter import dress, pose
 
@@ -80,11 +80,20 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
         print(project)
 
 
+def examples_of(model: Model) -> Path:
+    """La cartella col post d'esempio di `model`, in <cartella>/<modello>/: quella del brand pack
+    (`[models].examples`) se lo ha, se no quella del motore (reelforge/examples/)."""
+    folder = brand.current().examples
+    if folder and (folder / model.name).is_dir():
+        return folder
+    return PREVIEW
+
+
 def preview() -> None:
-    """L'anteprima dei modelli: i post d'esempio di anteprima/, con tutti i blocchi del catalogo,
+    """L'anteprima dei modelli: un post d'esempio per modello, con tutti i blocchi del catalogo,
     nei due formati in out/anteprima/<modello>/, da aprire con `npx hyperframes preview`."""
     for model in all_models():
-        prepare(model.name, PREVIEW, paths.OUT / "anteprima")
+        prepare(model.name, examples_of(model), paths.OUT / "anteprima")
 
 
 def hyperframes(project: Path, *args: str) -> None:
@@ -153,10 +162,10 @@ def render_reel(project: Path, target: Path, label: str) -> None:
     hyperframes(project, "render", "--output", str(target))
     level = loudness.problems(loudness.normalize(target))
     if level:
-        sys.exit(f"{label}: audio fuori livello (auxio_social/loudness.py)\n" + "\n".join(level))
+        sys.exit(f"{label}: audio fuori livello (reelforge/loudness.py)\n" + "\n".join(level))
     slow = motion.problems(motion.motion(target))
     if slow:
-        sys.exit(f"{label}: troppo lento (auxio_social/motion.py)\n" + "\n".join(slow))
+        sys.exit(f"{label}: troppo lento (reelforge/motion.py)\n" + "\n".join(slow))
 
 
 def slides(folder: Path) -> None:

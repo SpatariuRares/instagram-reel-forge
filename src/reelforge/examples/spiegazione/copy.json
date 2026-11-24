@@ -28,7 +28,7 @@
       "title": "Quante sono",
       "value": "1.200",
       "label": "startup con un piano di stock option",
-      "source": "https://www.registro.example/dati",
+      "source": "https://www.dati.example/stock-option",
       "pose": "presenta"
     },
     {
@@ -39,9 +39,9 @@
     },
     {
       "kind": "immagine",
-      "tag": "Chi spiega",
-      "title": "Le sue pose",
-      "image": "pose.webp",
+      "tag": "Un'immagine",
+      "title": "Una figura del post",
+      "image": "figura.png",
       "image_has_presenter": true
     }
   ]

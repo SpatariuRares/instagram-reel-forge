@@ -2,7 +2,7 @@
 
 import unittest
 
-from auxio_social import motion
+from reelforge import motion
 
 STILL, SMALL, BEAT = 0.0, 0.002, 0.05  # quote di pixel cambiati in un fotogramma
 

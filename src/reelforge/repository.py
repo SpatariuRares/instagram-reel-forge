@@ -1,4 +1,4 @@
-"""Il repo dei contenuti (content/, il clone di auxio-social-contenuti): commit e push dei file
+"""Il repo dei contenuti (content/, di solito un clone a parte): commit e push dei file
 cambiati dallo studio, sul `main` di quel repo, con commit diretti come il resto
 (social/README.md)."""
 

@@ -9,7 +9,8 @@ e pagina restano allineati. Se il file o un campo manca il motore si ferma con `
 
     [style]
     tokens = "frontend/src/design-system/tokens.css"  # le variabili CSS dei colori e dei testi
-    sfx = "social/assets/audio/sfx"      # gli effetti che i blocchi suonano
+    sfx = "social/assets/audio/sfx"      # facoltativa: gli effetti che i blocchi suonano
+                                         # (senza, quelli del motore, reelforge/assets/audio/sfx)
     music = "social/assets/audio/music"  # facoltativa: i brani del reel
 
     [style.fonts.display]                # i titoli; [style.fonts.body] per il testo
@@ -29,12 +30,14 @@ e pagina restano allineati. Se il file o un campo manca il motore si ferma con `
     celebrate = "festeggia"
 
     [blocks]                             # facoltativa: i blocchi del brand pack (#407)
-    folder = "social/assets/brand/blocks"  # una cartella per blocco, come social/blocks/
+    folder = "social/assets/brand/blocks"  # una cartella per blocco, come reelforge/blocks/
 
     [models]                             # facoltativa: i modelli del brand pack
     folder = "social/assets/brand/models"  # un file per modello, con MODEL
     default = "startup"                  # il modello di un post senza `format` in copy.json
     closing = "chiusura"                 # il blocco che chiude una spiegazione
+    examples = "social/assets/brand/esempi"  # facoltativa: un post d'esempio per modello, in
+                                         # <examples>/<modello>/, per l'anteprima e il riferimento
 
     [cover]                              # facoltativa: la grafica di sfondo delle copertine
     art = "pacchetto.modulo"             # un modulo con art(project, post, cf, content)
@@ -63,6 +66,10 @@ from types import MappingProxyType
 from . import config
 from .config import ConfigError
 from .facts import CORE, FIELD_TYPES
+from .paths import ASSETS
+
+# Gli effetti sonori del motore, per un brand pack che non dichiara i suoi (`style.sfx`).
+ENGINE_SFX = ASSETS / "audio/sfx"
 
 FILE = "brand.toml"
 # I due font dei modelli: i titoli (`.display`) e il testo.
@@ -126,6 +133,8 @@ class Brand:
     models: Path | None = None
     default_model: str | None = None
     closing: str | None = None
+    # Un post d'esempio per modello del brand pack, in <examples>/<modello>/ (render.preview).
+    examples: Path | None = None
     # La grafica di sfondo delle copertine: art(project, post, cf, content) la scrive in assets/.
     art: Callable[[Path, dict, str, Path], None] | None = None
     # I campi in più dei fatti che leggono i suoi blocchi e modelli, col loro tipo (facts.py).
@@ -201,6 +210,10 @@ def load(folder: Path, root: Path) -> Brand:
             return None
         return path((name,), "folder", f"la cartella dei {name} del brand pack")
 
+    def optional_folder(where: tuple[str, ...], key: str) -> Path | None:
+        found = optional(where, key)
+        return root / found if found else None
+
     fonts = tuple(
         Font(
             role=role,
@@ -211,20 +224,20 @@ def load(folder: Path, root: Path) -> Brand:
         )
         for role in FONT_ROLES
     )
-    music = optional(("style",), "music")
     return Brand(
         folder=folder,
         name=text(("identity",), "name", "il nome del marchio"),
         mark=path(("identity",), "mark", "il logo, un SVG"),
         tokens=path(("style",), "tokens", "il file dei token CSS"),
         fonts=fonts,
-        sfx=path(("style",), "sfx", "la cartella degli effetti sonori"),
-        music=root / music if music else None,
+        sfx=optional_folder(("style",), "sfx") or ENGINE_SFX,
+        music=optional_folder(("style",), "music"),
         presenter=_presenter(file, table("presenter"), root),
         blocks=folder_of("blocks"),
         models=folder_of("models"),
         default_model=optional(("models",), "default"),
         closing=optional(("models",), "closing"),
+        examples=optional_folder(("models",), "examples"),
         art=_art(file, optional(("cover",), "art")),
         facts=_facts(file, table("facts") or {}),
     )

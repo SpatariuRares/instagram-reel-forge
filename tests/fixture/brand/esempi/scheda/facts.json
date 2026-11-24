@@ -1,0 +1,11 @@
+{
+  "name": "Officine Lumen",
+  "site": "https://www.lumen.example/",
+  "photos": ["tests/fixture/brand/esempi/scheda/foto.png"],
+  "research": [
+    {
+      "url": "https://www.lumen.example/",
+      "fact": "3 sensori in ogni lampada; montate a mano, una alla volta, nella bottega"
+    }
+  ]
+}

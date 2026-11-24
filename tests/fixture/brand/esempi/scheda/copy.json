@@ -1,0 +1,35 @@
+{
+  "hook": "Lampade che si accendono da sole? Le fa una bottega. 💡",
+  "emoji": "💡",
+  "tag_hook": "Da conoscere",
+  "what": "Officine Lumen progetta lampade che si accendono quando entri e si spengono quando esci.",
+  "what_key": "quando entri",
+  "slides": [
+    {"kind": "chi"},
+    {
+      "kind": "numero",
+      "value": "3",
+      "label": "sensori in ogni lampada",
+      "source": "https://www.lumen.example/",
+      "tag": "In numeri"
+    },
+    {
+      "kind": "fatto",
+      "text": "Le lampade sono montate a mano, una alla volta, nella bottega.",
+      "source": "https://www.lumen.example/",
+      "tag": "Lo sapevi?"
+    },
+    {"kind": "foto", "photo": 1, "caption": "La bottega"},
+    {"kind": "domanda", "question": "E se la luce sapesse quando sei in casa?"},
+    {
+      "kind": "lista",
+      "tag": "In breve",
+      "title": "Perché piace",
+      "items": [
+        ["🔧", "Si monta senza attrezzi"],
+        ["🔋", "Consuma poco"],
+        ["🏠", "Sta in ogni stanza"]
+      ]
+    }
+  ]
+}

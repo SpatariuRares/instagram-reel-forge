@@ -1,11 +1,12 @@
-"""L'API pubblica del motore (#410): la sola porta da cui il progetto (per Auxio la pubblicazione,
-social/publishing/, il suo codice, social/auxio/, il brand pack e build.py) entra nel motore. Il
-resto del pacchetto è interno e può cambiare; tests/test_engine.py fa rispettare il confine nei
-due sensi. Importarla non legge niente: la configurazione si legge al primo uso.
+"""L'API pubblica del motore (#410): la sola porta da cui il progetto (il suo codice, il suo
+brand pack, la sua pubblicazione e la sua riga di comando) entra nel motore. Il resto del pacchetto
+è interno e può cambiare; tests/test_engine.py controlla che il motore non dipenda da un
+progetto, e il progetto fa rispettare il confine dalla sua parte. Importarla non legge niente:
+la configurazione si legge al primo uso.
 
 La configurazione e le cartelle
-    project()            la configurazione di reelforge.toml (Config: cartelle, stati, tipi di
-                         post), letta una volta per processo; ConfigError se manca o è sbagliata
+    project()            la configurazione di reelforge.toml (cartelle, stati, tipi di post),
+                         letta una volta per processo; ConfigError se manca o è sbagliata
     post_folder(nome[, contenuti])  la cartella di un post, in quella del suo stato
     post_folders([contenuti])       le cartelle di tutti i post, di ogni stato
     slug(testo)          il testo come nome di cartella o di file
@@ -19,8 +20,8 @@ Il post
     MAX_SLIDES           le slide al più di un carosello (il limite di Instagram)
 
 Gli stati e il repo dei contenuti
-    approve, mark_published  spostano un post allo stato dopo, con commit e push (Move,
-                         StateError)
+    approve, mark_published  spostano un post allo stato dopo, con commit e push
+                         (StateError se lo stato non è quello giusto)
     commit_and_push(repo, file, messaggio[, git])  salva i file cambiati del repo dei contenuti;
                          GIT è il comando del controllo di versione
 
@@ -30,7 +31,7 @@ La resa (i reel promozionali)
     render_reel(progetto, mp4, etichetta)   il reel in MP4, coi controlli di livello e movimento
 
 Il brand pack
-    brand_pack()         il brand pack del progetto (Brand), con la presentatrice
+    brand_pack()         il brand pack del progetto, con la presentatrice
     brand_texts()        i suoi testi (BrandTexts): hashtag, chiusura, emoji, regole in più
 
 I blocchi e i modelli del brand pack (lo stesso contratto di quelli del motore)
@@ -42,18 +43,17 @@ La riga di comando (cli.py), che il progetto allarga coi comandi suoi
     options(argv)        gli argomenti e le cartelle (--esempio, --content=, --out=)
     run(args, contenuti, rese)  un comando del motore; False se non è suo
     checked(nome, contenuti)    `check`: le regole del post, e la riga da stampare
-    USAGE                l'elenco dei comandi del motore
 """
 
-from blocks import CATALOG, Block, Check, Fill, standard_fill, variable
+from reelforge.blocks import CATALOG, Block, Check, Fill, standard_fill, variable
 
 from . import brand as _brand
 from . import brand_texts as _brand_texts
 from .assets import base, hook_size
 from .brand import Brand
 from .brand_texts import Texts as BrandTexts
-from .cli import USAGE, checked, options, ready, run
-from .config import Config, ConfigError, project
+from .cli import checked, options, ready, run
+from .config import ConfigError, project
 from .content import composed, first_scene
 from .models import EXPLAINER, Model
 from .paths import post_folder, post_folders, slug
@@ -61,7 +61,7 @@ from .render import check as check_hyperframes
 from .render import render_reel
 from .repository import GIT, commit_and_push
 from .rules import MAX_SLIDES, caption_problems, cover_ms, slide_themes
-from .states import Move, StateError, approve, mark_published
+from .states import StateError, approve, mark_published
 from .texts import by_source, hook_text, reading_scene
 
 
@@ -80,16 +80,12 @@ __all__ = [
     "EXPLAINER",
     "GIT",
     "MAX_SLIDES",
-    "USAGE",
     "Block",
-    "Brand",
     "BrandTexts",
     "Check",
-    "Config",
     "ConfigError",
     "Fill",
     "Model",
-    "Move",
     "StateError",
     "approve",
     "base",

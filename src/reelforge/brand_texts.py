@@ -11,8 +11,8 @@ del file (marchio, stile, presentatrice) le leggono altri moduli.
     voice = "voce.md"                 # voce e tono, relativo al brand pack, letto dalle skill
     rules = ["pacchetto.modulo"]      # facoltativo: le regole in più del brand pack
 
-Il punto di estensione è `rules`: moduli Python importabili dal progetto (la cartella di build.py
-è nel percorso), ognuno con una o tutte e due queste funzioni, chiamate in ordine:
+Il punto di estensione è `rules`: moduli Python importabili dal progetto (nel suo percorso dei
+moduli), ognuno con una o tutte e due queste funzioni, chiamate in ordine:
 
     def hashtags(facts: dict, hashtags: list[str]) -> list[str]
         # gli hashtag del post, dati i suoi fatti (facts.json) e quelli fin qui

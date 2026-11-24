@@ -1,5 +1,5 @@
 """I modelli (README, «I modelli»): come un post diventa una sequenza di blocchi del catalogo
-(social/blocks/ e i blocchi del brand pack), nel carosello e nel reel. Il motore ha il modello
+(reelforge/blocks/ e i blocchi del brand pack), nel carosello e nel reel. Il motore ha il modello
 della spiegazione (`"format": "explainer"` in copy.json), «spiegazione»; gli altri li porta il
 brand pack, uno per file con `MODEL` nella cartella di `[models]` di brand.toml (#407), e un post
 senza `format` usa il suo modello di default. Un modello sceglie i blocchi e le loro opzioni (il
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-from blocks import CATALOG
+from reelforge.blocks import CATALOG
 
 from . import brand
 from .texts import hook_text
@@ -42,7 +42,7 @@ class Model:
     # I blocchi che le slide di copy.json possono scegliere, nell'ordine dei messaggi.
     kinds: tuple[str, ...] = ()
     # Le tracce della musica e del fruscio di ogni taglio: HyperFrames mescola i suoni
-    # nell'ordine della pagina, che build.py mette per traccia, e un altro ordine cambia l'audio.
+    # nell'ordine della pagina, che il motore mette per traccia, e un altro ordine cambia l'audio.
     music_track: int = 3
     cut_track: Callable[[int], int] = lambda n: 3
 

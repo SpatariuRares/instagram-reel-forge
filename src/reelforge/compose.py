@@ -1,6 +1,6 @@
 """Un post nei suoi due formati: le slide del carosello e le scene del reel, ognuna dal suo blocco
-del catalogo (social/blocks/), nella pagina del formato (social/formats/), coi testi del post, i
-tempi e la numerazione. Quello che è del marchio (logo, nome, font, la presentatrice) lo mette il
+del catalogo (reelforge/blocks/), nella pagina del formato (reelforge/formats/), coi testi del
+post, i tempi e la numerazione. Quello che è del marchio (logo, nome, font, la presentatrice) lo mette il
 brand pack (brand.py)."""
 
 import html
@@ -9,7 +9,7 @@ import re
 import textwrap
 from pathlib import Path
 
-from blocks import CATALOG, Block, Fill
+from reelforge.blocks import CATALOG, Block, Fill
 
 from . import brand
 from .models import Model

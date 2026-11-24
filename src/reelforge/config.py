@@ -9,6 +9,7 @@ file. Il motore legge le cartelle solo da qui: se il file o un campo manca si fe
     renders = "social/out"        # i progetti HyperFrames e le rese, rigenerabili
     examples = "social/examples"  # le prove (--esempio), mai coi post veri
     brand = "social/assets/brand" # il brand pack
+    reference = "social/riferimento"  # facoltativa: la copia dei progetti degli esempi
 
     [states]
     drafts = "bozze"
@@ -23,8 +24,11 @@ file. Il motore legge le cartelle solo da qui: se il file o un campo manca si fe
     model = "startup"
     facts_command = ["python3", "social/auxio/facts.py"]  # facoltativo: la fonte dei fatti
 
-I tipi di post sono la sola tabella facoltativa: senza, nessun tipo è dichiarato e `build.py facts`
-lo dice. La fonte dei fatti è un comando, un elenco o una stringa divisa come la shell (ma senza
+I tipi di post sono la sola tabella facoltativa: senza, nessun tipo è dichiarato e
+`reelforge facts` lo dice. Tra le cartelle è facoltativa solo `reference`, il riferimento dei
+progetti degli esempi (reference.py): senza, `reelforge riferimento` dice che manca.
+
+La fonte dei fatti è un comando, un elenco o una stringa divisa come la shell (ma senza
 shell), lanciato dalla radice del progetto con l'identificativo del post in fondo: scrive su stdout
 i fatti in JSON (facts.py li controlla). Senza fonte il post parte coi fatti vuoti.
 """
@@ -78,6 +82,8 @@ class Config:
     page_type: str
     formats: tuple[str, ...]
     post_types: dict[str, PostType] = field(default_factory=dict)
+    # La copia versionata dei progetti degli esempi (reference.py), se il progetto ne tiene una.
+    reference: Path | None = None
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -91,7 +97,7 @@ def find(start: Path) -> Path:
             return folder / FILE
     raise ConfigError(
         f"manca {FILE}: non c'è in {start} né in una cartella sopra. Scrivilo alla radice del "
-        "progetto (social/auxio_social/config.py ne ha un esempio)"
+        "progetto (reelforge/config.py ne ha un esempio)"
     )
 
 
@@ -113,6 +119,12 @@ def load(start: Path | None = None) -> Config:
         return value
 
     folders = {key: file.parent / text("folders", key, m) for key, m in FOLDERS.items()}
+    reference = (data.get("folders") or {}).get("reference")
+    if reference is not None and (not isinstance(reference, str) or not reference.strip()):
+        raise ConfigError(
+            f"{file}: folders.reference (il riferimento dei progetti degli esempi), se c'è, è "
+            "una stringa non vuota"
+        )
     states = {key: text("states", key, meaning) for key, meaning in STATES.items()}
     seen: set[str] = set()
     for key, name in states.items():
@@ -145,6 +157,7 @@ def load(start: Path | None = None) -> Config:
         page_type=page_type,
         formats=tuple(formats),
         post_types=_post_types(file, data.get("post_types", {})),
+        reference=file.parent / reference if reference is not None else None,
     )
 
 

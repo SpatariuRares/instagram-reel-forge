@@ -1,9 +1,9 @@
-"""Le regole che build.py controlla prima di comporre (README, «I blocchi» e «I modelli»): quelle
-di ogni slide le dà il suo blocco (social/blocks/), qui quelle della spiegazione (i blocchi, la
+"""Le regole che il motore controlla prima di comporre (README, «I blocchi» e «I modelli»): quelle
+di ogni slide le dà il suo blocco (reelforge/blocks/), qui quelle della spiegazione (i blocchi, la
 durata del reel), i fondi vicini e la didascalia; le regole di un modello del brand pack le ha il
 brand pack (#407). Ognuna si ferma con l'elenco di quelle che non tornano."""
 
-from blocks import CATALOG, THEME_CLASSES, Check
+from reelforge.blocks import CATALOG, THEME_CLASSES, Check
 
 from . import brand_texts
 from .models import POINT, SPIEGAZIONE

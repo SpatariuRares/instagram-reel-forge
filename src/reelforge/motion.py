@@ -1,6 +1,6 @@
 """Il movimento di un reel, misurato sui fotogrammi: i tratti fermi, i colpi e le soglie sotto cui
 il reel è lento (la critica dei reel, .claude/skills/auxio-critica). `render` si ferma se una non
-passa; la critica legge le stesse misure con `build.py motion`.
+passa; la critica legge le stesse misure con `reelforge motion`.
 
 Sui fotogrammi in grigio a 10 al secondo e 108×192, un pixel cambia se la sua luminosità si sposta
 di oltre il 10% dal fotogramma prima. Un tratto è fermo quando per almeno 1 s cambia meno dello

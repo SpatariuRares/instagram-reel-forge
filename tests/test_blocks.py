@@ -1,12 +1,12 @@
-"""Il catalogo dei blocchi e i due modelli di esempio: ogni blocco ha la sua resa, le sue regole e
-le sue misure, e i modelli scelgono solo blocchi del catalogo."""
+"""Il catalogo dei blocchi e i modelli, col brand pack di prova: ogni blocco ha la sua resa, le sue
+regole e le sue misure, e i modelli scelgono solo blocchi del catalogo."""
 
 import re
 import unittest
 
-from auxio_social import brand, content, models, paths, presenter
-from auxio_social.rules import stale
-from blocks import CATALOG, FOLDER, FORMATS, Check
+from reelforge import brand, content, models, presenter, render
+from reelforge.blocks import CATALOG, FOLDER, FORMATS, Check
+from reelforge.rules import stale
 
 from .examples import FACTS, FIGURE
 
@@ -15,7 +15,7 @@ ROOT = re.compile(r"<(section|div) data-block=\"([^\"]+)\"")
 
 class CatalogTest(unittest.TestCase):
     def test_every_folder_is_a_block_with_its_own_name(self) -> None:
-        # Quelli del motore e quelli del brand pack di Auxio (#407), ognuno con la sua cartella.
+        # Quelli del motore e quelli del brand pack (#407), ognuno con la sua cartella.
         pack = brand.current().blocks
         folders = sorted(
             p.parent for p in [*FOLDER.glob("*/__init__.py"), *pack.glob("*/__init__.py")]
@@ -26,7 +26,7 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(block.folder.name, name)
         self.assertEqual(
             sorted(name for name, block in CATALOG.items() if block.folder.parent == pack),
-            ["chiusura", "dove", "gancio", "sito"],
+            ["chiusura"],
         )
 
     def test_every_block_renders_in_a_format_with_its_root_tagged(self) -> None:
@@ -82,7 +82,7 @@ class CatalogTest(unittest.TestCase):
                     self.assertIn(theme, (None, "lime", "chiaro", "nero", "tenue"))
 
     def test_each_block_checks_its_own_rules(self) -> None:
-        research = {"https://www.registro.example/dati": FACTS[0]["fact"]}
+        research = {FACTS[0]["url"]: FACTS[0]["fact"]}
         cases = [
             ("numero", {"value": "1.200.000", "label": "x", "source": FIGURE["source"]}, "value"),
             ("lista", {"title": "Tre", "items": [["💡", "Luce"]]}, "1 righe"),
@@ -99,20 +99,17 @@ class CatalogTest(unittest.TestCase):
 
 class ModelsTest(unittest.TestCase):
     def test_both_models_use_only_blocks_of_the_catalog_in_their_formats(self) -> None:
-        startup = {"slides": [{"kind": kind} for kind in models.model_of({}).kinds]}
+        card = {"slides": [{"kind": kind} for kind in models.model_of({}).kinds]}
         explainer = {"format": models.EXPLAINER, "slides": [dict(FIGURE), dict(FIGURE)]}
-        for model, post in ((models.model_of({}), startup), (models.SPIEGAZIONE, explainer)):
+        for model, post in ((models.model_of({}), card), (models.SPIEGAZIONE, explainer)):
             for format in FORMATS:
                 for slide in getattr(model, format)(post):
                     with self.subTest(model.name, format=format, kind=slide["kind"]):
                         self.assertIn(format, CATALOG[slide["kind"]].formats)
 
-    def test_a_startup_has_its_four_scenes_in_the_reel(self) -> None:
-        self.assertEqual(models.model_of({}).name, "startup")
-        self.assertEqual(
-            [scene["kind"] for scene in models.model_of({}).reel({})],
-            ["gancio", "chi", "dove", "sito"],
-        )
+    def test_a_post_without_format_has_the_default_model_of_the_brand_pack(self) -> None:
+        self.assertEqual(models.model_of({}).name, "scheda")
+        self.assertEqual([model.name for model in models.all_models()], ["scheda", "spiegazione"])
 
     def test_an_explainer_wraps_its_points_and_alternates_them(self) -> None:
         post = {"format": models.EXPLAINER, "slides": [{"pose": "spiega"}] * 4}
@@ -157,7 +154,7 @@ class ModelsTest(unittest.TestCase):
     def test_the_previews_pass_the_rules_and_show_every_block(self) -> None:
         shown = set()
         for model in models.all_models():
-            post = content.composed(model.name, paths.PREVIEW)
+            post = content.composed(model.name, render.examples_of(model))
             self.assertIs(models.model_of(post), model)
             shown |= {s["kind"] for f in FORMATS for s in getattr(model, f)(post)}
         self.assertEqual(shown, set(CATALOG))

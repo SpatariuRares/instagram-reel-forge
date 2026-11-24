@@ -9,9 +9,9 @@ già dentro (`image_has_presenter`) vuole `"presenter": false`."""
 
 import re
 
-from auxio_social import brand
-from auxio_social.presenter import IMAGE, fixed_poses
-from auxio_social.texts import MAX_WORDS, too_long, unknown_numbers
+from reelforge import brand
+from reelforge.presenter import IMAGE, fixed_poses
+from reelforge.texts import MAX_WORDS, too_long, unknown_numbers
 
 from .. import IMAGE_HAS_PRESENTER, SLOT, Block, Check, Fill, image_problems, slot_html, with_theme
 

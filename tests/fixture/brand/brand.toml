@@ -1,0 +1,55 @@
+# Il brand pack di prova del motore: il minimo per comporre gli esempi del motore e per i test,
+# senza niente di un progetto vero. Lo dichiara il reelforge.toml della radice del repo.
+
+[identity]
+name = "Forgia"
+mark = "tests/fixture/brand/marchio.svg"
+
+[style]
+tokens = "tests/fixture/brand/tokens.css"
+# Senza `sfx`: gli effetti sonori del motore (reelforge/assets/audio/sfx/). Senza `music`: il reel
+# resta muto.
+
+[style.fonts.display]
+family = "Forgia Display"
+file = "tests/fixture/brand/fonts/display.woff2"
+weight = "400 900"
+stretch = "75% 125%"
+
+[style.fonts.body]
+family = "Forgia Body"
+file = "tests/fixture/brand/fonts/body.woff2"
+weight = "400 800"
+
+[presenter]
+folder = "tests/fixture/brand/presenter"
+base_outfit = "base"
+poses = ["presenta", "ciao", "spiega", "indica", "pensa", "festeggia"]
+expressions = [["sorpresa", "sorride", "perplessa", "decisa", "ride", "boh"]]
+
+[presenter.roles]
+greet = "ciao"
+celebrate = "festeggia"
+explain = "spiega"
+point = "indica"
+think = "pensa"
+present = "presenta"
+
+# Un blocco del brand pack, con lo stesso contratto di quelli del motore: la chiusura delle
+# spiegazioni. E un modello, «scheda», col suo esempio: mostra i blocchi del motore che la
+# spiegazione non usa, ed è il modello di un post senza `format`.
+[blocks]
+folder = "tests/fixture/brand/blocks"
+
+[models]
+folder = "tests/fixture/brand/models"
+default = "scheda"
+closing = "chiusura"
+examples = "tests/fixture/brand/esempi"
+
+[texts]
+hashtags = ["#forgia", "#reel"]
+closing = "Un post di prova del motore: seguici!"
+emoji = true
+avoid = ["frase da non dire"]
+voice = "voce.md"

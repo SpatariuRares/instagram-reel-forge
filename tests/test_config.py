@@ -2,9 +2,9 @@
 trovata risalendo dalla cartella corrente, e si ferma con un errore chiaro se manca o se manca un
 campo, senza indovinare valori e senza scrivere niente.
 
-I test della CLI lanciano build.py in un processo a parte, da una sottocartella di un progetto
-temporaneo con cartelle e stati diversi da quelli di Auxio: la configurazione si legge una volta,
-all'avvio del comando, come la legge chi lo lancia a mano."""
+I test della CLI lanciano `reelforge` in un processo a parte, da una sottocartella di un progetto
+temporaneo con cartelle e stati diversi da quelli del progetto di prova: la configurazione si legge
+una volta, all'avvio del comando, come la legge chi lo lancia a mano."""
 
 import shutil
 import subprocess
@@ -15,15 +15,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from auxio_social import paths
-from auxio_social.config import ConfigError, load
-from publishing import folders
+from reelforge import paths
+from reelforge.config import ConfigError, load
 
-SOCIAL = Path(__file__).resolve().parent.parent
-ROOT = SOCIAL.parent
-BRAND = SOCIAL / "assets" / "brand"
-# Il post d'esempio della spiegazione (anteprima/): testi e fatti di una spiegazione vera.
-EXPLAINER = SOCIAL / "anteprima" / "spiegazione"
+# La radice del repo, col reelforge.toml del progetto di prova, e il suo brand pack.
+ROOT = Path(__file__).resolve().parent.parent
+BRAND = ROOT / "tests" / "fixture" / "brand"
+# Il post d'esempio della spiegazione (reelforge/examples/): testi e fatti di una spiegazione.
+EXPLAINER = ROOT / "src" / "reelforge" / "examples" / "spiegazione"
 
 VALID = """\
 [folders]
@@ -129,6 +128,16 @@ class LoadTest(ProjectTest):
             str(error.exception), f"{file}: non si legge ([Errno 13] Permission denied)"
         )
 
+    def test_the_reference_folder_is_optional_and_relative_to_the_config(self) -> None:
+        self.write_config()
+        self.assertIsNone(load(self.inside).reference)
+        self.write_config(VALID.replace("[states]", 'reference = "copia"\n\n[states]'))
+        self.assertEqual(load(self.inside).reference, self.root / "copia")
+        self.write_config(VALID.replace("[states]", "reference = 3\n\n[states]"))
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        self.assertIn("folders.reference", str(error.exception))
+
     def test_a_file_that_is_not_toml_is_an_error_not_a_traceback(self) -> None:
         self.write_config("[folders\n")
         with self.assertRaises(ConfigError) as error:
@@ -136,15 +145,21 @@ class LoadTest(ProjectTest):
         self.assertIn("reelforge.toml", str(error.exception))
 
 
-class AuxioConfigTest(unittest.TestCase):
-    """La configurazione di Auxio, scritta a mano alla radice del repo, dà le cartelle di oggi."""
+class ProjectConfigTest(unittest.TestCase):
+    """La configurazione del progetto di prova, alla radice del repo, dà le sue cartelle."""
 
-    def test_the_folders_and_states_of_auxio_are_those_of_today(self) -> None:
-        config = load(SOCIAL)
+    def test_the_folders_and_states_of_the_test_project(self) -> None:
+        config = load(ROOT)
         self.assertEqual(config.root, ROOT)
         self.assertEqual(
-            (config.content, config.renders, config.examples, config.brand),
-            (SOCIAL / "content", SOCIAL / "out", SOCIAL / "examples", SOCIAL / "assets" / "brand"),
+            (config.content, config.renders, config.examples, config.brand, config.reference),
+            (
+                ROOT / "tests/fixture/content",
+                ROOT / "out",
+                ROOT / "prove",
+                BRAND,
+                ROOT / "tests/riferimento",
+            ),
         )
         self.assertEqual(config.states, ("bozze", "approvati", "pubblicati"))
         self.assertEqual(config.page_type, "educational")
@@ -152,31 +167,27 @@ class AuxioConfigTest(unittest.TestCase):
 
     def test_the_engine_reads_its_folders_from_the_config(self) -> None:
         self.assertEqual(
-            (paths.CONTENT, paths.OUT, paths.EXAMPLES),
+            (paths.CONTENT, paths.OUT, paths.EXAMPLES, paths.REFERENCE),
             (
-                SOCIAL / "content",
-                SOCIAL / "out",
-                SOCIAL / "examples",
+                ROOT / "tests/fixture/content",
+                ROOT / "out",
+                ROOT / "prove",
+                ROOT / "tests/riferimento",
             ),
         )
         self.assertEqual(paths.STATES, ("bozze", "approvati", "pubblicati"))
-        # Le cartelle della pubblicazione (#410) partono da quelle del motore.
-        self.assertEqual(folders.TO_PUBLISH, SOCIAL / "out" / "da-pubblicare")
-        self.assertEqual(folders.CALENDAR, SOCIAL / "content" / "calendar.json")
 
 
 class CommandTest(ProjectTest):
-    """build.py lanciato da una sottocartella di un progetto temporaneo."""
+    """`reelforge` lanciato da una sottocartella di un progetto temporaneo."""
 
     def write_config(self, text: str = VALID) -> None:
-        """La configurazione col brand pack del progetto temporaneo: quello di Auxio, coi percorsi
+        """La configurazione col brand pack del progetto temporaneo: quello di prova, coi percorsi
         assoluti, perché sono relativi alla radice del progetto (brand.py)."""
         pack = self.root / "marca"
         pack.mkdir(exist_ok=True)
-        auxio = (BRAND / "brand.toml").read_text()
-        for folder in ("social/", "frontend/"):
-            auxio = auxio.replace(f'"{folder}', f'"{ROOT}/{folder}')
-        (pack / "brand.toml").write_text(auxio)
+        toml = (BRAND / "brand.toml").read_text().replace('"tests/', f'"{ROOT}/tests/')
+        (pack / "brand.toml").write_text(toml)
         # La voce di [texts] è relativa al brand pack (brand_texts.py), non alla radice.
         shutil.copy(BRAND / "voce.md", pack)
         (self.root / "reelforge.toml").write_text(text.format(brand="marca"))
@@ -188,13 +199,13 @@ class CommandTest(ProjectTest):
         self.addCleanup(shutil.rmtree, fonts)
         code = textwrap.dedent(
             f"""
-            import sys
-            sys.path.insert(0, {str(SOCIAL)!r})
             from pathlib import Path
-            import build
-            from auxio_social.reference import stand_ins
+            from reelforge import cli
+            from reelforge.reference import stand_ins
+            # Come `reelforge`: configurazione e brand pack prima di tutto, poi il comando.
+            cli.ready()
             with stand_ins(Path({fonts!r}) / "font"):
-                build.main({list(argv)!r})
+                cli.main({list(argv)!r})
             """
         )
         return subprocess.run(
@@ -222,7 +233,7 @@ class CommandTest(ProjectTest):
         self.assertTrue(written)
         self.assertEqual({path.parts[0] for path in written}, {"rese"})
         self.assertTrue((self.root / "rese" / "prova" / "reel" / "index.html").is_file())
-        self.assertFalse((SOCIAL / "out" / "prova").exists())
+        self.assertFalse((ROOT / "out" / "prova").exists())
 
     def test_an_example_is_read_and_filled_in_the_declared_examples(self) -> None:
         self.write_config()
@@ -313,12 +324,8 @@ class PostTypesTest(ProjectTest):
             load(self.inside)
         self.assertIn("post_types.storia", str(error.exception))
 
-    def test_auxio_declares_the_startup_from_the_api_and_the_explainer_without_source(
-        self,
-    ) -> None:
-        types = load(SOCIAL).post_types
-        self.assertEqual(set(types), {"startup", "spiegazione"})
-        self.assertEqual(types["startup"].model, "startup")
-        self.assertEqual(types["startup"].facts_command, ("python3", "social/auxio/facts.py"))
+    def test_the_test_project_declares_the_explainer_without_source(self) -> None:
+        types = load(ROOT).post_types
+        self.assertEqual(set(types), {"spiegazione"})
         self.assertEqual(types["spiegazione"].model, "spiegazione")
         self.assertIsNone(types["spiegazione"].facts_command)

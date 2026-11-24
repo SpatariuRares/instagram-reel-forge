@@ -1,8 +1,8 @@
-"""Il livello dell'audio di un reel (auxio_social/loudness.py): misura e correzione."""
+"""Il livello dell'audio di un reel (reelforge/loudness.py): misura e correzione."""
 
 import unittest
 
-from auxio_social import loudness
+from reelforge import loudness
 
 # La coda di `ffmpeg -af ebur128=peak=true` su un reel reso da HyperFrames.
 LOG = """

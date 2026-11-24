@@ -4,20 +4,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auxio import startup as startup_model
-from auxio_social import compose, content, models
+from reelforge import compose, content, models
 
-from .examples import FIGURE, startup
+from .examples import FIGURE
 
-# Il post composto di una spiegazione e di una startup, coi soli campi che i blocchi leggono.
+# Il post composto di una spiegazione, coi soli campi che i blocchi leggono. I post dei modelli
+# del brand pack li provano i progetti che li hanno (il riferimento della scheda, qui).
 EXPLAINER_POST = {"format": models.EXPLAINER, "hook_text": "Equity? Zero panico.", "emoji": "📚"}
-STARTUP_POST = {
-    "name": "Officine Lumen",
-    "what": "Lampade che si accendono da sole.",
-    "what_key": "",
-    "hook_text": "Una giacca fatta di polvere di marmo?",
-    "points": [[10.9252, 44.6471]],
-}
 
 
 def carousel(post: dict) -> str:
@@ -79,8 +72,8 @@ class ExplainTest(unittest.TestCase):
     def test_a_slide_with_a_value_shows_the_figure_and_its_source(self) -> None:
         source = carousel(explainer(dict(FIGURE)))
         self.assertIn('<p class="figure display">1.200</p>', source)
-        self.assertIn('<p class="figure-label">startup in Italia</p>', source)
-        self.assertIn('<p class="source">Fonte: registro.example</p>', source)
+        self.assertIn('<p class="figure-label">aziende con un piano</p>', source)
+        self.assertIn('<p class="source">Fonte: dati.example</p>', source)
 
     def test_each_block_brings_its_css_once_inside_its_scope(self) -> None:
         text = {"tag": "Cos'è", "title": "Uno", "text": "Una legge.", "pose": "spiega"}
@@ -236,104 +229,6 @@ class ExplainReelTest(unittest.TestCase):
         self.assertNotIn("Un pezzo dell'azienda", source)
         # Lo script di ogni blocco, una volta sola.
         self.assertEqual(source.count("blocks.punto = "), 1)
-
-
-class StartupReelTest(unittest.TestCase):
-    def fitted(self, hook: str, who: str) -> tuple[float, str]:
-        """Il reel di una startup col gancio `hook` (lungo quanto dice `first_scene`, lo stesso
-        con cui `queue` sceglie la copertina) e il «Chi è» `who`."""
-        name, _, what = who.partition(" ")
-        post = STARTUP_POST | {"hook_text": hook, "name": name, "what": what}
-        self.assertEqual(
-            compose.CATALOG["gancio"].seconds({}, post), content.first_scene({"hook": hook})
-        )
-        return reel(post)
-
-    def test_short_texts_shorten_their_scenes_and_move_the_rest_earlier(self) -> None:
-        # Gancio di 7 parole: 3 s. Nome e cosa fa, 16 parole: 5,6 s.
-        total, source = self.fitted(
-            "Una giacca fatta di polvere di marmo?",
-            "Officine Lumen fa lampade che si accendono da sole quando entri e si spengono "
-            "quando esci",
-        )
-        self.assertEqual(total, 13.1)
-        self.assertIn(
-            'id="root" data-composition-id="main" data-start="0" data-duration="13.1"', source
-        )
-        self.assertRegex(source, r'id="s1"[^>]*data-start="0" data-duration="3"')
-        self.assertRegex(source, r'id="s2"[^>]*data-start="3" data-duration="5.6"')
-        self.assertRegex(source, r'id="s3"[^>]*data-start="8.6" data-duration="2"')
-        self.assertRegex(source, r'class="wipe clip" data-start="2.75"')
-        self.assertRegex(source, r'class="wipe clip" data-start="8.35"')
-        self.assertRegex(source, r'id="sfx-place"[^>]*data-start="1.35"')
-        # La posa a metà tra la card e il timbro: 3 + 5,6 / 2 - 0,45.
-        self.assertRegex(source, r'id="sfx-pose"[^>]*data-start="5.35"')
-        self.assertRegex(source, r'id="whoosh-3"[^>]*data-start="10.35"[^>]*data-track-index="9"')
-        self.assertRegex(source, r'id="bgm"[^>]*data-duration="13.1"')
-
-    def test_long_texts_lengthen_their_scenes(self) -> None:
-        # Gancio di 11 parole: 4 s. Nome e cosa fa, 22 parole: 7,3 s.
-        total, source = self.fitted(
-            "Una panchina con il robot delle pulizie? Succede proprio a Roma.",
-            "Officine Lumen fa lampade che si accendono da sole quando entri nella stanza e "
-            "si spengono piano quando esci senza toccare niente",
-        )
-        self.assertEqual(total, 15.8)
-        self.assertRegex(source, r'id="s2"[^>]*data-start="4" data-duration="7.3"')
-        self.assertRegex(source, r'id="s3"[^>]*data-start="11.3" data-duration="2"')
-        self.assertRegex(source, r'id="whoosh-3"[^>]*data-start="13.05"')
-
-    def test_the_emoji_of_the_hook_do_not_lengthen_its_scene(self) -> None:
-        # 10 parole e l'emoji: 3,9 s, come senza l'emoji.
-        self.assertEqual(
-            content.first_scene({"hook": "Una panchina con il robot delle pulizie? A Roma. 🤖"}),
-            content.first_scene({"hook": "Una panchina con il robot delle pulizie? A Roma."}),
-        )
-
-    def test_the_sounds_follow_the_order_of_their_tracks(self) -> None:
-        # HyperFrames li mescola nell'ordine della pagina: un altro ordine cambia l'audio.
-        _, source = self.fitted("Una giacca di marmo?", "Officine Lumen fa lampade.")
-        sounds = compose.AUDIO.findall(source)
-        tracks = [int(compose.TRACK.search(sound)[1]) for sound in sounds]
-        self.assertEqual(tracks, sorted(tracks))
-        self.assertEqual(tracks, list(range(3, 12)))
-
-
-class ComposeTest(unittest.TestCase):
-    def test_the_slides_follow_copy_with_their_texts_and_backgrounds(self) -> None:
-        slides = startup_model.slides_of(
-            startup(
-                {"kind": "gancio"},
-                {"kind": "domanda", "question": "Luce & ombra?"},
-                {"kind": "chi"},
-                {
-                    "kind": "lista",
-                    "title": "Perché",
-                    "items": [
-                        ["💡", "Si accende <da sola>"],
-                        ["🔋", "Dura"],
-                        ["🌍", "In 12 paesi"],
-                    ],
-                },
-                {"kind": "sito"},
-            )
-        )
-        source = carousel(STARTUP_POST | {"slides": slides, "name": "Lumen & co"})
-        self.assertEqual(compose.ROOT_DURATION.search(source)[2], "5")
-        for n in range(1, 6):
-            self.assertIn(f'class="count">{n}/5<', source)
-        order = [
-            source.index(marker) for marker in ('id="gancio"', "Luce &amp; ombra?", 'id="chi"')
-        ]
-        self.assertEqual(order, sorted(order))
-        self.assertIn("<span>Si accende &lt;da sola&gt;</span>", source)
-        # Il nome nella variabile e nel suo elemento; l'etichetta che copy.json non scrive resta
-        # quella d'esempio del blocco.
-        self.assertIn('data-var-text="name">Lumen &amp; co</h2>', source)
-        self.assertIn("In breve", source)
-        self.assertIn('data-var-text="tag_who">Chi è<', source)
-        for absent in ('data-block="numero"', 'data-block="foto"', 'data-block="dove"'):
-            self.assertNotIn(absent, source)
 
 
 if __name__ == "__main__":

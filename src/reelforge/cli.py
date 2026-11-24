@@ -1,14 +1,14 @@
 """La riga di comando del motore (#410): i comandi che fanno un post, dalla configurazione
-(reelforge.toml) e dal brand pack, senza niente della pubblicazione (coda, calendario, studio, che
-sono del progetto). Da social/: `python3 -m auxio_social <comando>`; Auxio la usa da
-social/build.py, la sua porta d'ingresso, coi comandi suoi accanto.
+(reelforge.toml, trovato risalendo dalla cartella corrente) e dal brand pack, senza niente della
+pubblicazione (coda, calendario, studio, che sono del progetto). `reelforge <comando>` (o
+`python -m reelforge <comando>`); un progetto la allarga coi comandi suoi (run, options).
 
     facts <tipo> <id>       # facts.json del post dalla fonte del suo tipo (post_types di
                             # reelforge.toml), tra le bozze o nella cartella del suo stato
-    sync                    # l'anteprima dei modelli, con tutti i blocchi: anteprima/<modello>/
-                            # in out/anteprima/
-    riferimento             # riscrive anteprima/riferimento/, la copia dei progetti
-                            # dell'anteprima con cui tests/test_reference.py li confronta
+    sync                    # l'anteprima dei modelli, con tutti i blocchi: l'esempio di ogni
+                            # modello in out/anteprima/<modello>/
+    riferimento             # riscrive folders.reference, la copia dei progetti degli esempi
+                            # con cui il test del riferimento li confronta
     check <nome>            # solo le regole su copy.json e facts.json, senza comporre
     fill <nome>             # i blocchi del post in out/<nome>/ (carousel/, reel/)
     render <nome>           # fill, controllo, poi in out/<nome>/ reel.mp4, post-N.jpg e
@@ -85,7 +85,10 @@ def run(args: list[str], content: Path, out: Path) -> bool:
         case ["sync"]:
             preview()
         case ["riferimento"]:
-            print(write_reference())
+            try:
+                print(write_reference())
+            except ConfigError as error:
+                sys.exit(str(error))
         case ["facts", post_type, post_id]:
             try:
                 print(write_facts(project(), post_type, post_id, brand.current().facts))
@@ -127,10 +130,11 @@ def run(args: list[str], content: Path, out: Path) -> bool:
     return True
 
 
-def main(argv: list[str]) -> None:
-    """Il punto d'ingresso del motore: un comando, o l'elenco dei comandi."""
+def main(argv: list[str] | None = None) -> None:
+    """Il punto d'ingresso del motore, il comando `reelforge`: un comando (senza argomenti, quelli
+    della riga di comando), o l'elenco dei comandi."""
     ready()
-    args, content, out = options(argv)
+    args, content, out = options(sys.argv[1:] if argv is None else argv)
     if not run(args, content, out):
         sys.exit(USAGE)
 

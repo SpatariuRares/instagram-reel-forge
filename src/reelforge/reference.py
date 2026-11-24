@@ -1,9 +1,9 @@
-"""Il riferimento dei progetti HyperFrames dell'anteprima (#402): i post d'esempio di anteprima/
-(uno per modello, con tutti i blocchi) composti nei loro formati, senza MP4, e una copia
-versionata in anteprima/riferimento/ con cui confrontarli. Protegge il montaggio: un blocco, un
-formato o un modello che cambia l'HTML, il CSS o gli asset copiati fa fallire
-tests/test_reference.py con il diff; se il cambio è voluto, `build.py riferimento` riscrive la
-copia."""
+"""Il riferimento dei progetti HyperFrames degli esempi (#402): un post d'esempio per modello
+(quelli del motore in reelforge/examples/, quelli del brand pack in `[models].examples`), con tutti
+i blocchi, composto nei suoi formati, senza MP4, e una copia versionata nella cartella
+`folders.reference` di reelforge.toml con cui confrontarli. Protegge il montaggio: un blocco, un
+formato o un modello che cambia l'HTML, il CSS o gli asset copiati fa fallire il test del
+riferimento con il diff; se il cambio è voluto, `reelforge riferimento` riscrive la copia."""
 
 import difflib
 import hashlib
@@ -16,28 +16,39 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from . import brand, render
+from . import brand, paths, render
+from .config import ConfigError
 from .models import all_models
-from .paths import PREVIEW
 
-REFERENCE = PREVIEW / "riferimento"
 # I file di testo si versionano interi; gli altri (immagini, suoni, font) solo come riga di
 # questo elenco, con dimensione e SHA-256: il diff dice quale è cambiato senza pesare sul repo.
 TEXT = {".html", ".css", ".js", ".json", ".svg", ".md", ".txt"}
 BINARIES = "binari.txt"
-# Il segnaposto dei font del brand pack: quelli di Auxio stanno in frontend/node_modules, che la CI
-# non ha, e cambiano con npm, non col montaggio. Il riferimento controlla quali font si copiano,
-# non i byte.
+# Il segnaposto dei font del brand pack: quelli di un progetto possono stare fuori dal repo (per
+# Auxio in frontend/node_modules, che la CI non ha) e cambiano con npm, non col montaggio. Il
+# riferimento controlla quali font si copiano, non i byte; il testo del segnaposto resta questo,
+# perché i riferimenti salvati ne hanno l'impronta.
 FONT_STAND_IN = b"segnaposto: il font vero viene da frontend/node_modules\n"
 
 
-def differences(target: Path = REFERENCE) -> list[str]:
+def folder() -> Path:
+    """La cartella del riferimento del progetto, `folders.reference` di reelforge.toml; si ferma
+    con ConfigError se il progetto non ne dichiara una."""
+    if paths.REFERENCE is None:
+        raise ConfigError(
+            "manca folders.reference in reelforge.toml: la cartella del riferimento dei progetti "
+            "degli esempi"
+        )
+    return paths.REFERENCE
+
+
+def differences(target: Path | None = None) -> list[str]:
     """Cosa cambia tra i progetti dell'anteprima rigenerati adesso e il riferimento in `target`:
     un diff unificato per file di testo (file e righe), una riga per file che manca o è in più.
-    Vuota se sono uguali."""
-    with tempfile.TemporaryDirectory() as folder:
-        now = snapshot(generate(Path(folder)))
-    before = stored(target)
+    Vuota se sono uguali. Senza `target`, il riferimento del progetto."""
+    with tempfile.TemporaryDirectory() as scratch:
+        now = snapshot(generate(Path(scratch)))
+    before = stored(folder() if target is None else target)
     found = []
     for name in sorted(before.keys() | now.keys()):
         if name not in now:
@@ -58,12 +69,13 @@ def differences(target: Path = REFERENCE) -> list[str]:
     return found
 
 
-def write(target: Path = REFERENCE) -> Path:
-    """Riscrive il riferimento in `target` dai progetti dell'anteprima di adesso, e lo
-    restituisce: da lanciare (`build.py riferimento`) solo quando una differenza è voluta, e da
-    rileggere nel diff di git."""
-    with tempfile.TemporaryDirectory() as folder:
-        files = snapshot(generate(Path(folder)))
+def write(target: Path | None = None) -> Path:
+    """Riscrive il riferimento in `target` (senza, quello del progetto) dai progetti degli
+    esempi di adesso, e lo restituisce: da lanciare (`reelforge riferimento`) solo quando una
+    differenza è voluta, e da rileggere nel diff di git."""
+    target = folder() if target is None else target
+    with tempfile.TemporaryDirectory() as scratch:
+        files = snapshot(generate(Path(scratch)))
     shutil.rmtree(target, ignore_errors=True)
     for name, text in files.items():
         path = target / name
@@ -73,12 +85,12 @@ def write(target: Path = REFERENCE) -> Path:
 
 
 def generate(out: Path) -> Path:
-    """I progetti dei post d'esempio in out/<modello>/<formato>/, come `build.py sync`, ma con i
+    """I progetti dei post d'esempio in out/<modello>/<formato>/, come `reelforge sync`, ma con i
     font segnaposto e senza la musica (dipende dai brani scaricati a mano e da ffmpeg; la durata
     del reel resta in index.html)."""
     with stand_ins(out / ".font"), redirect_stdout(io.StringIO()):
         for model in all_models():
-            render.prepare(model.name, PREVIEW, out / "progetti")
+            render.prepare(model.name, render.examples_of(model), out / "progetti")
     return out / "progetti"
 
 

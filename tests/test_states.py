@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auxio_social import states
+from reelforge import states
 
 from .examples import write_post
 

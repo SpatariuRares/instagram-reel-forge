@@ -26,7 +26,7 @@ from .config import Config
 FILE = "facts.json"
 # I campi che la ricerca scrive a mano in facts.json: una fonte che riscrive i fatti non li perde.
 KEPT = ("research", "instagram_site")
-# Quanto può durare la fonte, in secondi: quella di Auxio fa due richieste all'API locale.
+# Quanto può durare la fonte, in secondi: una può chiedere a un'API.
 TIMEOUT = 300
 # Un identificativo sicuro come nome di cartella e come argomento: lettere, cifre, «.», «_» e
 # «-», senza «/», e non comincia con un punto («.», «..», file nascosti) o un trattino (un'opzione).

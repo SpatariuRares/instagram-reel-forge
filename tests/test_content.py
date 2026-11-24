@@ -1,12 +1,12 @@
-"""Il post composto dai testi versionati in content/<cf>/: copy.json e facts.json."""
+"""Il post composto dai testi versionati in content/<cf>/: copy.json e facts.json, dal modello del
+post (qui la scheda del brand pack di prova, o la spiegazione del motore)."""
 
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from auxio import startup
-from auxio_social import content
+from reelforge import content
 
 from .examples import write_post
 
@@ -18,25 +18,11 @@ class ComposedTest(unittest.TestCase):
             write_post(folder, "00000000001")
             post = content.composed("00000000001", folder)
         self.assertEqual(post["name"], "Officine Lumen")
-        self.assertEqual(post["site"], "lumen.example")
-        self.assertEqual(post["hook_place"], "Modena")
-        self.assertTrue(post["caption"].startswith("Lampade che si accendono da sole? Modena. 💡"))
-        self.assertIn("📍 Modena\n🔗 lumen.example", post["caption"])
-
-    def test_the_caption_tags_the_profile_linked_from_the_site(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            write_post(folder, "00000000001")
-            facts = folder / "00000000001/facts.json"
-            known = json.loads(facts.read_text())
-            known["instagram_site"] = {"handle": "lumen.lab", "url": "https://www.lumen.example/"}
-            facts.write_text(json.dumps(known))
-            caption = content.composed("00000000001", folder)["caption"]
-            self.assertIn("🔗 lumen.example\n👋 @lumen.lab\n", caption)
-            # Il profilo comunicato dalla startup vince su quello del sito.
-            facts.write_text(json.dumps(known | {"instagram": "lumen"}))
-            caption = content.composed("00000000001", folder)["caption"]
-            self.assertIn("👋 @lumen\n", caption)
+        self.assertEqual(post["hook_text"], "Lampade che si accendono da sole? Ecco come.")
+        self.assertTrue(
+            post["caption"].startswith("Lampade che si accendono da sole? Ecco come. 💡")
+        )
+        self.assertIn("\n\n🔗 lumen.example\n\n", post["caption"])
 
     def test_the_post_is_found_in_the_folder_of_its_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -50,75 +36,17 @@ class ComposedTest(unittest.TestCase):
             folder = Path(tmp)
             write_post(folder, "00000000001")
             copy = folder / "00000000001/copy.json"
-            copy.write_text(json.dumps({"emoji": "💡", "what": "Lampade."}))
+            copy.write_text(json.dumps({"emoji": "💡", "what": "Lampade.", "slides": [{}]}))
             with self.assertRaises(SystemExit) as stop:
                 content.composed("00000000001", folder)
         self.assertIn("copy.json di 00000000001 senza hook", str(stop.exception.code))
-
-    def test_the_strong_fact_is_words_of_what(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            write_post(folder, "00000000001")
-            self.assertEqual(content.composed("00000000001", folder)["what_key"], "")
-            copy = folder / "00000000001/copy.json"
-            written = json.loads(copy.read_text())
-            copy.write_text(json.dumps(written | {"what_key": "da sole"}, ensure_ascii=False))
-            with self.assertRaises(SystemExit) as stop:
-                content.composed("00000000001", folder)
-        self.assertIn("what_key «da sole» non è in what", str(stop.exception.code))
-
-    def test_each_office_shows_its_own_region(self) -> None:
-        # Sedi a Cesena e a Milano, sede legale in Lombardia: il gancio nomina Cesena.
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            write_post(folder, "00000000001")
-            facts = folder / "00000000001/facts.json"
-            known = json.loads(facts.read_text())
-            known |= {
-                "places": ["Cesena", "Milano"],
-                "region": "LOMBARDIA",
-                "place_regions": {"Cesena": "EMILIA-ROMAGNA", "Milano": "LOMBARDIA"},
-            }
-            facts.write_text(json.dumps(known))
-            copy = folder / "00000000001/copy.json"
-            written = json.loads(copy.read_text())
-            copy.write_text(
-                json.dumps(written | {"hook": "Lampade che si accendono? A Cesena. 💡"})
-            )
-            post = content.composed("00000000001", folder)
-        self.assertEqual(post["place"], "Cesena e Milano")
-        self.assertEqual(post["region"], "Emilia-Romagna e Lombardia")
-        # La sagoma della copertina è la regione della città del gancio.
-        self.assertEqual(post["region_key"], "EMILIA-ROMAGNA")
-
-    def test_the_cover_region_comes_from_the_copy_as_written(self) -> None:
-        # Una regola sola per composed e per il turno delle copertine (cover.variant): dal
-        # copy.json com'è, gancio con le emoji; una spiegazione è senza regione.
-        known = {
-            "places": ["Cesena", "Milano"],
-            "region": "LOMBARDIA",
-            "place_regions": {"Cesena": "EMILIA-ROMAGNA", "Milano": "LOMBARDIA"},
-        }
-        hooked = {"hook": "Lampade che si accendono? A Milano. 💡"}
-        self.assertEqual(startup.cover_region(known, hooked), "LOMBARDIA")
-        self.assertEqual(startup.cover_region(known, {"hook": "Lampade? 💡"}), "EMILIA-ROMAGNA")
-        self.assertIsNone(startup.cover_region(known, hooked | {"format": "explainer"}))
-
-    def test_three_places_read_as_a_list(self) -> None:
-        self.assertEqual(startup.spoken(["Cesena", "Milano", "Modena"]), "Cesena, Milano e Modena")
-        self.assertEqual(startup.spoken(["Cesena", "Milano"]), "Cesena e Milano")
-        self.assertEqual(startup.spoken(["Cesena"]), "Cesena")
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class FirstSceneTest(unittest.TestCase):
     """Quanto dura la prima scena del reel, da cui vengono la resa e la copertina della coda."""
 
     def test_the_first_scene_of_each_kind_of_copy(self) -> None:
-        hook = "Lampade che si accendono da sole quando entri in casa? Le fanno a Modena. 💡"
+        hook = "Lampade che si accendono da sole quando entri in casa? Le fanno in bottega. 💡"
         cases = [
             # Un giorno senza copy.json: la scena più corta.
             (None, 3),
@@ -128,10 +56,13 @@ class FirstSceneTest(unittest.TestCase):
             # Una spiegazione che si apre con un'immagine: la sua scena.
             ({"format": "explainer", "slides": [{"kind": "immagine", "image": "m.png"}]}, 4),
             ({"format": "explainer", "slides": [{"pose": "spiega"}]}, 3),
-            # Il gancio di una startup, senza l'emoji: 14 parole arrivano al massimo.
-            ({"hook": hook}, 4),
-            ({"hook": "Lampade da sole? 💡"}, 3),
+            # Una scheda si apre con la copertina, lunga o corta che sia il gancio.
+            ({"hook": hook}, 3),
         ]
         for copy, seconds in cases:
             with self.subTest(copy=copy):
                 self.assertEqual(content.first_scene(copy), seconds)
+
+
+if __name__ == "__main__":
+    unittest.main()

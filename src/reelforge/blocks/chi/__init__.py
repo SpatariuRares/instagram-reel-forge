@@ -2,7 +2,7 @@
 sbatte, le righe una alla volta e il fatto forte (`what_key`) con l'evidenziatore, mentre la
 presentatrice spiega e poi indica."""
 
-from auxio_social.texts import reading_scene
+from reelforge.texts import reading_scene
 
 from .. import Block, variable
 

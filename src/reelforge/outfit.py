@@ -1,5 +1,5 @@
 """Una tantum: le pose o le espressioni di un outfit della presentatrice da un foglio di ChatGPT.
-Vuole magick, uvx (per rembg), numpy e Pillow, che il resto di build.py non usa."""
+Vuole magick, uvx (per rembg), numpy e Pillow, che il resto del motore non usa."""
 
 import shutil
 import subprocess
@@ -83,7 +83,7 @@ def split(sheet: Path, tiles: Path) -> list:
     figura, i pezzi delle altre diventano bianchi. Restituisce, per ogni ritaglio, i suoi pezzi
     (il numero del pezzo per pixel, 0 fuori). Si ferma se una cella resta vuota: due figure che si
     toccano finiscono in una sola."""
-    import numpy as np  # solo per i fogli: build.py resta senza dipendenze per il resto
+    import numpy as np  # solo per i fogli: il motore resta senza dipendenze
     from PIL import Image
 
     with tempfile.TemporaryDirectory() as tmp:

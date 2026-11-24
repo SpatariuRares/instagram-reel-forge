@@ -1,5 +1,5 @@
 {
   "research": [
-    {"url": "https://www.registro.example/dati", "fact": "Le startup con un piano di stock option sono 1.200"}
+    {"url": "https://www.dati.example/stock-option", "fact": "Le startup con un piano di stock option sono 1.200"}
   ]
 }

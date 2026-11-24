@@ -6,9 +6,11 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .. import FOLDER, Block, Check, Fill, standard_fill
+from reelforge.config import project
 
-# La foto d'esempio del frammento, che build.py sync copia nell'anteprima.
+from .. import Block, Check, Fill, standard_fill
+
+# La foto d'esempio del frammento, che `reelforge sync` copia nell'anteprima.
 EXAMPLE = "assets/photo-1.jpg"
 
 
@@ -25,7 +27,7 @@ def problems(slide: dict, check: Check) -> list[str]:
 
 def fill(source: str, slide: dict, fill: Fill) -> str:
     """La foto scaricata nel progetto, accanto alle altre parti. Una foto senza schema è un file
-    di social/, come quella dell'anteprima."""
+    del progetto, relativo alla cartella di reelforge.toml, come quella di un esempio."""
     url = fill.post["photos"][slide["photo"] - 1]
     name = f"photo-{slide['photo']}{Path(urlsplit(url).path).suffix}"
     target = fill.project / "assets" / name
@@ -33,7 +35,7 @@ def fill(source: str, slide: dict, fill: Fill) -> str:
         with urllib.request.urlopen(url, timeout=60) as response:
             target.write_bytes(response.read())
     else:
-        shutil.copy(FOLDER.parent / url, target)
+        shutil.copy(project().root / url, target)
     return standard_fill(source, slide, fill).replace(EXAMPLE, f"assets/{name}")
 
 

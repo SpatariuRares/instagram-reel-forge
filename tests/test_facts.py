@@ -12,10 +12,11 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from auxio_social.config import load
-from auxio_social.facts import FactsError, write
+from reelforge.config import load
+from reelforge.facts import FactsError, write
 
-SOCIAL = Path(__file__).resolve().parent.parent
+# Il brand pack di prova del motore: il comando lo legge all'avvio, coi blocchi.
+BRAND = Path(__file__).resolve().parent / "fixture" / "brand"
 
 CONFIG = """\
 [folders]
@@ -219,13 +220,12 @@ class FactsTest(unittest.TestCase):
 
 
 class CommandTest(unittest.TestCase):
-    """`build.py facts <tipo> <id>` lanciato dal progetto temporaneo."""
+    """`reelforge facts <tipo> <id>` lanciato dal progetto temporaneo."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
-        # Il brand pack di Auxio: build.py carica i blocchi, che lo leggono all'avvio.
-        brand = json.dumps(str(SOCIAL / "assets" / "brand"))
+        brand = json.dumps(str(BRAND))
         (self.root / "reelforge.toml").write_text(
             CONFIG.format(python=json.dumps(sys.executable)).replace('"brand"', brand)
         )
@@ -235,7 +235,7 @@ class CommandTest(unittest.TestCase):
 
     def build(self, *argv: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, str(SOCIAL / "build.py"), *argv],
+            [sys.executable, "-m", "reelforge", *argv],
             cwd=self.root,
             capture_output=True,
             text=True,

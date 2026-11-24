@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="it" data-resolution="portrait" data-composition-variables='[{&quot;id&quot;: &quot;hook_text&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Aggancio, senza emoji&quot;, &quot;default&quot;: &quot;Lampade che si accendono da sole? Le fa una bottega.&quot;}, {&quot;id&quot;: &quot;emoji&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Emoji del tema&quot;, &quot;default&quot;: &quot;💡&quot;}, {&quot;id&quot;: &quot;tag_hook&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Etichetta del gancio&quot;, &quot;default&quot;: &quot;Da conoscere&quot;}, {&quot;id&quot;: &quot;name&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Nome della startup&quot;, &quot;default&quot;: &quot;Officine Lumen&quot;}, {&quot;id&quot;: &quot;what&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Cosa fa&quot;, &quot;default&quot;: &quot;Officine Lumen progetta lampade che si accendono quando entri e si spengono quando esci.&quot;}, {&quot;id&quot;: &quot;what_key&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Il fatto forte, parole di cosa fa (facoltativo)&quot;, &quot;default&quot;: &quot;quando entri&quot;}, {&quot;id&quot;: &quot;tag_who&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Etichetta di chi è&quot;, &quot;default&quot;: &quot;Chi è&quot;}]'>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1080, height=1920">
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <!-- Token del marchio: build.py li copia dal file di `tokens` del brand pack (brand.toml) -->
+    <link rel="stylesheet" href="assets/tokens.css">
+    <!-- Pile dei font, reset e marchio, comuni ai formati: build.py li copia da social/assets/base.css -->
+    <link rel="stylesheet" href="assets/base.css">
+    <!-- Le misure della copertina che dipendono dal post: le scrive il brand pack, o build.py senza -->
+    <link rel="stylesheet" href="assets/cover.css">
+    <style>
+      @font-face {
+        font-family: 'Forgia Display';
+        font-weight: 400 900;
+        font-stretch: 75% 125%;
+        src: url('assets/fonts/display.woff2') format('woff2-variations');
+      }
+      @font-face {
+        font-family: 'Forgia Body';
+        font-weight: 400 800;
+        src: url('assets/fonts/body.woff2') format('woff2-variations');
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--color-accent);
+        color: var(--color-text);
+        font-family: var(--font-body);
+      }
+      /* Le regole comuni ai blocchi del reel (social/blocks/): quelle di un blocco solo stanno nel
+         suo reel.css, che build.py mette qui sotto dentro :where([data-block="…"]), così valgono
+         solo nelle sue scene e con la loro specificità. */
+      /* Ogni scena a colore pieno, coi fondi delle slide. Le parole stanno tra 270 e 1248 px e
+         lontano dai bordi (il 14% in alto, il 35% in basso e il 6% ai lati, le zone di Meta): lì
+         sopra c'è l'interfaccia di Instagram. Sotto, solo la presentatrice e l'adesivo. */
+      .scene {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      .slide--lime {
+        background: var(--color-accent);
+      }
+      .slide--light {
+        background: var(--color-bg);
+      }
+      .slide--ink {
+        background: var(--color-action);
+        color: var(--color-text-on-action);
+      }
+      .slide--soft {
+        background: var(--color-bg-brand);
+      }
+      .slide--lime .mark {
+        --mark-fill: var(--color-bg-brand);
+      }
+      .slide--ink .mark {
+        --mark-outline: var(--color-accent);
+        --mark-fill: var(--color-action);
+      }
+      /* La fascia del testo, sopra la presentatrice. */
+      .band {
+        position: absolute;
+        left: 80px;
+        right: 150px;
+        top: 300px;
+        height: 940px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 40px;
+      }
+      /* Una fascia che taglia (`band--clip`): il testo sta tutto sopra la presentatrice (top
+         1290px, sale di 22px quando ondeggia); se non ci sta, deborda e il controllo di
+         HyperFrames si ferma. */
+      .band--clip {
+        z-index: 1;
+        top: 330px;
+        height: 920px;
+        overflow: hidden;
+      }
+      /* Ruota attorno all'angolo in alto a sinistra: attorno al centro l'angolo in basso
+         uscirebbe di 2px dal bordo sinistro della fascia, che taglia. */
+      .band--clip .tag {
+        transform-origin: left top;
+      }
+      .brand {
+        position: absolute;
+        z-index: 1;
+        left: 80px;
+        top: 200px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .brand svg {
+        width: 68px;
+        height: 68px;
+      }
+      .brand span {
+        font-size: 50px;
+      }
+      /* La foglia del marchio, enorme e sbiadita, come texture di fondo; `ghost--corner` in alto a
+         destra. */
+      .ghost {
+        position: absolute;
+        width: 1000px;
+        height: 1000px;
+        opacity: 0.18;
+      }
+      .ghost--corner {
+        right: -400px;
+        top: -260px;
+        color: var(--color-accent-border);
+      }
+      .slide--ink .ghost--corner {
+        color: var(--color-accent);
+        opacity: 0.12;
+      }
+      .ghost.mark {
+        --mark-outline: currentColor;
+        --mark-fill: transparent;
+      }
+      .tag {
+        align-self: flex-start;
+        padding: 16px 32px;
+        border-radius: 999px;
+        background: var(--color-action);
+        color: var(--color-accent);
+        font-size: 40px;
+        font-weight: var(--weight-bold);
+      }
+      .slide--ink .tag {
+        background: var(--color-accent);
+        color: var(--color-action);
+      }
+      .sticker {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        border-radius: 999px;
+        background: var(--color-surface);
+        box-shadow: 0 18px 40px rgb(17 21 10 / 0.22);
+        border: 7px solid var(--color-action);
+      }
+      /* La presentatrice (social/assets/brand/presentatrice, una PNG per posa, l'outfit da
+         copy.json): in basso, a destra o (`presenter--left`) a sinistra. Le pose guardano verso
+         destra: a destra si specchia, verso il testo. GSAP muove il contenitore, lo specchio sta
+         sull'immagine. */
+      .presenter {
+        position: absolute;
+        top: 1290px;
+        right: 50px;
+      }
+      .presenter img {
+        display: block;
+        height: 620px;
+        transform: scaleX(-1);
+      }
+      .presenter--left {
+        right: auto;
+        left: 40px;
+      }
+      .presenter--left img {
+        transform: none;
+      }
+      /* Un'espressione a mezzo busto (`presenter--bust`): appoggiata al fondo, tagliata in vita,
+         più bassa della figura intera, quindi il testo ha 80 px in più. Non si specchia: i suoi
+         segni (un punto di domanda, una batteria) si leggerebbero al contrario. */
+      .presenter--bust {
+        top: 1370px;
+      }
+      .presenter--bust img {
+        height: 550px;
+        transform: none;
+      }
+      /* Due pose sovrapposte (`presenter--stack`), in basso a sinistra, sotto il testo, dove
+         Instagram mette la didascalia trasparente e non i pulsanti: lo script le scambia. */
+      .presenter--stack {
+        right: auto;
+        left: 40px;
+        width: 520px;
+        height: 620px;
+      }
+      .presenter--stack img {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform: none;
+      }
+      .presenter--stack img + img {
+        opacity: 0;
+      }
+      /* L'aggancio delle copertine: da assets/cover.css, come nel carosello (più piccolo per gli
+         agganci lunghi), ma più grande; l'interlinea abbastanza larga perché il riquadro della
+         città, se va a capo, non copra le aste della riga sopra. */
+      #hook-text {
+        font-size: calc(var(--hook-size, 100px) * 1.2);
+        line-height: 1;
+      }
+      /* Le parole che entrano una alla volta: lo script le divide, il posto lo tengono da subito. */
+      .word {
+        display: inline-block;
+      }
+      /* La grafica delle copertine come nel carosello: la sagoma del brand pack dove la mette la
+         sua composizione (riportata in scala nella zona sicura del reel). Il brand pack ne scrive
+         le misure in assets/cover.css. */
+      .art-frame {
+        position: absolute;
+        left: var(--reel-art-x, 80px);
+        top: var(--reel-art-y, 300px);
+        width: var(--reel-art-w, 850px);
+        aspect-ratio: var(--art-ratio);
+      }
+      /* Scura sul lime; più chiara dove la copre la scritta, perché il testo nero resti
+         leggibile. */
+      .art-shape {
+        position: absolute;
+        inset: 0;
+        background: var(--art-color, var(--lime-900));
+        mask: url('assets/art.svg') center / 100% 100% no-repeat;
+      }
+      /* Le onde: da un punto sulla grafica, dai pin sulla mappa. */
+      .ring {
+        width: 320px;
+        height: 320px;
+        margin: -160px 0 0 -160px;
+        border: 6px solid var(--color-accent);
+      }
+      /* Le tendine tra le scene. */
+      .wipe {
+        position: absolute;
+        z-index: 2;
+        inset: 0;
+      }
+      /* blocchi */
+      :where([data-block="copertina"]) {
+        /* La copertina: la grafica del brand pack dove la mette la sua composizione (in scala nella zona
+           sicura), la presentatrice che saluta e l'aggancio in basso, leggibili al fotogramma 0.
+           L'aggancio finisce 40px sopra la fascia delle scene (fino a 1250px): la fascia bassa di
+           Instagram parte da 1248px, e al fotogramma 0 l'aggancio entra ingrandito. */
+        .cover-band {
+          height: 880px;
+          justify-content: var(--reel-justify, flex-end);
+        }
+        #cover-presenter {
+          top: 300px;
+          right: auto;
+          left: 50px;
+        }
+        #cover-presenter img {
+          height: 640px;
+          transform: none;
+        }
+      }
+      :where([data-block="chi"]) {
+        /* L'evidenziatore lime: passa sulle parole del fatto forte (what_key) quando entrano. */
+        #what-card .key {
+          background: linear-gradient(var(--color-accent), var(--color-accent)) left / 0% 100% no-repeat;
+        }
+        #what-card .key {
+          padding: 0 0.08em;
+          margin: 0 -0.08em;
+        }
+        #name-text {
+          font-size: 160px;
+        }
+        #what-card {
+          padding: 52px;
+          border-radius: 28px;
+          background: var(--color-surface);
+          border: 4px solid var(--color-action);
+          box-shadow: 16px 16px 0 var(--color-accent);
+          font-size: 46px;
+          line-height: 1.4;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Il marchio del brand pack, disegnato una volta: i colori vengono da --mark-outline e --mark-fill. -->
+    <svg data-hf-id="hf-p3r6" width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 32 32">
+        <rect x="4" y="4" width="24" height="24" rx="6" fill="var(--mark-fill)" stroke="var(--mark-outline)" stroke-width="2" />
+      </symbol>
+    </svg>
+    <!-- build.py ci mette le scene dei blocchi del post, ognuna lunga quanto serve a leggerla, e il
+         taglio (cut.html: tendina e fruscio) tra una scena e l'altra; poi i tempi, la durata e
+         quella della musica. -->
+    <div data-hf-id="hf-qv3y" id="root" data-composition-id="main" data-start="0" data-duration="8.6" data-width="1080" data-height="1920">
+      <!-- blocchi -->
+      <!-- Copertina: la grafica del brand pack, la presentatrice che saluta e l'aggancio, già leggibili al fotogramma 0. -->
+      <section data-block="copertina" data-hf-id="hf-5sid" id="cover" class="scene slide--lime clip" data-start="0" data-duration="3" data-track-index="1">
+        <div data-hf-id="hf-uf5u" id="cover-art" class="art-band" aria-hidden="true" data-layout-ignore><div data-hf-id="hf-ok74" class="art-frame"><div data-hf-id="hf-qws4" class="art-shape"></div></div></div>
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-bcnj" id="cover-presenter" class="presenter" data-layout-ignore><img data-hf-id="hf-20p0" src="assets/presenter/ciao.png" alt=""></div>
+        <div data-hf-id="hf-px88" class="band band--clip cover-band">
+          <span data-hf-id="hf-i4m5" id="cover-tag" class="tag" data-var-text="tag_hook">Da conoscere</span>
+          <h1 data-hf-id="hf-euhs" id="hook-text" class="display" data-var-text="hook_text">Lampade che si accendono da sole? Le fa una bottega.</h1>
+        </div>
+        <div data-hf-id="hf-i8mb" id="cover-sticker" class="sticker" style="left: 600px; top: 1380px; width: 300px; height: 300px; font-size: 160px">
+          <span data-hf-id="hf-rmiy" data-var-text="emoji">💡</span>
+        </div>
+      </section>
+      <!-- L'adesivo. -->
+      <!-- 2. Chi è: il nome che sbatte, la card che sale e le righe una alla volta; la presentatrice spiega. -->
+      <div data-block="chi" data-hf-id="hf-204b" id="s2" class="scene slide--light clip" data-start="3" data-duration="5.6" data-track-index="1">
+        <svg data-hf-id="hf-4kg7" id="s2-ghost" class="ghost mark" style="left: -420px; top: -300px; color: var(--color-accent-border)" aria-hidden="true" data-layout-ignore=""><use data-hf-id="hf-0cke" href="#mark" /></svg>
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-dvmx" class="band">
+          <span data-hf-id="hf-558v" id="s2-tag" class="tag" data-var-text="tag_who">Chi è</span>
+          <h2 data-hf-id="hf-bnq8" id="name-text" class="display" data-var-text="name">Officine Lumen</h2>
+          <p data-hf-id="hf-364v" id="what-card" data-var-text="what" data-hold="">Officine Lumen progetta lampade che si accendono quando entri e si spengono quando esci.</p>
+        </div>
+        <div data-hf-id="hf-pr2" id="s2-presenter" class="presenter presenter--stack" data-layout-ignore><img data-hf-id="hf-p20" src="assets/presenter/spiega.png" alt=""><img data-hf-id="hf-p21" src="assets/presenter/indica.png" alt=""></div>
+      </div>
+      <!-- Il colpo del nome e quello del cambio di posa (il suo tempo lo scrive build.py: chi/__init__.py). -->
+      <!-- Il taglio tra due scene: la tendina copre il cambio, col suo fruscio. build.py ne mette uno
+           all'inizio di ogni scena dopo la prima, a metà sul cambio, a colori alterni. -->
+      <div data-hf-id="hf-ze6p" class="wipe clip" data-start="2.75" data-duration="0.5" data-track-index="2" style="background: var(--color-action)" data-layout-ignore></div>
+            <audio data-hf-id="hf-o2hm" id="bgm" class="clip" data-start="0" data-duration="8.6" data-track-index="3" src="assets/music.mp3" data-volume="0.8" data-fade-in="0.2" data-fade-out="1.2"></audio>
+      <audio data-hf-id="hf-9x5y" id="whoosh-1" class="clip" data-start="2.75" data-duration="0.57" data-track-index="3" src="assets/sfx/whoosh-short.mp3" data-volume="0.8"></audio>
+      <audio data-hf-id="hf-1tf1" id="sfx-sticker" class="clip" data-start="2.2" data-duration="0.72" data-track-index="5" src="assets/sfx/pop.mp3" data-volume="0.7"></audio>
+      <audio data-hf-id="hf-8qog" id="sfx-name" class="clip" data-start="3.1" data-duration="2.1" data-track-index="6" src="assets/sfx/impact-bass-1.mp3" data-volume="0.6"></audio>
+      <audio data-hf-id="hf-m7q3" id="sfx-pose" class="clip" data-start="5.35" data-duration="0.72" data-track-index="11" src="assets/sfx/pop.mp3" data-volume="0.6"></audio>
+      <!-- Musica (build.py la sceglie da social/assets/audio/music/, lunga abbastanza) ed effetti (social/assets/audio/sfx/, Pixabay). -->
+    </div>
+    <script>
+      // La curva d'uscita del sito (cubic-bezier(0.16, 1, 0.3, 1)) è vicina a expo.out.
+      const ease = 'expo.out';
+      const tl = gsap.timeline({ paused: true });
+      const start = (el) => parseFloat(el.dataset.start);
+      const length = (el) => parseFloat(el.dataset.duration);
+      // Le entrate comuni ai blocchi: l'etichetta che ruota, un titolo che sbatte, un testo che sale,
+      // un adesivo che salta fuori.
+      const tag = (target, at) =>
+        tl.fromTo(target, { opacity: 0, x: -40, rotation: 0 }, { opacity: 1, x: 0, rotation: -3, duration: 0.5, ease }, at);
+      const slam = (target, at) =>
+        tl.fromTo(target, { opacity: 0, scale: 1.4 }, { opacity: 1, scale: 1, duration: 0.4, ease: 'power4.out', transformOrigin: 'left center' }, at);
+      const rise = (target, at, from = 60) =>
+        tl.fromTo(target, { opacity: 0, y: from }, { opacity: 1, y: 0, duration: 0.55, ease }, at);
+      const pop = (target, at, rotation) =>
+        tl.fromTo(
+          target,
+          { scale: 0, rotation: rotation - 40 },
+          { scale: 1, rotation, duration: 0.6, ease: 'back.out(2.2)' },
+          at,
+        );
+      // La presentatrice sale dal basso; un saltino è un colpo che non cambia la scena (al posto del
+      // dondolio, che l'occhio non nota); cambiare posa è uno scatto, con un piccolo salto.
+      const enter = (target, at) =>
+        tl.fromTo(target, { opacity: 0, y: 320 }, { opacity: 1, y: 0, duration: 0.7, ease: 'back.out(1.3)' }, at);
+      const hop = (target, at) =>
+        tl.to(target, { y: -36, duration: 0.18, ease: 'power2.out', yoyo: true, repeat: 1 }, at);
+      const repose = (presenter, at) => {
+        const [before, after] = document.getElementById(presenter).children;
+        tl.set(before, { opacity: 0 }, at);
+        tl.set(after, { opacity: 1 }, at);
+        tl.fromTo(after, { y: -28 }, { y: 0, duration: 0.35, ease: 'back.out(3)' }, at);
+      };
+      // Divide un testo in parole, ognuna nel suo span: il testo resta quello di copy.json e prende
+      // il suo posto da subito, la timeline decide quando ogni parola si vede. Prima toglie il
+      // legame con la variabile: il runtime lo riapplica a ogni modifica e riscriverebbe il testo
+      // sopra le parole; quello giusto è già nell'HTML, lo scrive build.py.
+      const splitWords = (el) => {
+        el.removeAttribute('data-var-text');
+        const parts = el.textContent.split(/(\s+)/).filter(Boolean).map((part) => {
+          if (/^\s+$/.test(part)) return document.createTextNode(part);
+          const word = document.createElement('span');
+          word.className = 'word';
+          word.textContent = part;
+          return word;
+        });
+        el.replaceChildren(...parts);
+        return parts.filter((part) => part.nodeType === Node.ELEMENT_NODE);
+      };
+
+      // Le animazioni di ogni blocco (il suo reel.js), una funzione per nome che riceve la scena.
+      const blocks = {};
+      // blocchi
+      // Copertina: la domanda dell'aggancio è già sullo schermo (è la copertina), la risposta entra una
+      // parola alla volta; poi il saltino del saluto e l'adesivo.
+      blocks.copertina = (scene) => {
+        const at = start(scene);
+        const hookWords = splitWords(document.getElementById('hook-text'));
+        const asked = hookWords.findIndex((word) => /[?!.…]$/.test(word.textContent));
+        const answer = asked >= 0 ? hookWords.slice(asked + 1) : [];
+        tl.fromTo('#hook-text', { scale: 1.08, transformOrigin: 'left center' }, { scale: 1, duration: 0.7, ease }, at);
+        tl.fromTo('#cover-art', { scale: 1.04 }, { scale: 1, duration: 0.7, ease }, at);
+        tag('#cover-tag', at + 0.15);
+        tl.fromTo('#cover-presenter', { y: 24 }, { y: 0, duration: 0.7, ease }, at);
+        if (answer.length) {
+          tl.set(answer, { opacity: 0 }, at);
+          tl.fromTo(answer, { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.2, ease: 'power2.out', stagger: 0.12 }, at + 0.85);
+        }
+        hop('#cover-presenter', at + 1.4);
+        tl.fromTo('#cover-sticker', { scale: 0, rotation: -30 }, { scale: 1, rotation: 10, duration: 0.6, ease: 'back.out(2.2)' }, at + 2.2);
+      };
+      // Chi è: il nome sbatte, la card sale vuota e le righe entrano una alla volta, al ritmo di
+      // lettura, fino a 1,2 s dalla fine della scena. Il fatto forte (what_key di copy.json) entra con
+      // l'evidenziatore; a metà la presentatrice cambia posa, a fine lettura la card fa un timbro. Posa
+      // e timbro hanno tempi fissi: il ritmo non dipende da dove il testo va a capo. La scena dura quanto
+      // serve a leggerla (chi/__init__.py, WHO).
+      blocks.chi = (scene) => {
+        const S2 = start(scene);
+        const WHO = length(scene);
+        const S3 = S2 + WHO;
+        tag('#s2-tag', S2 + 0.05);
+        tl.fromTo('#name-text', { opacity: 0, scale: 1.6, transformOrigin: 'left center' }, { opacity: 1, scale: 1, duration: 0.4, ease: 'power4.out' }, S2 + 0.1);
+        tl.fromTo('#what-card', { opacity: 0, y: 140, rotation: 5 }, { opacity: 1, y: 0, rotation: -1.5, duration: 0.7, ease: 'back.out(1.4)' }, S2 + 0.45);
+        // Le righe come le dispone il browser: parole con lo stesso offsetTop (la rotazione della card
+        // è una trasformazione e non lo cambia).
+        const whatWords = splitWords(document.getElementById('what-card'));
+        const lines = Object.values(Object.groupBy(whatWords, (word) => word.offsetTop));
+        // Le parole del fatto forte, in fila dentro il testo; build.py ha già controllato che ci siano.
+        const bare = (text) => text.replace(/[.,;:!?…»«]+$/, '');
+        const key = (window.__hyperframes?.getVariables?.() ?? {}).what_key?.split(/\s+/).filter(Boolean) ?? [];
+        const from = key.length
+          ? whatWords.findIndex((_, n) => key.every((word, k) => bare(whatWords[n + k]?.textContent ?? '') === bare(word)))
+          : -1;
+        const strong = from >= 0 ? whatWords.slice(from, from + key.length) : [];
+        strong.forEach((word) => word.classList.add('key'));
+        const step = Math.min(1.6, Math.max(0.8, (WHO - 1.95) / lines.length));
+        lines.forEach((line, n) =>
+          tl.fromTo(line, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.3, ease, stagger: 0.03 }, S2 + 0.75 + n * step),
+        );
+        if (strong.length) {
+          const keyLine = lines.findIndex((line) => line.includes(strong[0]));
+          tl.fromTo(
+            strong,
+            { backgroundSize: '0% 100%' },
+            { backgroundSize: '100% 100%', duration: 0.45 / strong.length, ease: 'none', stagger: 0.45 / strong.length },
+            S2 + 0.75 + keyLine * step + 0.3,
+          );
+        }
+        enter('#s2-presenter', S2 + 0.3);
+        // A metà tra la card (S2 + 0,45) e il timbro (S3 - 1,35): uguale a sfx-pose, che scrive build.py.
+        repose('s2-presenter', S2 + WHO / 2 - 0.45);
+        tl.to('#what-card', { rotation: 1.5, scale: 1.02, duration: 0.35, ease: 'back.out(3)' }, S3 - 1.35);
+        tl.fromTo('#s2-ghost', { rotation: 0 }, { rotation: -16, duration: S3 - S2, ease: 'none' }, S2);
+      };
+
+      document.querySelectorAll('#root > [data-block]').forEach((scene) => blocks[scene.dataset.block]?.(scene));
+      // Le tendine attraversano lo schermo dal basso: tutte sopra a metà, sul taglio.
+      document.querySelectorAll('.wipe').forEach((wipe) =>
+        tl.fromTo(wipe, { yPercent: 100 }, { yPercent: -100, duration: 0.5, ease: 'power2.inOut' }, start(wipe)),
+      );
+
+      window.__timelines['main'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

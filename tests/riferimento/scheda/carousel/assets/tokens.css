@@ -1,0 +1,16 @@
+/* I token del brand pack di prova: i ruoli che usano i blocchi e i formati del motore. */
+:root {
+  --lime-900: #3b2f12;
+  --color-bg: #f7f4ee;
+  --color-bg-brand: #f2d98c;
+  --color-surface: #ffffff;
+  --color-text: #1d1b18;
+  --color-text-secondary: #6b645a;
+  --color-text-on-action: #ffffff;
+  --color-action: #1d1b18;
+  --color-accent: #e0a526;
+  --color-accent-border: #a87610;
+  --display-stretch: 90%;
+  --display-weight: 800;
+  --weight-bold: 700;
+}

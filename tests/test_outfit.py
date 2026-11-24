@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auxio_social import outfit
+from reelforge import outfit
 
 
 @unittest.skipUnless(shutil.which("magick"), "serve ImageMagick 7")

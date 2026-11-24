@@ -1,20 +1,20 @@
 """Il catalogo dei blocchi di un post (README, «I blocchi»): una cartella per blocco, con la sua
 resa nel carosello (carousel.html, carousel.css) e nel reel (reel.html, reel.css, reel.js) e, in
 __init__.py, le sue regole e le sue misure (BLOCK). La pagina e le regole comuni a tutti i blocchi
-di un formato stanno in social/formats/. Aggiungere un blocco è aggiungere una cartella.
+di un formato stanno in reelforge/formats/. Aggiungere un blocco è aggiungere una cartella.
 
 Il catalogo (CATALOG) ha i blocchi del motore, in questa cartella, e quelli del brand pack (#407,
 `[blocks]` di brand.toml), con lo stesso contratto: una cartella per blocco, col `BLOCK` in
 __init__.py che importa da qui (`from blocks import Block`). Un blocco del brand pack non può
 avere il nome di uno del motore.
 
-Nei frammenti HTML i testi sono quelli d'esempio: build.py ci scrive quelli del post nei posti
+Nei frammenti HTML i testi sono quelli d'esempio: il motore ci scrive quelli del post nei posti
 segnati da un commento (<!-- tag -->…<!-- /tag -->) e negli elementi con data-var-text, le variabili
 della composizione. L'elemento radice ha data-block col nome del blocco, che lega al blocco il suo
-CSS (build.py lo mette dentro :where([data-block="…"])) e il suo reel.js (blocks.<nome>).
+CSS (il motore lo mette dentro :where([data-block="…"])) e il suo reel.js (blocks.<nome>).
 
-Quello che è del marchio viene dal brand pack (auxio_social/brand.py), mai dai frammenti: lo spazio
-del marchio in alto è `<!-- marchio -->`, che build.py riempie con logo e nome; il logo altrove è
+Quello che è del marchio viene dal brand pack (reelforge/brand.py), mai dai frammenti: lo spazio
+del marchio in alto è `<!-- marchio -->`, che il motore riempie con logo e nome; il logo altrove è
 `<use href="#mark" />`; la presentatrice è `assets/presenter/<ruolo>.png`, con la posa che il brand
 pack dà a quel ruolo, e senza presentatrice nel brand pack l'elemento che la mostra se ne va.
 """
@@ -31,8 +31,8 @@ from functools import cache
 from pathlib import Path, PurePath
 from urllib.parse import urlsplit
 
-from auxio_social import brand
-from auxio_social.texts import MAX_WORDS, too_long, unknown_numbers
+from reelforge import brand
+from reelforge.texts import MAX_WORDS, too_long, unknown_numbers
 
 FOLDER = Path(__file__).parent
 FORMATS = ("carousel", "reel")
@@ -175,7 +175,7 @@ class Block:
     # Come si scrive una slide nel frammento del blocco, nel carosello e nel reel.
     fill: Callable[[str, dict, Fill], str] = standard_fill
     # Le variabili della composizione che il blocco mostra (data-var-text), coi valori d'esempio
-    # dei frammenti: build.py ci scrive quelli del post.
+    # dei frammenti: il motore ci scrive quelli del post.
     variables: tuple[dict, ...] = ()
     # Nel reel: i ruoli delle pose della presentatrice che usa sempre (presenter.roles del brand
     # pack: `greet`, `celebrate`, …), quanto dura la sua scena (dalla slide
@@ -183,7 +183,7 @@ class Block:
     poses: tuple[str, ...] = ()
     seconds: Callable[[dict, Mapping], float] | None = None
     sounds: Callable[[float], dict[str, float]] = lambda seconds: {}
-    # La cartella delle sue parti: in social/blocks/ per quelli del motore, nella cartella dei
+    # La cartella delle sue parti: in reelforge/blocks/ per quelli del motore, nella cartella dei
     # blocchi del brand pack per i suoi (la mette il catalogo).
     folder: Path | None = None
 
@@ -239,7 +239,7 @@ def _engine() -> dict[str, Block]:
     return {name: importlib.import_module(f"{__name__}.{name}").BLOCK for name in names}
 
 
-# I blocchi del motore, in social/blocks/.
+# I blocchi del motore, in reelforge/blocks/.
 ENGINE = _engine()
 
 

@@ -1,7 +1,5 @@
-"""`python3 -m auxio_social <comando>`, da social/: la riga di comando del motore (cli.py)."""
-
-import sys
+"""`python -m reelforge <comando>`: la riga di comando del motore (cli.py), come `reelforge`."""
 
 from .cli import main
 
-main(sys.argv[1:])
+main()

@@ -2,11 +2,10 @@
 
 import unittest
 
-from auxio import startup as startup_model
-from auxio_social import rules
-from blocks import punto
+from reelforge import rules
+from reelforge.blocks import punto
 
-from .examples import FACTS, FIGURE, startup
+from .examples import FACTS, FIGURE
 
 
 class ExplainerProblemsTest(unittest.TestCase):
@@ -174,89 +173,34 @@ class ExplainerProblemsTest(unittest.TestCase):
         )
 
 
-class SlidesTest(unittest.TestCase):
-    def stop(self, post: dict) -> str:
-        with self.assertRaises(SystemExit) as stop:
-            startup_model.slides_of(post)
-        return str(stop.exception.code)
-
-    def test_without_slides_the_post_keeps_its_four(self) -> None:
-        slides = startup_model.slides_of(startup())
-        self.assertEqual(
-            [(s["kind"], s["theme"]) for s in slides],
-            [("gancio", "lime"), ("chi", "chiaro"), ("dove", "nero"), ("sito", "tenue")],
-        )
+class SlideThemesTest(unittest.TestCase):
+    """I fondi delle slide di un modello del brand pack (la scheda di prova): rules.slide_themes."""
 
     def test_a_free_slide_takes_a_background_unlike_its_neighbours(self) -> None:
-        slides = startup_model.slides_of(
-            startup(
-                {"kind": "gancio"},
-                {
-                    "kind": "numero",
-                    "value": "3",
-                    "label": "sensori",
-                    "source": "https://lumen.example/",
-                },
-                {"kind": "chi"},
-                {"kind": "domanda", "question": "Luce che ti segue?"},
-                {"kind": "sito"},
-            )
-        )
-        self.assertEqual([s["theme"] for s in slides], ["lime", "nero", "chiaro", "nero", "tenue"])
+        slides = [
+            {"kind": "numero"},
+            {"kind": "chi"},
+            {"kind": "domanda"},
+            {"kind": "foto"},
+            {"kind": "lista"},
+        ]
+        themes = rules.slide_themes(slides)
+        # I fondi fissi dei blocchi restano; gli altri cambiano da una slide all'altra.
+        self.assertEqual((themes[1], themes[3]), ("chiaro", "nero"))
+        for before, after in zip(themes, themes[1:], strict=False):
+            self.assertNotEqual(before, after, themes)
 
-    def test_a_number_missing_from_its_source_stops_the_build(self) -> None:
-        problems = self.stop(
-            startup(
-                {"kind": "gancio"},
-                {
-                    "kind": "fatto",
-                    "text": "Vendute in 15 paesi.",
-                    "source": "https://lumen.example/",
-                },
-                {"kind": "sito"},
-            )
-        )
-        self.assertIn("slide 2 (fatto): 15 non è nei fatti della ricerca", problems)
-
-    def test_the_rules_of_the_catalogue_stop_the_build(self) -> None:
-        problems = self.stop(
-            startup(
-                {"kind": "chi"},
-                {
-                    "kind": "numero",
-                    "value": "3",
-                    "label": "sensori",
-                    "source": "https://altro.example/",
-                },
-                {"kind": "foto", "photo": 1},
-                {"kind": "dove"},
-                {"kind": "lista", "title": "Tre cose", "items": [["💡", "Luce"]]},
-            )
-        )
-        self.assertIn("la prima slide è «gancio» e l'ultima «sito»", problems)
-        self.assertIn("slide 2 (numero): la fonte non è tra i fatti di research", problems)
-        self.assertIn("slide 3 (foto): la startup non ha foto nei Dati comunicati", problems)
-        self.assertIn("slide 5 (lista): 1 righe, ne servono da 3 a 5", problems)
-
-    def test_two_fixed_backgrounds_side_by_side_stop_the_build(self) -> None:
-        problems = self.stop(
-            startup(
-                {"kind": "gancio"},
-                {"kind": "foto", "photo": 1},
-                {"kind": "dove"},
-                {"kind": "sito"},
-                photos=("https://media.example/1.webp",),
-            )
-        )
-        self.assertIn("slide 2 e 3: tutte e due su «nero»", problems)
+    def test_a_background_written_in_copy_wins(self) -> None:
+        slides = [{"kind": "numero", "theme": "tenue"}, {"kind": "domanda"}]
+        self.assertEqual(rules.slide_themes(slides)[0], "tenue")
 
 
 class CaptionProblemsTest(unittest.TestCase):
-    def test_a_caption_announcing_the_map_as_coming_soon_is_refused(self) -> None:
-        caption = "Una startup al giorno: seguici! 🗺️ La mappa arriva presto su auxio.it"
+    def test_a_phrase_to_avoid_of_the_brand_pack_is_refused(self) -> None:
+        caption = "Un post al giorno: seguici! Frase da non dire, in maiuscolo o no"
         problems = rules.caption_problems(caption)
         self.assertEqual(len(problems), 1)
-        self.assertIn("«la mappa arriva presto»", problems[0])
+        self.assertIn("«frase da non dire»", problems[0])
 
 
 if __name__ == "__main__":

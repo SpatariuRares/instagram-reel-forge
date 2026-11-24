@@ -1,0 +1,16 @@
+&.slide {
+  gap: 56px;
+}
+.body {
+  position: relative;
+}
+/* La foglia del marchio in alto a destra. */
+.ghost {
+  right: -280px;
+  top: -240px;
+  color: var(--color-accent-border);
+}
+&.slide--ink .ghost {
+  color: var(--color-accent);
+  opacity: 0.12;
+}

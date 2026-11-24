@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from auxio_social import render
+from reelforge import render
 
 
 def finding(severity: str, time: float) -> dict:

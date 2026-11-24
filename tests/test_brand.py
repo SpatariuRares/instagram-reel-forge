@@ -1,7 +1,7 @@
 """Il brand pack (#406): brand.toml nella cartella del brand dice nome e marchio, il file dei token,
 i font e i suoni, e la presentatrice, che è facoltativa. I progetti generati prendono da lì tutto
 quello che è del marchio: con un brand pack finto (altri token, altro nome, nessuna presentatrice)
-non resta niente di Auxio.
+non resta niente del brand pack del progetto (quello di prova, tests/fixture/brand/).
 
 I percorsi del brand pack sono relativi alla radice del progetto; qui un progetto temporaneo, con i
 file finti scritti dal test. Niente rete, niente HyperFrames, niente musica."""
@@ -16,13 +16,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-import blocks
-from auxio_social import brand, models, render
-from auxio_social.brand import BrandError
-from blocks import CATALOG, Check
+from reelforge import blocks, brand, models, render
+from reelforge.blocks import CATALOG, Check
+from reelforge.brand import BrandError
 
-SOCIAL = Path(__file__).resolve().parent.parent
-AUXIO_TOKENS = SOCIAL.parent / "frontend/src/design-system/tokens.css"
+# Il brand pack del progetto di prova, che i progetti di quello finto non devono mostrare.
+PROJECT_TOKENS = Path(__file__).resolve().parent / "fixture/brand/tokens.css"
 
 FAKE_TOML = """\
 [identity]
@@ -101,7 +100,7 @@ default = "vetrina"
 """
 LIGHTHOUSE = {
     "__init__.py": """\
-        from blocks import Block, variable
+        from reelforge.blocks import Block, variable
 
         BLOCK = Block(
             name="faro",
@@ -132,8 +131,8 @@ LIGHTHOUSE = {
     "reel.js": "blocks.faro = (scene) => {\n  slam('#faro-scene h2', start(scene));\n};\n",
 }
 SHOWCASE = """\
-from auxio_social.models import Model
-from auxio_social.texts import hook_text
+from reelforge.models import Model
+from reelforge.texts import hook_text
 
 SLIDES = ({"kind": "copertina"}, {"kind": "faro"})
 
@@ -194,7 +193,7 @@ class FakeBrandTest(unittest.TestCase):
             render.prepare("faro", content, out)
         return out / "faro"
 
-    def test_the_projects_of_a_fake_brand_pack_contain_nothing_of_auxio(self) -> None:
+    def test_the_projects_of_a_fake_brand_pack_contain_nothing_of_the_project_pack(self) -> None:
         projects = self.generate()
         found = texts(projects)
         self.assertEqual(
@@ -202,23 +201,23 @@ class FakeBrandTest(unittest.TestCase):
         )
         accent = next(
             line.split(":", 1)[1].strip()
-            for line in AUXIO_TOKENS.read_text().splitlines()
+            for line in PROJECT_TOKENS.read_text().splitlines()
             if line.strip().startswith("--color-accent:")
         )
-        # Senza badare alle maiuscole: neanche auxio.it, l'Italia o il Registro (#407).
+        # Senza badare alle maiuscole: niente del brand pack di prova, e niente di Auxio, il primo
+        # progetto (auxio.it, l'Italia, il Registro: #407).
         everything = "\n".join(found.values()).lower()
-        for auxio in (
+        for other in (
+            "forgia",
+            accent,
+            'rx="6"',  # il quadrato del marchio di prova
+            "assets/presenter/",
             "auxio",
             "itali",
             "registro",
-            "Mona Sans",
-            "Wix Madefor",
-            accent,
-            "M604.4",  # il contorno del marchio di Auxio
-            "assets/presenter/",
         ):
-            with self.subTest(auxio):
-                self.assertNotIn(auxio.lower(), everything)
+            with self.subTest(other):
+                self.assertNotIn(other.lower(), everything)
         for format in ("carousel", "reel"):
             with self.subTest(format):
                 self.assertFalse((projects / format / "assets/presenter").exists())

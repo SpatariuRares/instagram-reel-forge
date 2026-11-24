@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from auxio_social import images
+from reelforge import images
 
 # Il finto codex: risponde a `login status` con FAKE_LOGIN, e per `exec` annota gli argomenti e
 # se stdin è chiuso (/dev/null) in FAKE_LOG, poi scrive l'immagine chiesta nella cartella di -C,
