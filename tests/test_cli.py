@@ -233,6 +233,22 @@ class StateCommandTest(unittest.TestCase):
         )
         self.assertTrue((self.content / "bozze/00000000001").is_dir())
 
+    def test_an_unsafe_post_id_stops_before_moving_anything(self) -> None:
+        # «""» spostava tutta la cartella delle bozze, «..» e «../bozze/x» uscivano dallo stato.
+        write_post(self.content, "00000000002", "approvati")
+        before = sorted(self.content.rglob("*"))
+        for command in ("approve", "mark-published"):
+            for name in ("", "..", "../bozze/00000000001"):
+                with self.subTest(command=command, name=name):
+                    with self.assertRaises(SystemExit) as stop:
+                        self.run_command(command, name)
+                    self.assertEqual(
+                        stop.exception.code,
+                        f"«{name}» non è un identificativo di post: serve un nome di cartella di "
+                        "lettere, cifre, «.», «_» e «-», che comincia con una lettera o una cifra",
+                    )
+                    self.assertEqual(sorted(self.content.rglob("*")), before)
+
     def test_a_move_not_saved_stops_with_a_failure(self) -> None:
         unsaved = states.Move(self.content / "approvati/00000000001", True, "push: rifiutato")
         with (

@@ -57,11 +57,8 @@ def write(
 ) -> Path:
     """Scrive facts.json del post `post_id` di tipo `post_type` e ne restituisce il percorso; i
     campi in più dichiarati dal brand pack (`fields`, nome e tipo) si controllano col nucleo."""
-    if not POST_ID.fullmatch(post_id):
-        raise FactsError(
-            f"«{post_id}» non è un identificativo di post: serve un nome di cartella di lettere, "
-            "cifre, «.», «_» e «-», che comincia con una lettera o una cifra"
-        )
+    if problem := post_id_problem(post_id):
+        raise FactsError(problem)
     declared = config.post_types.get(post_type)
     if declared is None:
         names = ", ".join(config.post_types) or "nessuno"
@@ -79,6 +76,17 @@ def write(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(facts, ensure_ascii=False, indent=2))
     return target
+
+
+def post_id_problem(post_id: str) -> str | None:
+    """Perché `post_id` non è un identificativo di post sicuro (POST_ID), o None se lo è: lo
+    controllano anche approve e mark-published (states.py) prima di toccare una cartella."""
+    if POST_ID.fullmatch(post_id):
+        return None
+    return (
+        f"«{post_id}» non è un identificativo di post: serve un nome di cartella di lettere, "
+        "cifre, «.», «_» e «-», che comincia con una lettera o una cifra"
+    )
 
 
 def _folder(config: Config, post_id: str) -> Path:

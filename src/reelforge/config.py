@@ -102,6 +102,8 @@ def load(start: Path | None = None) -> Config:
         data = tomllib.loads(file.read_text())
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{file}: non è TOML valido ({error})") from error
+    except OSError as error:
+        raise ConfigError(f"{file}: non si legge ({error})") from error
 
     def text(table: str, key: str, meaning: str) -> str:
         section = data.get(table)

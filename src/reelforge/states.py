@@ -5,18 +5,22 @@ cartella e, se content/ è un repo git, committano e pushano lo spostamento (rep
 repo spostano e basta.
 
 Un comando già fatto (il post è già in quello stato o in uno dopo) non fa niente e non fallisce;
-un post che non c'è, o che non sta in nessuno stato, si ferma con `StateError`, che dice perché."""
+un post che non c'è, che non sta in nessuno stato o che sta in più d'uno, o un identificativo non
+sicuro (facts.post_id_problem), si ferma con `StateError`, che dice perché, e non sposta niente.
+"""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from .facts import post_id_problem
 from .paths import APPROVED, CONTENT, PUBLISHED, STATES
 from .repository import GIT, commit_and_push, tracked
 
 
 class StateError(Exception):
-    """Il post non c'è, o non sta in nessuno stato: il messaggio dice dove l'ha cercato."""
+    """Il post non c'è, non sta in nessuno stato o sta in più d'uno, o l'identificativo non è
+    sicuro: il messaggio dice perché."""
 
 
 @dataclass(frozen=True)
@@ -52,9 +56,16 @@ def mark_published(name: str, content: Path = CONTENT, git: Sequence[str] = GIT)
 
 def _advance(name: str, target: str, verb: str, content: Path, git: Sequence[str]) -> Move:
     """Sposta il post in `target` da uno stato prima; da `target` o da uno dopo non fa niente."""
-    state = next((s for s in STATES if (content / s / name).is_dir()), None)
-    if state is None:
+    # Prima di ogni cartella: «""», «..» o «../x» uscirebbero dallo stato del post.
+    if problem := post_id_problem(name):
+        raise StateError(problem)
+    found = [s for s in STATES if (content / s / name).is_dir()]
+    if not found:
         raise StateError(f"{name}: non c'è in nessuno stato di {content} ({', '.join(STATES)})")
+    if len(found) > 1:
+        folders = ", ".join(str(content / s / name) for s in found)
+        raise StateError(f"{name}: è in più stati ({folders}): tienine una cartella sola")
+    (state,) = found
     if STATES.index(state) >= STATES.index(target):
         return Move(content / state / name, done=False)
     old, new = f"{state}/{name}", f"{target}/{name}"

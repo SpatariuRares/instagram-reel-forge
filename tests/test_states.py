@@ -158,6 +158,21 @@ class NoGitTest(unittest.TestCase):
         self.assertFalse((self.content / "bozze" / CF).exists())
         self.assertFalse((self.content / "approvati").exists())
 
+    def test_a_post_in_two_states_is_an_error_naming_both(self) -> None:
+        write_post(self.content, CF, "bozze")
+        write_post(self.content, CF, "approvati")
+        for command in (states.approve, states.mark_published):
+            with self.subTest(command=command.__name__):
+                with self.assertRaises(states.StateError) as error:
+                    command(CF, self.content, self.git)
+                self.assertEqual(
+                    str(error.exception),
+                    f"{CF}: è in più stati ({self.content / 'bozze' / CF}, "
+                    f"{self.content / 'approvati' / CF}): tienine una cartella sola",
+                )
+        self.assertTrue((self.content / "bozze" / CF).is_dir())
+        self.assertTrue((self.content / "approvati" / CF).is_dir())
+
     def test_a_missing_post_or_one_without_state_is_an_error(self) -> None:
         write_post(self.content, "prova")
         for command in (states.approve, states.mark_published):

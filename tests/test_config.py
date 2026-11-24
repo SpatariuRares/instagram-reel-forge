@@ -13,6 +13,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from auxio_social import paths
 from auxio_social.config import ConfigError, load
@@ -113,6 +114,19 @@ class LoadTest(ProjectTest):
                 with self.assertRaises(ConfigError) as error:
                     load(self.inside)
                 self.assertIn(field, str(error.exception))
+
+    def test_a_file_that_cannot_be_read_is_an_error_not_a_traceback(self) -> None:
+        self.write_config()
+        file = self.root / "reelforge.toml"
+        denied = PermissionError(13, "Permission denied")
+        with (
+            mock.patch.object(Path, "read_text", side_effect=denied),
+            self.assertRaises(ConfigError) as error,
+        ):
+            load(self.inside)
+        self.assertEqual(
+            str(error.exception), f"{file}: non si legge ([Errno 13] Permission denied)"
+        )
 
     def test_a_file_that_is_not_toml_is_an_error_not_a_traceback(self) -> None:
         self.write_config("[folders\n")
