@@ -1,0 +1,138 @@
+"""`reelforge info`: the resolved project, for people and for the skills of the plugin. A skill
+calls `reelforge info --json` instead of guessing paths: the configuration root, the folders
+and the states, the page, the post types, the brand pack and the project files of its
+`[knowledge]` table, all as absolute paths.
+
+    {
+      "info_version": 1,
+      "engine": "0.1.0",
+      "root": "/abs/project",
+      "config": "/abs/project/reelforge.toml",
+      "folders": {"content": "/abs/…", "renders": "/abs/…", "examples": "/abs/…",
+                  "brand": "/abs/…", "reference": null},
+      "states": {"drafts": {"name": "drafts", "path": "/abs/content/drafts"}, …},
+      "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel"]},
+      "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
+      "brand": {"name": "…", "file": "/abs/brand/brand.toml", "voice": "/abs/brand/voice.md",
+                "presenter": false},
+      "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …}
+    }
+
+`info_version` changes only when a field changes meaning or goes away; new fields may be added.
+A declared knowledge file that does not exist is `"exists": false` in the JSON and one line on
+stderr: the command still succeeds, because a skill may be the one that writes it. A missing or
+broken configuration or brand pack stops the command with one line, like the other commands.
+"""
+
+import json
+import sys
+from importlib import metadata
+from pathlib import Path
+
+from . import brand, brand_texts
+from .config import FILE, ConfigError, project
+
+INFO_VERSION = 1
+
+
+def knowledge() -> dict[str, Path]:
+    """The project files the skills read, by key: `voice` is the voice file of [texts] unless
+    [knowledge] declares another, then the keys of [knowledge] in the order of brand.toml."""
+    return {"voice": brand_texts.project().voice, **brand.current().knowledge}
+
+
+def describe() -> dict:
+    """The resolved project, as `reelforge info --json` prints it."""
+    config = project()
+    pack = brand.current()
+    texts = brand_texts.project()
+
+    def shown(path: Path | None) -> str | None:
+        return None if path is None else str(path)
+
+    return {
+        "info_version": INFO_VERSION,
+        "engine": _version(),
+        "root": str(config.root),
+        "config": str(config.root / FILE),
+        "folders": {
+            "content": shown(config.content),
+            "renders": shown(config.renders),
+            "examples": shown(config.examples),
+            "brand": shown(config.brand),
+            "reference": shown(config.reference),
+        },
+        "states": {
+            key: {"name": name, "path": str(config.content / name)}
+            for key, name in zip(("drafts", "approved", "published"), config.states, strict=True)
+        },
+        "page": {
+            "type": config.page_type,
+            "language": config.language,
+            "formats": list(config.formats),
+        },
+        "post_types": {
+            name: {
+                "model": declared.model,
+                "facts_command": list(declared.facts_command) if declared.facts_command else None,
+            }
+            for name, declared in config.post_types.items()
+        },
+        "brand": {
+            "name": pack.name,
+            "file": str(pack.folder / brand.FILE),
+            "voice": str(texts.voice),
+            "presenter": pack.presenter is not None,
+        },
+        "knowledge": {
+            key: {"path": str(path), "exists": path.exists()} for key, path in knowledge().items()
+        },
+    }
+
+
+def missing(found: dict) -> list[str]:
+    """One line per declared knowledge file that does not exist."""
+    return [
+        f"knowledge.{key}: {entry['path']} does not exist ([knowledge] of {found['brand']['file']})"
+        for key, entry in found["knowledge"].items()
+        if not entry["exists"]
+    ]
+
+
+def text(found: dict) -> str:
+    """The resolved project for people, one line per field."""
+    lines = [
+        f"root: {found['root']}",
+        *(f"{key}: {path}" for key, path in found["folders"].items() if path),
+        *(f"state {key}: {state['path']}" for key, state in found["states"].items()),
+        f"page: {found['page']['type']}, in {found['page']['language']}, "
+        f"{', '.join(found['page']['formats'])}",
+        *(
+            f"post type {name}: model {declared['model']}, facts from "
+            f"{' '.join(declared['facts_command']) if declared['facts_command'] else 'nothing'}"
+            for name, declared in found["post_types"].items()
+        ),
+        f"brand pack: {found['brand']['name']}, {found['brand']['file']}"
+        f"{', with a presenter' if found['brand']['presenter'] else ', no presenter'}",
+        *(f"knowledge {key}: {entry['path']}" for key, entry in found["knowledge"].items()),
+    ]
+    return "\n".join(lines)
+
+
+def main(as_json: bool) -> None:
+    """`reelforge info [--json]`: the resolved project on stdout, the missing knowledge files on
+    stderr; a broken configuration or brand pack stops with one line."""
+    try:
+        found = describe()
+    except (ConfigError, brand_texts.BrandError) as error:
+        sys.exit(str(error))
+    print(json.dumps(found, ensure_ascii=False, indent=2) if as_json else text(found))
+    for line in missing(found):
+        print(line, file=sys.stderr)
+
+
+def _version() -> str | None:
+    try:
+        return metadata.version("instagram-reel-forge")
+    except metadata.PackageNotFoundError:
+        return None

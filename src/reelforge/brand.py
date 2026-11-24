@@ -45,6 +45,16 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     [facts]                              # optional: the extra fields of the facts, with their type
     places = "strings"                   # string, strings, boolean, points or mapping
 
+    [knowledge]                          # optional: the project files the skills read
+    lessons = "content/lessons.md"       # a key, a file or folder relative to the project root
+    swipe = "content/swipe.md"           # (KNOWLEDGE lists the known keys; others are allowed)
+
+The `[knowledge]` table is the calibration of the skills of the plugin: what belongs to the
+project (the lessons from its numbers, the hooks to try, the niche, the voice of the presenter)
+lives in project files, and a skill finds them through `reelforge info --json`, never at a
+fixed path. The engine does not read them: a declared file that does not exist is reported by
+`reelforge info`, not refused here. `voice`, if not declared, is the voice file of `[texts]`.
+
 The blocks and the models of the brand pack have the same contract as the engine ones: a block is
 a folder with its name, with `BLOCK` in __init__.py (blocks.Block) and its parts; a model is a
 Python file with `MODEL` (models.Model). The catalog loads them from here (blocks.catalog_of,
@@ -74,6 +84,19 @@ ENGINE_SFX = ASSETS / "audio/sfx"
 FILE = "brand.toml"
 # The two fonts of the models: the titles (`.display`) and the text.
 FONT_ROLES = ("display", "body")
+# The known keys of [knowledge], with what the skills expect in the file. Others are allowed: a
+# skill may document its own.
+KNOWLEDGE = {
+    "voice": "voice and tone of the page (defaults to texts.voice)",
+    "lessons": "what worked and what did not, from the numbers of the published posts",
+    "swipe": "the hooks that work now in the niche, to try",
+    "niche": "the niche: who the page talks to, the accounts to watch",
+    "hook_examples": "examples of good and bad hooks of the page",
+    "image_library": "the folder of the approved images, reusable across posts",
+    "presenter_character": "who the presenter is: look, character, how she speaks",
+}
+# A key of [knowledge]: letters, digits and «_», like a TOML bare key without «-».
+KNOWLEDGE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 # The mark of an SVG: its viewBox and what it has inside.
 SVG = re.compile(r"<svg\b[^>]*?\bviewBox=\"([^\"]+)\"[^>]*>(.*)</svg>", re.DOTALL)
 
@@ -139,6 +162,8 @@ class Brand:
     art: Callable[[Path, dict, str, Path], None] | None = None
     # The extra fields of the facts its blocks and models read, with their type (facts.py).
     facts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    # The project files the skills read ([knowledge]), by key, resolved from the project root.
+    knowledge: Mapping[str, Path] = field(default_factory=lambda: MappingProxyType({}))
 
     @property
     def header(self) -> str:
@@ -242,7 +267,28 @@ def load(folder: Path, root: Path) -> Brand:
         examples=optional_folder(("models",), "examples"),
         art=_art(file, optional(("cover",), "art")),
         facts=_facts(file, table("facts") or {}),
+        knowledge=_knowledge(file, data.get("knowledge", {}), root),
     )
+
+
+def _knowledge(file: Path, data: object, root: Path) -> Mapping[str, Path]:
+    """The files of [knowledge], by key, relative to the project root: whether they exist is
+    for `reelforge info` to say."""
+    if not isinstance(data, dict):
+        raise BrandError(f"{file}: knowledge is a table of key = file, relative to the project")
+    found = {}
+    for key, value in data.items():
+        if not KNOWLEDGE_KEY.fullmatch(key):
+            raise BrandError(
+                f"{file}: knowledge.{key} is not a key: lowercase letters, digits and «_»"
+            )
+        if not isinstance(value, str) or not value.strip():
+            raise BrandError(
+                f"{file}: knowledge.{key} is a file or folder relative to the project root, a "
+                "non-empty string"
+            )
+        found[key] = root / value
+    return MappingProxyType(found)
 
 
 def _art(file: Path, name: str | None) -> Callable | None:

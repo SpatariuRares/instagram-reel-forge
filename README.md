@@ -16,7 +16,7 @@ engine as a dependency at a tag.
 | Level | Where | What it says |
 | --- | --- | --- |
 | **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel and carousel), the explainer model («spiegazione»), the text rules, composition, render and checks, the fixed texts of each content language |
-| **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts |
+| **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
 
 `reelforge` finds `reelforge.toml` by walking up from the current folder; paths are relative to
@@ -68,17 +68,50 @@ in one language (accents, spelling) reads it with `reelforge.api.language()`.
 `brand.toml` in the `folders.brand` folder. The required tables are `[identity]`, `[style]` (with
 the two fonts, `display` and `body`) and `[texts]`; the others are optional: `[presenter]`,
 `[blocks]`, `[models]` (with `examples`, one example post per brand pack model), `[cover]`,
-`[facts]`. A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
+`[facts]`, `[knowledge]` (see [For skills](#for-skills)). A brand pack without `[cover]` gets an
+empty cover art. A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
 `__init__.py` and its parts (`carousel.html`, `reel.html`, CSS and JS), with the brand slot
 `<!-- brand -->` (the older `<!-- marchio -->` still works); a model is a Python file with
 `MODEL`. All the fields: `src/reelforge/brand.py` and `src/reelforge/brand_texts.py`. A minimal
-brand pack is the test one, in `tests/fixture/brand/`.
+brand pack is the test one, in `tests/fixture/brand/`; a documented one, with real fonts and no
+presenter, is in [`examples/brand/`](examples/README.md).
+
+## From init to the first post
+
+`reelforge init` writes `reelforge.toml` and a brand pack skeleton in the current folder from
+answers given as flags or as a JSON file (`--answers <file>`): content language, page type,
+formats, name and mark, tokens and fonts, presenter yes or no, post types and their source of
+facts, voice. The `init` skill of the plugin asks these questions one at a time and calls it. On a
+project that already has a `reelforge.toml` (here or above) init prints it and changes no file;
+if a file it would write exists, or an answer is wrong, it stops with the reason and writes
+nothing. What the answers did not give (fonts, logo, presenter poses) comes back as a to-do list.
+All the answers: the docstring of `src/reelforge/init.py`.
+
+```sh
+mkdir my-page && cd my-page
+reelforge init --language en --name "My Page" --formats reel,carousel \
+  --background "#ffffff" --text "#111111" --accent "#ff6600" \
+  --display-family "Space Grotesk" --display-file ~/fonts/space-grotesk.woff2 --display-weight "300 700" \
+  --body-family "Inter" --body-file ~/fonts/inter.woff2 --body-weight "100 900" \
+  --no-presenter --post-type explainer --voice "Short sentences, second person."
+reelforge info                     # the resolved project
+reelforge facts explainer <id>     # facts.json among the drafts, from the source of the type
+# write copy.json next to it (the skills of the plugin do it), then
+reelforge fill <id>                # the HyperFrames projects
+reelforge render <id>              # the MP4, the slides and the caption
+```
+
+To try the engine with nothing else, `--brand-from <engine>/examples/brand` copies the example
+brand pack instead of the skeleton, and the example source of facts reads them from a local file:
+[`examples/README.md`](examples/README.md) has the whole path to a first post.
 
 ## Usage
 
 ```sh
 uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.1.0
 reelforge                     # the list of the commands
+reelforge init [answers…]     # a new project here, from the answers (see above)
+reelforge info [--json]       # the resolved project, for people or for skills
 reelforge check <post>        # only the rules on copy.json and facts.json
 reelforge fill <post>         # the HyperFrames projects in <renders>/<post>/
 reelforge render <post>       # then reel.mp4, post-N.jpg and caption.txt
@@ -135,6 +168,58 @@ for content kept in another repository, from the session folder) and runs `reelf
 get `--example`). Broken rules go back to the writer, agents included (exit 2, on stderr);
 anything else is silent. Without `reelforge` on PATH the hook says how to install it. The logic is
 `reelforge hook-check` (`src/reelforge/hook.py`), which reads the hook payload on stdin.
+
+## For skills
+
+The skills and agents of the plugin hold only the method; what belongs to a project (its
+lessons, its hooks, its niche, the voice of its presenter) lives in project files. A skill never
+hardcodes a path: it runs `reelforge info --json` from the project and reads the folders, the
+post types and the knowledge files there. If the command fails (no `reelforge.toml`, a broken
+brand pack) the skill stops and shows its one line.
+
+```json
+{
+  "info_version": 1,
+  "engine": "0.1.0",
+  "root": "/home/me/my-page",
+  "config": "/home/me/my-page/reelforge.toml",
+  "folders": {"content": "/home/me/my-page/content", "renders": "/home/me/my-page/out",
+              "examples": "/home/me/my-page/examples", "brand": "/home/me/my-page/brand",
+              "reference": null},
+  "states": {"drafts": {"name": "drafts", "path": "/home/me/my-page/content/drafts"},
+             "approved": {"name": "approved", "path": "/home/me/my-page/content/approved"},
+             "published": {"name": "published", "path": "/home/me/my-page/content/published"}},
+  "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"]},
+  "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
+  "brand": {"name": "Plain Money", "file": "/home/me/my-page/brand/brand.toml",
+            "voice": "/home/me/my-page/brand/voice.md", "presenter": false},
+  "knowledge": {"voice": {"path": "/home/me/my-page/brand/voice.md", "exists": true},
+                "niche": {"path": "/home/me/my-page/brand/knowledge/niche.md", "exists": true}}
+}
+```
+
+All paths are absolute. `info_version` changes only when a field changes meaning or goes away;
+new fields may appear. `reelforge info` without `--json` prints the same for people.
+
+The knowledge files are the `[knowledge]` table of `brand.toml`: a key, a file (or folder)
+relative to the project root, like the other brand pack paths. All keys are optional, and a
+skill may document keys of its own (lowercase letters, digits and `_`). The known ones:
+
+| Key | What the skills expect |
+| --- | --- |
+| `voice` | voice and tone of the page; without, the `texts.voice` file of `[texts]` |
+| `lessons` | what worked and what did not, from the numbers of the published posts |
+| `swipe` | the hooks that work now in the niche, to try |
+| `niche` | the niche: who the page talks to, the accounts to watch |
+| `hook_examples` | examples of good and bad hooks of the page |
+| `image_library` | the folder of the approved images, reusable across posts |
+| `presenter_character` | who the presenter is: look, character, how she speaks |
+
+A declared file that does not exist is `"exists": false` in the JSON and one line on stderr
+(`knowledge.lessons: … does not exist`); the command still succeeds, because a skill may be the
+one that writes it (the analysis skill writes `lessons`). A skill that needs a file says which key
+to declare, or skips that calibration, as its own instructions say. In Python, a project reads the
+same through `reelforge.api.knowledge()`.
 
 ## Development
 

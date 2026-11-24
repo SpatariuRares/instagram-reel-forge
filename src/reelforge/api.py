@@ -34,6 +34,7 @@ The render (promotional reels)
 The brand pack
     brand_pack()         the brand pack of the project, with the presenter
     brand_texts()        its texts (BrandTexts): hashtags, closing, emoji, extra rules
+    knowledge()          the project files the skills read ([knowledge]), by key, as paths
 
 The blocks and the models of the brand pack (the same contract as the engine ones)
     Block, Check, Fill, variable, standard_fill, CATALOG, Model
@@ -57,6 +58,7 @@ from .brand_texts import Texts as BrandTexts
 from .cli import checked, options, ready, run
 from .config import ConfigError, project
 from .content import composed, first_scene
+from .info import knowledge
 from .models import EXPLAINER, Model
 from .paths import post_folder, post_folders, slug
 from .render import check as check_hyperframes
@@ -109,6 +111,7 @@ __all__ = [
     "first_scene",
     "hook_size",
     "hook_text",
+    "knowledge",
     "language",
     "mark_published",
     "options",

@@ -1,0 +1,18 @@
+/* The tokens of the example brand pack: the roles the engine blocks and formats read. */
+:root {
+  --color-bg: #f4f6f1;
+  --color-bg-brand: #c9e7d2;
+  --color-surface: #ffffff;
+  --color-text: #14231b;
+  --color-text-secondary: #4d5e54;
+  --color-text-on-action: #ffffff;
+  --color-action: #14231b;
+  --color-accent: #2f9e5b;
+  --color-accent-border: #1f7443;
+  --lime-900: #14231b;
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --display-stretch: 100%;
+  --display-weight: 700;
+  --weight-bold: 700;
+}

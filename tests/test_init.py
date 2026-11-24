@@ -1,0 +1,370 @@
+"""`reelforge init` and `reelforge info` (#414): from an empty folder, init with the example brand
+pack and the example source of facts (examples/ of the repo) leads to a composed and filled post;
+init on a configured project changes no file; init from the answers writes a project the engine
+reads; `info --json` is the resolved project the skills read, with the [knowledge] files and the
+missing ones reported.
+
+Every command runs in a temporary folder, as `python -m reelforge`. The fill runs without music
+(ffmpeg is not in the CI), like the reference of the preview."""
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from reelforge import brand, brand_texts, config
+from reelforge.brand import BrandError
+
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLES = ROOT / "examples"
+POST = "compound-interest"
+
+
+def files(folder: Path) -> dict[Path, bytes]:
+    """Every file under `folder`, with its bytes."""
+    return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+class Project(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+
+    def reelforge(self, *argv: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-m", "reelforge", *argv],
+            cwd=cwd or self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+
+    def fill(self, post: str) -> subprocess.CompletedProcess:
+        """`reelforge fill <post>` without music."""
+        code = textwrap.dedent(
+            f"""
+            from unittest import mock
+            from reelforge import cli, render
+            with mock.patch.object(render, "music", lambda *_: None):
+                cli.main(["fill", {post!r}])
+            """
+        )
+        return subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+
+    def init_example(self, *extra: str) -> subprocess.CompletedProcess:
+        """init with the example brand pack and the example source of facts."""
+        source = (
+            f"{sys.executable} {EXAMPLES / 'facts/from_file.py'} {EXAMPLES / 'facts/facts.json'}"
+        )
+        return self.reelforge(
+            "init",
+            "--language",
+            "en",
+            "--brand-from",
+            str(EXAMPLES / "brand"),
+            "--post-type",
+            "explainer",
+            "--facts-command",
+            f"explainer={source}",
+            *extra,
+        )
+
+
+class FirstPostTest(Project):
+    def test_from_an_empty_folder_init_and_the_example_facts_lead_to_a_filled_post(self) -> None:
+        done = self.init_example()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("wrote reelforge.toml", done.stdout)
+        self.assertTrue((self.root / "brand/fonts/inter.woff2").is_file())
+        self.assertIn('mark = "brand/mark.svg"', (self.root / "brand/brand.toml").read_text())
+
+        done = self.reelforge("facts", "explainer", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        folder = self.root / "content/drafts" / POST
+        facts = json.loads((folder / "facts.json").read_text())
+        self.assertEqual(facts["name"], "Compound interest")
+        self.assertEqual(len(facts["research"]), 1)
+
+        shutil.copy(EXAMPLES / "posts" / POST / "copy.json", folder)
+        done = self.reelforge("check", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        done = self.fill(POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for format in ("carousel", "reel"):
+            with self.subTest(format=format):
+                page = (self.root / "out" / POST / format / "index.html").read_text()
+                self.assertIn('<html lang="en"', page)
+                self.assertIn("Plain Money", page)
+                self.assertIn("Interest on the interest", page)
+                self.assertTrue(
+                    (self.root / "out" / POST / format / "assets/fonts/inter.woff2").is_file()
+                )
+        self.assertFalse(list((self.root / "out").rglob("*.mp4")))
+
+    def test_the_name_answer_replaces_the_name_of_the_copied_brand_pack(self) -> None:
+        done = self.init_example("--name", "My Money")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        pack = brand.load(self.root / "brand", self.root)
+        self.assertEqual(pack.name, "My Money")
+        self.assertEqual(pack.mark, self.root / "brand/mark.svg")
+
+    def test_another_brand_folder_moves_the_paths_of_the_copied_pack(self) -> None:
+        done = self.init_example("--brand-folder", "social/pack")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        pack = brand.load(self.root / "social/pack", self.root)
+        self.assertEqual(pack.tokens, self.root / "social/pack/tokens.css")
+        self.assertTrue(pack.tokens.is_file())
+        self.assertEqual(pack.knowledge["niche"], self.root / "social/pack/knowledge/niche.md")
+
+    def test_brand_from_refuses_the_other_brand_answers(self) -> None:
+        done = self.init_example("--mark", "logo.svg", "--presenter")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("drop mark, presenter", done.stderr)
+        self.assertEqual(files(self.root), {})
+
+
+class AnswersTest(Project):
+    ANSWERS = {
+        "language": "it",
+        "formats": ["reel", "carousel"],
+        "name": "Conti Chiari",
+        "colors": {"background": "#ffffff", "text": "#000000", "accent": "#ff6600"},
+        "presenter": True,
+        "post_types": {
+            "explainer": {"model": "spiegazione"},
+            "company": {"model": "spiegazione", "facts_command": ["python3", "facts.py"]},
+        },
+        "hashtags": ["#conti", "#soldi"],
+        "emoji": False,
+        "voice": "Frasi brevi, del tu.",
+        "states": {"drafts": "bozze"},
+    }
+
+    def write_answers(self, answers: dict) -> Path:
+        # Outside the project, which must stay empty when an answer is wrong.
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        file = folder / "answers.json"
+        file.write_text(json.dumps(answers))
+        return file
+
+    def test_the_answers_make_a_project_the_engine_reads(self) -> None:
+        done = self.reelforge("init", "--answers", str(self.write_answers(self.ANSWERS)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        project = config.load(self.root)
+        self.assertEqual(project.language, "it")
+        self.assertEqual(project.formats, ("reel", "carousel"))
+        self.assertEqual(project.states, ("bozze", "approved", "published"))
+        self.assertEqual(project.post_types["company"].facts_command, ("python3", "facts.py"))
+        self.assertIsNone(project.post_types["explainer"].facts_command)
+        pack = brand.load(project.brand, self.root)
+        self.assertEqual(pack.name, "Conti Chiari")
+        self.assertIsNotNone(pack.presenter)
+        self.assertEqual(pack.presenter.roles["greet"], "hello")
+        self.assertIn("--color-accent: #ff6600;", pack.tokens.read_text())
+        texts = brand_texts.load(project.brand)
+        self.assertEqual(texts.hashtags, ("#conti", "#soldi"))
+        self.assertFalse(texts.emoji)
+        self.assertIn("Frasi brevi, del tu.", texts.voice.read_text())
+        # What the answers did not give is left to do, by name.
+        self.assertIn("put the display font, a woff2, at brand/fonts/display.woff2", done.stdout)
+        self.assertIn("draw the presenter", done.stdout)
+
+    def test_a_flag_wins_over_the_answers_file(self) -> None:
+        answers = self.write_answers(self.ANSWERS)
+        done = self.reelforge(
+            "init", "--answers", str(answers), "--language", "en", "--no-presenter"
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(config.load(self.root).language, "en")
+        self.assertIsNone(brand.load(self.root / "brand", self.root).presenter)
+
+    def test_a_wrong_answer_stops_with_the_reason_and_writes_nothing(self) -> None:
+        cases = {
+            "fr": ({"language": "fr", "name": "X"}, "language is the content language"),
+            "no name": ({"language": "en"}, "name is the brand name"),
+            "format": ({"language": "en", "name": "X", "formats": ["story"]}, "formats is a list"),
+            "hashtag": ({"language": "en", "name": "X", "hashtags": ["nope"]}, "hashtags is"),
+            "colour": ({"language": "en", "name": "X", "colors": {"text": "red"}}, "colors.text"),
+            "unknown": (
+                {"language": "en", "name": "X", "music": "a.mp3"},
+                "unknown answers: music",
+            ),
+        }
+        for case, (answers, reason) in cases.items():
+            with self.subTest(case=case):
+                done = self.reelforge("init", "--answers", str(self.write_answers(answers)))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(reason, done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertEqual(files(self.root), {})
+
+    def test_a_file_in_the_way_stops_init_and_nothing_is_written(self) -> None:
+        (self.root / "brand").mkdir()
+        (self.root / "brand/voice.md").write_text("mine")
+        done = self.reelforge("init", "--language", "en", "--name", "X")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("brand/voice.md", done.stderr)
+        self.assertEqual(files(self.root), {Path("brand/voice.md"): b"mine"})
+
+
+class ConfiguredTest(Project):
+    def test_init_on_a_configured_project_prints_it_and_changes_no_file(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        (self.root / "posts").mkdir()
+        before = files(self.root)
+        for cwd in (self.root, self.root / "posts"):
+            with self.subTest(cwd=cwd):
+                done = self.reelforge("init", "--language", "it", "--name", "Other", cwd=cwd)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn("already exists: init changes no file", done.stdout)
+                self.assertIn('language = "en"', done.stdout)
+                self.assertIn('name = "Plain Money"', done.stdout)
+                self.assertEqual(files(self.root), before)
+
+
+class InfoTest(Project):
+    def test_info_json_is_the_resolved_project(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, "")
+        found = json.loads(done.stdout)
+        root = str(self.root)
+        self.assertEqual(found["info_version"], 1)
+        self.assertEqual(found["root"], root)
+        self.assertEqual(found["config"], f"{root}/reelforge.toml")
+        self.assertEqual(
+            found["folders"],
+            {
+                "content": f"{root}/content",
+                "renders": f"{root}/out",
+                "examples": f"{root}/examples",
+                "brand": f"{root}/brand",
+                "reference": None,
+            },
+        )
+        self.assertEqual(
+            found["states"]["drafts"], {"name": "drafts", "path": f"{root}/content/drafts"}
+        )
+        self.assertEqual(list(found["states"]), ["drafts", "approved", "published"])
+        self.assertEqual(
+            found["page"],
+            {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"]},
+        )
+        self.assertEqual(found["post_types"]["explainer"]["model"], "spiegazione")
+        self.assertEqual(found["post_types"]["explainer"]["facts_command"][0], sys.executable)
+        self.assertEqual(
+            found["brand"],
+            {
+                "name": "Plain Money",
+                "file": f"{root}/brand/brand.toml",
+                "voice": f"{root}/brand/voice.md",
+                "presenter": False,
+            },
+        )
+        self.assertEqual(
+            found["knowledge"],
+            {
+                "voice": {"path": f"{root}/brand/voice.md", "exists": True},
+                "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
+            },
+        )
+
+    def test_a_missing_knowledge_file_is_reported_and_info_still_answers(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        pack = self.root / "brand/brand.toml"
+        pack.write_text(
+            pack.read_text()
+            + 'lessons = "content/lessons.md"\nvoice = "brand/knowledge/presenter.md"\n'
+        )
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        knowledge = json.loads(done.stdout)["knowledge"]
+        root = str(self.root)
+        self.assertEqual(
+            knowledge,
+            {
+                "voice": {"path": f"{root}/brand/knowledge/presenter.md", "exists": False},
+                "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
+                "lessons": {"path": f"{root}/content/lessons.md", "exists": False},
+            },
+        )
+        self.assertIn(f"knowledge.lessons: {root}/content/lessons.md does not exist", done.stderr)
+        self.assertIn("knowledge.voice:", done.stderr)
+        # The same, for people.
+        done = self.reelforge("info")
+        self.assertEqual(done.returncode, 0)
+        self.assertIn(f"knowledge lessons: {root}/content/lessons.md", done.stdout)
+        self.assertIn("lessons", done.stderr)
+
+    def test_without_a_config_info_stops_with_one_line(self) -> None:
+        done = self.reelforge("info", "--json")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("reelforge.toml is missing", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertEqual(done.stdout, "")
+
+
+class KnowledgeTableTest(unittest.TestCase):
+    def load(self, knowledge: str) -> brand.Brand:
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            source = (EXAMPLES / "brand/brand.toml").read_text()
+            head = source.split("[knowledge]")[0]
+            (folder / "brand.toml").write_text(head + knowledge)
+            return brand.load(folder, Path("/project"))
+
+    def test_keys_resolve_from_the_project_root_and_unknown_keys_are_allowed(self) -> None:
+        pack = self.load('[knowledge]\nswipe = "notes/swipe.md"\nmy_own = "/abs/file.md"\n')
+        self.assertEqual(
+            dict(pack.knowledge),
+            {"swipe": Path("/project/notes/swipe.md"), "my_own": Path("/abs/file.md")},
+        )
+
+    def test_without_the_table_there_is_no_knowledge(self) -> None:
+        self.assertEqual(dict(self.load("").knowledge), {})
+
+    def test_a_wrong_entry_names_itself(self) -> None:
+        for knowledge, reason in (
+            ("[knowledge]\nlessons = 3\n", "knowledge.lessons is a file or folder"),
+            ('[knowledge]\nlessons = ""\n', "knowledge.lessons is a file or folder"),
+            ('[[knowledge]]\nlessons = "lessons.md"\n', "knowledge is a table"),
+            ('[knowledge]\n"Bad Key" = "x.md"\n', "knowledge.Bad Key is not a key"),
+        ):
+            with self.subTest(knowledge=knowledge), self.assertRaises(BrandError) as error:
+                self.load(knowledge)
+            self.assertIn(reason, str(error.exception))
+
+
+class ExampleSourceTest(unittest.TestCase):
+    def run_source(self, *argv: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(EXAMPLES / "facts/from_file.py"), *argv],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_it_prints_the_facts_of_the_post(self) -> None:
+        done = self.run_source(str(EXAMPLES / "facts/facts.json"), POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["name"], "Compound interest")
+
+    def test_an_unknown_post_stops_with_the_known_ones(self) -> None:
+        done = self.run_source(str(EXAMPLES / "facts/facts.json"), "nothing")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("no facts for «nothing» (it has: compound-interest)", done.stderr)
