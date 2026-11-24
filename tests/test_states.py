@@ -108,6 +108,17 @@ class GitRepoTest(unittest.TestCase):
         self.assertEqual(git(self.remote, "rev-parse", "main"), head)
         self.assertTrue((self.content / "pubblicati" / CF).is_dir())
 
+    def test_a_draft_marked_published_is_committed_and_pushed_from_the_drafts(self) -> None:
+        move = states.mark_published(CF, self.content)
+        self.assertEqual(move.folder, self.content / "pubblicati" / CF)
+        self.assertIsNone(move.unsaved)
+        self.assertEqual(git(self.content, "status", "--porcelain"), "")
+        self.assertEqual(git(self.remote, "log", "-1", "--format=%s", "main"), f"{CF}: pubblicato")
+        self.assertEqual(
+            git(self.remote, "ls-tree", "-r", "--name-only", "main"),
+            f"pubblicati/{CF}/copy.json\npubblicati/{CF}/facts.json",
+        )
+
     def test_a_refused_push_leaves_the_post_moved_and_says_why(self) -> None:
         git(self.content, "remote", "set-url", "origin", str(self.remote.parent / "nessuno.git"))
         move = states.approve(CF, self.content)
@@ -140,19 +151,21 @@ class NoGitTest(unittest.TestCase):
             sorted(p.name for p in self.content.iterdir()), ["approvati", "bozze", "pubblicati"]
         )
 
-    def test_a_draft_cannot_be_marked_published(self) -> None:
+    def test_a_draft_out_by_hand_is_marked_published_straight_from_the_drafts(self) -> None:
         write_post(self.content, CF, "bozze")
-        with self.assertRaisesRegex(
-            states.StateError, f"^{CF}: è in bozze/, il comando parte da approvati/$"
-        ):
-            states.mark_published(CF, self.content, self.git)
-        self.assertTrue((self.content / "bozze" / CF).is_dir())
+        move = states.mark_published(CF, self.content, self.git)
+        self.assertEqual(move, states.Move(self.content / "pubblicati" / CF, done=True))
+        self.assertFalse((self.content / "bozze" / CF).exists())
+        self.assertFalse((self.content / "approvati").exists())
 
     def test_a_missing_post_or_one_without_state_is_an_error(self) -> None:
         write_post(self.content, "prova")
-        for name in ("prova", CF):
-            with self.assertRaisesRegex(states.StateError, f"^{name}: non c'è in nessuno stato"):
-                states.approve(name, self.content, self.git)
+        for command in (states.approve, states.mark_published):
+            for name in ("prova", CF):
+                with self.assertRaisesRegex(
+                    states.StateError, f"^{name}: non c'è in nessuno stato"
+                ):
+                    command(name, self.content, self.git)
         self.assertTrue((self.content / "prova").is_dir())
 
 

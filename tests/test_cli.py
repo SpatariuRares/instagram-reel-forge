@@ -224,11 +224,12 @@ class StateCommandTest(unittest.TestCase):
         )
         self.assertTrue((self.content / "pubblicati/00000000001").is_dir())
 
-    def test_a_post_in_the_wrong_state_stops_with_the_reason(self) -> None:
+    def test_a_missing_post_stops_with_the_reason(self) -> None:
         with self.assertRaises(SystemExit) as stop:
-            self.run_command("mark-published", "00000000001")
-        self.assertEqual(
-            stop.exception.code, "00000000001: è in bozze/, il comando parte da approvati/"
+            self.run_command("mark-published", "00000000002")
+        self.assertTrue(
+            stop.exception.code.startswith("00000000002: non c'è in nessuno stato di "),
+            stop.exception.code,
         )
         self.assertTrue((self.content / "bozze/00000000001").is_dir())
 
