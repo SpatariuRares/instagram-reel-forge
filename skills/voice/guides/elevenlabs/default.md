@@ -1,19 +1,20 @@
 ---
-tags: none
+tags: performed
 ---
 
 # Script Guide: ElevenLabs, a model without its own guide
 
-Only `eleven_v3` has its own guide. Another ElevenLabs model may read the expressive tags aloud
-instead of performing them, so the tags are taken out of the text before it goes to the model.
+Only `eleven_v3` has its own guide. The `tags` text of `script.json` goes to the model as it is,
+but a model other than `eleven_v3` may read the expressive tags aloud instead of performing them.
 
 ## Tags
 
-- `tags` of `script.json` may still carry them (`[excited]`, `[thoughtful]`): the user approves
-  the intention, and the model gets the text without them.
-- To use the tags with this model, try it first with the bench in `bench.md` (step 3 of the
-  skill): if it performs them, the brand pack's own guide says so (`script_guide` in
-  `[elevenlabs]` of the voice settings, with `tags: performed`).
+- **Warning:** the tags (`[excited]`, `[thoughtful]`) may be read aloud. Listen to the first take
+  of every block, and check what Whisper hears: a tag said as a word is a take to redo.
+- Before a whole script with tags, try the model with the bench in `bench.md` (step 3 of the
+  skill). If it reads them, the brand pack's own guide takes them out (`script_guide` in
+  `[elevenlabs]` of the voice settings, with `tags: none`): the user still approves the intention
+  in `tags`, and the model gets the text without them.
 
 ## Pauses
 

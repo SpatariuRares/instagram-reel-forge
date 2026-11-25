@@ -247,11 +247,14 @@ class GuideTest(Folder):
             "elevenlabs": SETTINGS.replace(eleven, eleven + 'model = "eleven_multilingual_v2"\n'),
             "openai-compatible": SETTINGS,
         }
+        # ElevenLabs models get the tags as before the guides, with a warning in the guide;
+        # an OpenAI-compatible speech API gets none.
+        performed = {"elevenlabs": True, "openai-compatible": False}
         for provider, text in cases.items():
             with self.subTest(provider=provider):
                 found = speech_settings.load(project(self.root, text, provider))
                 self.assertEqual(found.guide.path, self.GUIDES / provider / "default.md")
-                self.assertFalse(found.guide.performed)
+                self.assertEqual(found.guide.performed, performed[provider])
 
     def test_the_brand_pack_s_guide_replaces_the_shipped_one(self) -> None:
         eleven = 'voice_id = "abc123"\n'
@@ -460,7 +463,7 @@ class SpeechTest(Folder):
         guide.write_text("---\ntags: none\n---\n")
         cases = {
             "eleven_v3, tags: performed": ("elevenlabs", SETTINGS, "text"),
-            "another model, tags: none": ("elevenlabs", other, "text"),
+            "another model, tags: performed": ("elevenlabs", other, "text"),
             "the brand pack's guide, tags: none": ("elevenlabs", ours, "text"),
             "openai-compatible, tags: none": ("openai-compatible", SETTINGS, "input"),
         }
@@ -472,7 +475,7 @@ class SpeechTest(Folder):
             sent,
             {
                 "eleven_v3, tags: performed": "[excited] Hello there.",
-                "another model, tags: none": "Hello there.",
+                "another model, tags: performed": "[excited] Hello there.",
                 "the brand pack's guide, tags: none": "Hello there.",
                 "openai-compatible, tags: none": "Hello there.",
             },
