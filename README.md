@@ -259,7 +259,11 @@ uv run ruff check . && uv run ruff format --check .
 claude plugin validate .   # the plugin manifest and the marketplace, when claude is installed
 ```
 
-The tests use no network and no HyperFrames. They run on the test project of this repo
+The tests use no network and no HyperFrames, except `tests/test_e2e.py`: the whole path of the
+example post with nothing mocked, from an empty folder to `reel.mp4`, the slides and the caption.
+It runs the real HyperFrames (npx downloads the pinned version the first time) and ffmpeg, so it
+is skipped where `npx`, `ffmpeg` or `ffprobe` are missing, like the CI; alone,
+`uv run python -m unittest tests.test_e2e`. The other tests run on the test project of this repo
 (`reelforge.toml` at the root, in Italian, with the brand pack of `tests/fixture/brand/`);
 `tests/test_language.py` composes the same examples in English. The reference test compares the
 example projects with the copy in `tests/riferimento/`: after an intended change of the assembly,
