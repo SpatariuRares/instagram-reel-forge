@@ -135,7 +135,9 @@ The command names of the first release still work as aliases: `riferimento` (ref
 
 The render needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version that the scripts of
 the format's `package.json` pin (`hyperframes@<version>`), never the latest, and stops if the pin
-is missing. A project that extends the command line
+is missing. The reel goes to the social level (-15 LUFS, peak at most -1 dBTP) and the render
+stops if it stays off; a silent reel (no music in the brand pack, only the sound effects) is not
+brought to a level, only its peak is checked. A project that extends the command line
 with its own commands imports only the public API, `reelforge.api` (`ready`, `options`, `run`, …):
 the rest of the package is internal.
 
