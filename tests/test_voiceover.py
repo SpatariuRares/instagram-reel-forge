@@ -94,7 +94,7 @@ class VoiceoverTest(unittest.TestCase):
             render.prepare("faro", self.content, self.out)
         return (self.out / "faro/reel/index.html").read_text()
 
-    def test_each_block_of_the_voice_sets_the_length_of_its_scene(self) -> None:
+    def test_each_script_block_sets_the_length_of_its_scene(self) -> None:
         self.voiced()
         source = self.prepare()
         # The cover until the second block, the first point until the third, the second point
@@ -103,16 +103,16 @@ class VoiceoverTest(unittest.TestCase):
         self.assertIn('data-start="2.5" data-duration="3.75"', source)
         self.assertIn('data-start="6.25" data-duration="3.55"', source)
 
-    def test_the_scenes_after_the_voice_keep_the_length_of_their_block(self) -> None:
+    def test_the_scenes_after_the_voiceover_keep_the_length_of_their_block(self) -> None:
         self.voiced()
         source = self.prepare()
-        # The closing starts where the voice ends and lasts its 3 seconds: the reel 12.8, the
+        # The closing starts where the voiceover ends and lasts its 3 seconds: the reel 12.8, the
         # music 13.
         self.assertRegex(source, r'id="end"[^>]*data-start="9.8" data-duration="3"')
         self.assertRegex(source, r'id="root"[^>]*data-duration="12.8"')
         self.assertEqual(self.music, [13])
 
-    def test_the_voice_is_a_track_of_its_own_and_the_music_plays_lower(self) -> None:
+    def test_the_voiceover_is_a_track_of_its_own_and_the_music_plays_lower(self) -> None:
         self.voiced()
         source = self.prepare()
         audio = re.search(r'<audio [^>]*id="voiceover"[^>]*></audio>', source)
@@ -125,14 +125,14 @@ class VoiceoverTest(unittest.TestCase):
         self.assertEqual(source.count(f'data-track-index="{track}"'), 1)
         self.assertRegex(source, r'id="bgm"[^>]*data-volume="0.3"')
 
-    def test_the_reel_project_has_its_copy_of_the_voice(self) -> None:
+    def test_the_reel_project_has_its_copy_of_voice_wav(self) -> None:
         self.voiced()
         self.prepare()
         copy = self.out / "faro/reel/assets/voice.wav"
         self.assertEqual(copy.read_bytes(), (self.voices / "voice.wav").read_bytes())
         self.assertFalse((self.out / "faro/carousel/assets/voice.wav").exists())
 
-    def test_one_file_of_the_voice_without_the_other_stops_naming_the_missing_one(self) -> None:
+    def test_one_file_of_the_voiceover_without_the_other_stops_naming_the_missing_one(self) -> None:
         for present, missing in (("voice.wav", "timings.json"), ("timings.json", "voice.wav")):
             with self.subTest(present=present):
                 self.voiced()
@@ -185,8 +185,8 @@ class VoiceoverTest(unittest.TestCase):
                 self.assertNotIn("\n", message)
                 self.assertFalse(self.out.exists())
 
-    def test_without_the_voice_the_reel_is_the_one_of_before(self) -> None:
-        # A reel prepared with a voice, then without: the same files as one that never had it.
+    def test_without_a_voiceover_the_reel_is_the_one_of_before(self) -> None:
+        # A reel prepared with a voiceover, then without: the same files as one that never had it.
         self.voiced()
         self.prepare()
         shutil.rmtree(self.voices)

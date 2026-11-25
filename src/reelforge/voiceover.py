@@ -5,6 +5,7 @@ becomes a track of the reel (compose.reel). A post without the two files has no 
 reel stays as it was."""
 
 import json
+import shutil
 import sys
 import tomllib
 import wave
@@ -14,14 +15,21 @@ from pathlib import Path
 from . import brand
 from .paths import post_folder
 
-# The voices folder of a post, and the names of the two files: those of the `voice` skill
-# (skills/voice/scripts/speech_settings.py), which `[files]` of the speech_voice settings of the
-# brand pack ([knowledge]) may change. `voice` is without the extension: voice.wav.
+# The voices folder of a post, and the brand pack's settings of the `voice` skill ([knowledge]),
+# whose `[files]` may rename the two files.
 FOLDER = "voices"
 KEY = "speech_voice"
-NAMES = {"voice": "voice", "timings": "timings.json"}
-# Where the reel project keeps its copy of voice.wav.
+# Where the reel project keeps its copy of voice.wav: with it the reel is voiced (place, voiced).
 ASSET = "assets/voice.wav"
+
+
+@dataclass(frozen=True)
+class FileNames:
+    """The names of the two files of a voiceover in the voices folder: those of the `voice` skill
+    (skills/voice/scripts/speech_settings.py) unless the settings rename them."""
+
+    wav: str = "voice.wav"
+    timings: str = "timings.json"
 
 
 @dataclass(frozen=True)
@@ -32,18 +40,29 @@ class Voiceover:
     seconds: float
     starts: tuple[float, ...]
 
+    def scene_ends(self) -> tuple[float, ...]:
+        """Where each voiced scene of the reel ends, on its time grid (hundredths of a second):
+        where the next script block starts, the last one where the voiceover ends."""
+        return tuple(round(end, 2) for end in (*self.starts[1:], self.seconds))
 
-def names() -> dict[str, str]:
+
+def file_names() -> FileNames:
     """The names of the two files: those `[files]` of the speech_voice settings of the brand pack
-    declares, the skill's for the others and without the settings."""
+    declares, the skill's for the others and without the settings. `[files]` gives the voice
+    without its extension: `voice` for voice.wav."""
+    default = FileNames()
     settings = brand.current().knowledge.get(KEY)
     if settings is None or not settings.is_file():
-        return dict(NAMES)
+        return default
     try:
         files = tomllib.loads(settings.read_text()).get("files", {})
     except tomllib.TOMLDecodeError as error:
         sys.exit(f"{settings}: not TOML ({error})")
-    return {name: files.get(name, default) for name, default in NAMES.items()}
+    voice = files.get("voice")
+    return FileNames(
+        wav=default.wav if voice is None else f"{voice}.wav",
+        timings=files.get("timings", default.timings),
+    )
 
 
 def found(cf: str, content: Path, scenes: int) -> Voiceover | None:
@@ -51,8 +70,8 @@ def found(cf: str, content: Path, scenes: int) -> Voiceover | None:
     `scenes` scenes; None without one. Stops if only one of the two files is there or if the
     script has more blocks than the reel scenes."""
     folder = post_folder(cf, content) / FOLDER
-    named = names()
-    wav, timings = folder / f"{named['voice']}.wav", folder / named["timings"]
+    names = file_names()
+    wav, timings = folder / names.wav, folder / names.timings
     if not wav.is_file() and not timings.is_file():
         return None
     for present, missing in ((wav, timings), (timings, wav)):
@@ -66,6 +85,19 @@ def found(cf: str, content: Path, scenes: int) -> Voiceover | None:
             " one script block per scene"
         )
     return Voiceover(wav, seconds, starts)
+
+
+def place(project: Path, voiceover: Voiceover | None) -> None:
+    """The copy of voice.wav in the reel project; without a voiceover, not even the copy of a
+    previous fill, which would make the render take the reel as voiced."""
+    (project / ASSET).unlink(missing_ok=True)
+    if voiceover:
+        shutil.copy(voiceover.wav, project / ASSET)
+
+
+def voiced(project: Path) -> bool:
+    """Whether the reel project has its copy of a voiceover (place)."""
+    return (project / ASSET).is_file()
 
 
 def length(wav: Path) -> float:

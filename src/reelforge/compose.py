@@ -72,14 +72,13 @@ def reel(
     page = (FORMATS / "reel/index.html").read_text()
     sounds = AUDIO.findall(page)
     page = AUDIO.sub("", page)
-    # Where each voiced scene ends, on the time grid of the reel (hundredths of a second).
-    ends = (
-        [round(end, 2) for end in (*voiceover.starts[1:], voiceover.seconds)] if voiceover else []
-    )
+    voiced_ends = voiceover.scene_ends() if voiceover else ()
     parts, starts, at = [], [], 0
     for n, scene in enumerate(scenes):
+        # The block of the catalog the scene picks; a voiced scene lasts as its script block.
         block = CATALOG[scene["kind"]]
-        seconds = round(ends[n] - at, 2) if n < len(ends) else block.seconds(scene, post)
+        voiced = n < len(voiced_ends)
+        seconds = round(voiced_ends[n] - at, 2) if voiced else block.seconds(scene, post)
         source = block.fill(part(scene, "reel"), scene, fill)
         source = TIMES.sub(f'data-start="{at:g}" data-duration="{seconds:g}"', source, count=1)
         offsets = block.sounds(seconds)

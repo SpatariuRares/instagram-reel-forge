@@ -92,11 +92,7 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
         if format == CAROUSEL:
             compose.carousel(project, post, slides)
         else:
-            # The voiceover, if the post has one (voiceover.found): without, not even the copy of
-            # a previous fill, which would make the render take the reel as voiced.
-            (project / voiceover.ASSET).unlink(missing_ok=True)
-            if spoken:
-                shutil.copy(spoken.wav, project / voiceover.ASSET)
+            voiceover.place(project, spoken)
             seconds = compose.reel(project, post, slides, model, spoken)
             music(project, cf, math.ceil(seconds))
         print(project)
@@ -200,8 +196,7 @@ def render_reel(project: Path, target: Path, label: str) -> None:
     silent reel (no music in the brand pack and no voiceover) keeps the level of its sound effects:
     only its peak is checked."""
     hyperframes(project, "render", "--output", str(target))
-    voiced = (project / voiceover.ASSET).is_file()
-    if not voiced and loudness.silent(project / "assets/music.mp3"):
+    if not voiceover.voiced(project) and loudness.silent(project / "assets/music.mp3"):
         level = loudness.problems(loudness.measure(target), music=False)
     else:
         level = loudness.problems(loudness.normalize(target))

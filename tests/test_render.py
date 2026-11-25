@@ -85,7 +85,7 @@ class ReelLevelTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "audio at -16.4 LUFS"):
             self.render_reel(False, Loudness(-16.4, -3.0))
 
-    def test_a_reel_with_a_voice_is_normalized_even_with_the_silent_music(self) -> None:
+    def test_a_reel_with_a_voiceover_is_normalized_even_with_the_silent_music(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             (project / "assets").mkdir()
