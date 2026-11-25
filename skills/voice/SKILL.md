@@ -1,6 +1,6 @@
 ---
 name: voice
-description: Make the presenter's voice for a reel or a video of a reelforge project (an Instagram page made with the instagram-reel-forge engine) - a script with expressive tags, synthesis with the project's Speech Provider (ElevenLabs or an OpenAI-compatible speech API) in the voice declared by the brand pack, a check with Whisper and by ear, then voice.wav and timings.json to align the video. Use when a reel needs the presenter's voice, to redo a line that sounds wrong, or to try a new voice model.
+description: Make the presenter's voice for a reel or a video of a reelforge project (an Instagram page made with the instagram-reel-forge engine) - a script with expressive tags, synthesis with the project's Speech Provider (ElevenLabs or an OpenAI-compatible speech API) in the voice declared by the brand pack, a check with Whisper and by ear, then voice.wav and timings.json to align the video. Use when a reel needs the presenter's voice, to redo a line that sounds wrong, or to try a new Speech Model.
 ---
 
 # Voice

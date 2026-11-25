@@ -1,4 +1,4 @@
-"""The settings of the presenter's synthetic voice: the file of the `speech_voice` key of the
+"""The settings of the presenter's voice: the file of the `speech_voice` key of the
 brand pack `[knowledge]` table, found through `reelforge info --json` from the project. The file
 is TOML; `skills/voice/speech-voice.toml` is the template with every field. Without the key, the
 file or a required field the skill stops with the reason: it never guesses a voice.

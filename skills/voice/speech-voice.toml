@@ -1,4 +1,4 @@
-# The synthetic voice of the presenter, for the `voice` skill of instagram-reel-forge. Copy this
+# The voice of the presenter, for the `voice` skill of instagram-reel-forge. Copy this
 # file into the project (for example brand/knowledge/speech-voice.toml) and declare it in the
 # [knowledge] table of brand.toml:
 #
