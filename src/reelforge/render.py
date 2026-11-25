@@ -55,10 +55,12 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
     content, out = _folders(content, out)
     post = composed(cf, content)
     model = model_of(post)
-    spoken = voiceover.found(cf, content)
+    scenes = model.reel(post)
+    # Before anything is written: a voiceover that does not fit the reel stops here.
+    spoken = voiceover.found(cf, content, len(scenes))
     # Without a presenter in the brand pack the blocks remove her (presenter.staged).
     presenter = brand.current().presenter
-    for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, model.reel(post))):
+    for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, scenes)):
         project = out / cf / format
         project.mkdir(parents=True, exist_ok=True)
         for name in PROJECT_FILES:

@@ -7,7 +7,6 @@ come in the content language (language.py)."""
 import html
 import json
 import re
-import sys
 import textwrap
 from pathlib import Path
 
@@ -66,13 +65,8 @@ def reel(
     then the music and the duration. The sounds go at the end, in the order of their tracks.
     With a `voiceover`, one script block per scene: each voiced scene lasts until the next
     script block starts, the last one until the voiceover ends; the scenes after it keep the
-    length of their block; stops if the voiceover has more script blocks than the reel scenes.
-    Returns the duration, for the music."""
-    if voiceover and len(voiceover.starts) > len(scenes):
-        sys.exit(
-            f"the voiceover has {len(voiceover.starts)} blocks and the reel {len(scenes)} scenes:"
-            " one script block per scene"
-        )
+    length of their block (voiceover.found sees that the script blocks are not more than the
+    scenes). Returns the duration, for the music."""
     used = blocks_of(scenes)
     fill = Fill("reel", project, post)
     page = (FORMATS / "reel/index.html").read_text()

@@ -144,15 +144,18 @@ class VoiceoverTest(unittest.TestCase):
                 self.assertIn("voiceover", message)
                 self.assertNotIn("\n", message)
 
-    def test_a_voice_with_more_blocks_than_scenes_stops_with_both_counts(self) -> None:
+    def test_more_script_blocks_than_scenes_stops_before_writing_with_both_counts(self) -> None:
         self.voiced(starts=(0, 1.5, 3, 4.5, 6))
         with self.assertRaises(SystemExit) as stop:
             self.prepare()
         message = str(stop.exception.code)
+        self.assertTrue(message.startswith("faro: "), message)
         self.assertIn("voiceover", message)
         self.assertRegex(message, r"\b5 blocks\b")
         self.assertRegex(message, r"\b4 scenes\b")
         self.assertNotIn("\n", message)
+        # Neither the carousel nor the copy of voice.wav: fill stops before it writes.
+        self.assertFalse(self.out.exists())
 
     def test_without_the_voice_the_reel_is_the_one_of_before(self) -> None:
         # A reel prepared with a voice, then without: the same files as one that never had it.

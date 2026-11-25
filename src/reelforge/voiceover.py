@@ -46,9 +46,10 @@ def names() -> dict[str, str]:
     return {name: files.get(name, default) for name, default in NAMES.items()}
 
 
-def found(cf: str, content: Path) -> Voiceover | None:
-    """The voiceover of the post `cf`, in the voices folder of its post folder; None without one.
-    Stops if only one of the two files is there."""
+def found(cf: str, content: Path, scenes: int) -> Voiceover | None:
+    """The voiceover of the post `cf`, in the voices folder of its post folder, for a reel of
+    `scenes` scenes; None without one. Stops if only one of the two files is there or if the
+    script has more blocks than the reel scenes."""
     folder = post_folder(cf, content) / FOLDER
     named = names()
     wav, timings = folder / f"{named['voice']}.wav", folder / named["timings"]
@@ -60,4 +61,9 @@ def found(cf: str, content: Path) -> Voiceover | None:
     with wave.open(str(wav)) as audio:
         seconds = audio.getnframes() / audio.getframerate()
     starts = tuple(float(block["start"]) for block in json.loads(timings.read_text()))
+    if len(starts) > scenes:
+        sys.exit(
+            f"{cf}: the voiceover has {len(starts)} blocks and the reel {scenes} scenes:"
+            " one script block per scene"
+        )
     return Voiceover(wav, seconds, starts)
