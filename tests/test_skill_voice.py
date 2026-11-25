@@ -572,6 +572,7 @@ class TranscriptionTest(Folder):
                 '[check.openai-compatible]\nurl = "http://127.0.0.1:1"\n', ""
             ),
             "no url": SETTINGS.replace('url = "http://127.0.0.1:1"\n', 'model = "small"\n'),
+            "empty url": SETTINGS.replace('url = "http://127.0.0.1:1"\n', 'url = ""\n'),
         }
         for case, settings in cases.items():
             with self.subTest(case=case):
@@ -581,6 +582,25 @@ class TranscriptionTest(Folder):
                 self.assertTrue(message.startswith("openai-compatible: no url in "), message)
                 self.assertIn("[check.openai-compatible] of ", message)
                 self.assertIn("speech-voice.toml", message)
+
+    def test_the_template_s_placeholder_url_stops(self) -> None:
+        settings = SETTINGS.replace('url = "http://127.0.0.1:1"\n', 'url = "<the server>"\n')
+        with self.assertRaises(SystemExit) as stop:
+            speech_settings.load(project(self.root, settings))
+        self.assertIn(
+            "[check.openai-compatible] url is still the template's placeholder", str(stop.exception)
+        )
+
+    def test_a_provider_section_that_is_not_a_table_stops(self) -> None:
+        settings = SETTINGS.replace(
+            '[check.openai-compatible]\nurl = "http://127.0.0.1:1"\n\n[check.same]\n',
+            '[check]\nopenai-compatible = "http://127.0.0.1:1"\n\n[check.same]\n',
+        )
+        with self.assertRaises(SystemExit) as stop:
+            speech_settings.load(project(self.root, settings))
+        message = str(stop.exception)
+        self.assertEqual(len(message.splitlines()), 1)
+        self.assertIn("speech-voice.toml: [check.openai-compatible] is not a table", message)
 
     def test_the_messages_name_the_provider(self) -> None:
         where = "openai-compatible /v1/audio/transcriptions"

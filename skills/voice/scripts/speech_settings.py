@@ -169,8 +169,9 @@ def _provider(project: dict, kind: str, adapters: dict, default: str) -> str:
 
 def _check(data: dict, provider: str, file: Path) -> Check:
     """The Transcription Provider with the settings of `[check.<provider>]`, if they have its
-    url; the spellings of `[check.same]`. The settings of the check directly in `[check]`
-    (FLAT_CHECK), from before the sections, stop the skill."""
+    url (an empty one is none); the spellings of `[check.same]`. The settings of the check
+    directly in `[check]` (FLAT_CHECK), from before the sections, and a `[check.<provider>]`
+    that is not a table stop the skill."""
     check = data.get("check", {})
     flat = [key for key in FLAT_CHECK if key in check]
     if flat:
@@ -178,9 +179,16 @@ def _check(data: dict, provider: str, file: Path) -> Check:
             f"{file}: {', '.join(flat)} directly in [check]: move them under [check.{provider}], "
             "the section of the Transcription Provider of the project"
         )
-    section = check.get(provider)
+    section = check.get(provider, {})
+    if not isinstance(section, dict):
+        raise SettingsError(
+            f"{file}: [check.{provider}] is not a table: the settings of the Transcription "
+            f"Provider {provider} (providers.transcription of reelforge.toml)"
+        )
+    url = section.get("url")
     transcription = None
-    if isinstance(section, dict) and "url" in section:
+    # An empty url is no url: the check is skipped, as without the key.
+    if url is not None and not (isinstance(url, str) and not url.strip()):
         adapter = TRANSCRIPTION_ADAPTERS[provider]
         transcription = _with_settings(adapter, section, file, f"check.{provider}")
     return Check(provider=provider, transcription=transcription, same=dict(check.get("same", {})))
