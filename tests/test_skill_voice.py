@@ -2,16 +2,19 @@
 `[knowledge].speech_voice`, where `synthetic` and the AI line are optional; the Speech Provider is
 the project's, with its settings in the section of its name; each adapter builds its request; the
 Script Guide is the model's, the provider's default or the brand pack's, and its `tags` flag
-decides whether the tags reach the model; the keys come from the environment or the project's
-.env files and are never printed; `lines` keeps the first seed that Whisper recognises, keeps the
-paid audio when Whisper does not answer, skips the blocks already made and writes the whole voice
-with the names of the settings.
+decides whether the tags reach the model; the Transcription Provider is the project's, with its
+settings in `[check.<provider>]`, optional, and its messages name it; the keys come from the
+environment or the project's .env files and are never printed; `lines` keeps the first seed that
+the Transcription Provider recognises, keeps the paid audio when it does not answer, skips the
+blocks already made and writes the whole voice with the names of the settings.
 
 The providers are replaced by fakes (`urllib.request.urlopen` for the adapters): no network, no
 credits. The audio steps need ffmpeg and are skipped without it."""
 
 import contextlib
 import dataclasses
+import email
+import email.policy
 import importlib
 import io
 import json
@@ -20,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import typing
 import unittest
 import urllib.error
 from pathlib import Path
@@ -47,7 +51,7 @@ voice = "nova"
 model = "tts-1"
 key_env = "OPENAI_TEST_KEY"
 
-[check]
+[check.openai-compatible]
 url = "http://127.0.0.1:1"
 
 [check.same]
@@ -227,7 +231,7 @@ class SettingsTest(Folder):
                     filled = filled.replace(old, new)
                 found = speech_settings.load(project(self.root, filled, provider))
                 self.assertEqual(found.provider, provider)
-                self.assertIsNone(found.check.url)
+                self.assertIsNone(found.check.transcription)
 
 
 class GuideTest(Folder):
@@ -487,6 +491,151 @@ class SpeechTest(Folder):
         self.assertIsNone(request.get_header("Authorization"))
 
 
+def form(request) -> dict[str, bytes]:
+    """The fields of a multipart request, by name, with the bytes of the take under `file`."""
+    head = f"Content-Type: {request.get_header('Content-type')}\r\n\r\n".encode()
+    message = email.message_from_bytes(head + request.data, policy=email.policy.HTTP)
+    return {
+        part.get_param("name", header="content-disposition"): part.get_payload(decode=True)
+        for part in message.iter_parts()
+    }
+
+
+class TranscriptionTest(Folder):
+    """The adapter of the Transcription Provider, with `urllib.request.urlopen` faked: no
+    network."""
+
+    def heard(
+        self, settings: str = SETTINGS, answers: list | None = None, keys: dict | None = None
+    ) -> tuple[str, list]:
+        """What the provider hears in one take, and the requests sent."""
+        sent = []
+        answers = [b'{"text": " Hello there. "}'] if answers is None else answers
+
+        def urlopen(request, timeout):
+            sent.append(request)
+            answer = answers.pop(0)
+            if isinstance(answer, BaseException):
+                raise answer
+            return Answer(answer)
+
+        found = speech_settings.load(project(self.root, settings))
+        audio = self.root / "take.wav"
+        audio.write_bytes(b"RIFF take")
+        with mock.patch.dict(os.environ, keys or {}), mock.patch("urllib.request.urlopen", urlopen):
+            text = speech_providers.transcribe(found, audio)
+        return text, sent
+
+    def test_the_transcription_provider_is_the_one_of_the_project(self) -> None:
+        @dataclasses.dataclass(frozen=True, kw_only=True)
+        class Other(speech_providers.OpenAICompatibleTranscription):
+            name: typing.ClassVar[str] = "other"
+
+        settings = SETTINGS + '[check.other]\nurl = "http://127.0.0.1:3"\nmodel = "tiny"\n'
+        info = project(self.root, settings)
+        info["providers"]["transcription"] = "other"
+        with mock.patch.dict(speech_providers.TRANSCRIPTION_ADAPTERS, {"other": Other}):
+            check = speech_settings.load(info).check
+        self.assertEqual(check.provider, "other")
+        self.assertEqual(check.transcription, Other(url="http://127.0.0.1:3", model="tiny"))
+        # A reelforge older than the [providers] table has the default.
+        del info["providers"]
+        check = speech_settings.load(info).check
+        self.assertEqual(check.provider, "openai-compatible")
+        self.assertEqual(check.transcription.url, "http://127.0.0.1:1")
+        info["providers"] = {"transcription": "nobody"}
+        with self.assertRaises(SystemExit) as stop:
+            speech_settings.load(info)
+        self.assertEqual(
+            str(stop.exception),
+            "providers.transcription is «nobody», but the voice skill knows only openai-compatible",
+        )
+
+    def test_settings_directly_in_check_say_to_move_them_under_the_provider(self) -> None:
+        old = SETTINGS.replace(
+            '[check.openai-compatible]\nurl = "http://127.0.0.1:1"\n',
+            '[check]\nurl = "http://127.0.0.1:1"\nkey_env = "CHECK_TEST_KEY"\n',
+        )
+        with self.assertRaises(SystemExit) as stop:
+            speech_settings.load(project(self.root, old))
+        message = str(stop.exception)
+        self.assertEqual(len(message.splitlines()), 1)
+        self.assertIn(
+            "speech-voice.toml: url, key_env directly in [check]: move them under "
+            "[check.openai-compatible], the section of the Transcription Provider of the project",
+            message,
+        )
+
+    def test_without_the_section_or_its_url_the_check_is_skipped(self) -> None:
+        cases = {
+            "no section": SETTINGS.replace(
+                '[check.openai-compatible]\nurl = "http://127.0.0.1:1"\n', ""
+            ),
+            "no url": SETTINGS.replace('url = "http://127.0.0.1:1"\n', 'model = "small"\n'),
+        }
+        for case, settings in cases.items():
+            with self.subTest(case=case):
+                with self.assertRaises(speech_providers.Unavailable) as skipped:
+                    self.heard(settings, answers=[])
+                message = str(skipped.exception)
+                self.assertTrue(message.startswith("openai-compatible: no url in "), message)
+                self.assertIn("[check.openai-compatible] of ", message)
+                self.assertIn("speech-voice.toml", message)
+
+    def test_the_messages_name_the_provider(self) -> None:
+        where = "openai-compatible /v1/audio/transcriptions"
+        busy = urllib.error.HTTPError("http://x", 503, "", None, io.BytesIO(b"busy"))
+        cases = {
+            "HTTP": ([busy], {}, f"{where}: HTTP 503 busy"),
+            "unreachable": (
+                [urllib.error.URLError("refused")],
+                {},
+                f"{where}: unreachable (refused)",
+            ),
+            "timeout": ([TimeoutError()], {}, f"{where}: no answer in 900 s"),
+        }
+        for case, (answers, keys, said) in cases.items():
+            with self.subTest(case=case):
+                with self.assertRaises(speech_providers.Unavailable) as off:
+                    self.heard(answers=answers, keys=keys)
+                self.assertEqual(str(off.exception), said)
+        settings = SETTINGS.replace(
+            'url = "http://127.0.0.1:1"\n', 'url = "http://127.0.0.1:1"\nkey_env = "CHECK_NONE"\n'
+        )
+        with self.assertRaises(speech_providers.Unavailable) as off:
+            self.heard(settings, answers=[])
+        self.assertEqual(
+            str(off.exception),
+            f"{where}: CHECK_NONE is missing from the environment and .env files",
+        )
+
+    def test_openai_compatible_posts_the_take_to_the_transcription_api(self) -> None:
+        text, [request] = self.heard()
+        self.assertEqual(text, "Hello there.")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.full_url, "http://127.0.0.1:1/v1/audio/transcriptions")
+        self.assertIsNone(request.get_header("Authorization"))  # no key_env, no key
+        self.assertEqual(
+            form(request),
+            {
+                "model": b"small",
+                "language": b"en",
+                "response_format": b"json",
+                "file": b"RIFF take",
+            },
+        )
+
+    def test_openai_compatible_sends_the_bearer_key_of_key_env(self) -> None:
+        settings = SETTINGS.replace(
+            'url = "http://127.0.0.1:1"\n',
+            'url = "http://127.0.0.1:1/"\nmodel = "large-v3"\nkey_env = "CHECK_TEST_KEY"\n',
+        )
+        _, [request] = self.heard(settings, keys={"CHECK_TEST_KEY": "check-key"})
+        self.assertEqual(request.full_url, "http://127.0.0.1:1/v1/audio/transcriptions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer check-key")
+        self.assertEqual(form(request)["model"], b"large-v3")
+
+
 class ShowTest(Folder):
     def shown(self, settings: str) -> str:
         out = io.StringIO()
@@ -504,6 +653,30 @@ class ShowTest(Folder):
         )
         self.assertNotIn("synthetic", printed)
         self.assertNotIn("None", printed)
+
+    def test_show_prints_the_transcription_provider_and_its_settings_never_the_keys(self) -> None:
+        settings = SETTINGS.replace(
+            'url = "http://127.0.0.1:1"\n',
+            'url = "http://127.0.0.1:1"\nkey_env = "CHECK_TEST_KEY"\n',
+        )
+        with mock.patch.dict(os.environ, {"CHECK_TEST_KEY": "s3cr3t-check"}):
+            printed = self.shown(settings)
+        self.assertIn(
+            "transcription: openai-compatible, url = http://127.0.0.1:1, model = small, "
+            "key $CHECK_TEST_KEY\n",
+            printed,
+        )
+        self.assertNotIn("s3cr3t", printed)
+        self.assertIn(
+            "transcription: openai-compatible, url = http://127.0.0.1:1, model = small, no key\n",
+            self.shown(SETTINGS),
+        )
+        skipped = self.shown(SETTINGS.replace('url = "http://127.0.0.1:1"\n', ""))
+        self.assertIn(
+            "transcription: openai-compatible, no url in [check.openai-compatible]: "
+            "the check is skipped\n",
+            skipped,
+        )
 
 
 class WordsTest(unittest.TestCase):
@@ -584,15 +757,17 @@ class LinesTest(Folder):
         self.assertEqual([t["text"] for t in timings], ["Hello there.", "Goodbye."])
         self.assertLess(timings[0]["end"], timings[1]["start"])
 
-    def test_without_whisper_the_first_take_is_kept_and_said(self) -> None:
+    def test_without_the_transcription_provider_the_first_take_is_kept_and_said(self) -> None:
         found = speech_settings.load(project(self.root))
 
         def off(*_):
-            raise speech_providers.Unavailable("server off")
+            raise speech_providers.Unavailable("openai-compatible: server off")
 
         printed = self.run_lines(found, off)
         self.assertEqual([seed for _, seed in self.calls], [1, 1])
-        self.assertIn("Whisper unavailable (server off)", printed)
+        self.assertIn(
+            "Transcription Provider unavailable (openai-compatible: server off): no check", printed
+        )
         self.assertTrue((self.folder / "voice.wav").is_file())
 
     def test_a_second_run_skips_the_blocks_already_made(self) -> None:

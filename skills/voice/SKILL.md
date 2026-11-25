@@ -1,15 +1,16 @@
 ---
 name: voice
-description: Make the presenter's voice for a reel or a video of a reelforge project (an Instagram page made with the instagram-reel-forge engine) - a script with expressive tags, synthesis with the project's Speech Provider (ElevenLabs or an OpenAI-compatible speech API) in the voice declared by the brand pack, a check with Whisper and by ear, then voice.wav and timings.json to align the video. Use when a reel needs the presenter's voice, to redo a line that sounds wrong, or to try a new Speech Model.
+description: Make the presenter's voice for a reel or a video of a reelforge project (an Instagram page made with the instagram-reel-forge engine) - a script with expressive tags, synthesis with the project's Speech Provider (ElevenLabs or an OpenAI-compatible speech API) in the voice declared by the brand pack, a check with the project's Transcription Provider and by ear, then voice.wav and timings.json to align the video. Use when a reel needs the presenter's voice, to redo a line that sounds wrong, or to try a new Speech Model.
 ---
 
 # Voice
 
-The voice of a reel is made by the project's **Speech Provider** and checked with **Whisper**.
-The provider comes from the project, `providers.speech` of `reelforge.toml` (`elevenlabs`, the
-default, or `openai-compatible`, any server with `POST /v1/audio/speech`); the voice belongs to
-the project too. The scripts are in `scripts/` next to this file; run them from the project root
-with a Python of at least 3.11:
+The voice of a reel is made by the project's **Speech Provider** and checked by its
+**Transcription Provider**. Both come from the project: `providers.speech` of `reelforge.toml`
+(`elevenlabs`, the default, or `openai-compatible`, any server with `POST /v1/audio/speech`) and
+`providers.transcription` (`openai-compatible`, any server with `POST /v1/audio/transcriptions`,
+for example a Whisper server); the voice belongs to the project too. The scripts are in
+`scripts/` next to this file; run them from the project root with a Python of at least 3.11:
 
 ```sh
 uv run --no-project --python '>=3.11' python <this skill>/scripts/voice.py <command> …
@@ -20,7 +21,8 @@ Below, `voice.py` stands for that line. Without arguments it prints its commands
 ## 0. The project and its voice
 
 `voice.py show` runs `reelforge info --json` and prints the voice of the project, its Speech
-Provider and the provider's settings. If it stops, relay its one line and stop:
+Provider and its Transcription Provider, each with its settings (only the names of the variables
+of the keys). If it stops, relay its one line and stop:
 
 - no `reelforge.toml` or a broken brand pack: the line of `reelforge info`;
 - no voice declared: the brand pack needs `speech_voice = "<file>"` in its `[knowledge]` table,
@@ -35,7 +37,13 @@ Provider and the provider's settings. If it stops, relay its one line and stop:
   Only the section of the project's provider is required;
 - a `script_guide` that does not exist, or a guide without `tags: performed` or `tags: none` in
   its front matter: the line names the file;
-- a `voice_id` at the top level: a file from before the sections; it goes under `[elevenlabs]`.
+- a `voice_id` at the top level: a file from before the sections; it goes under `[elevenlabs]`;
+- a `url`, `model` or `key_env` directly in `[check]`: a file from before the sections of the
+  check; they go under `[check.<provider>]`, the section of the project's Transcription Provider
+  (`providers.transcription`, `openai-compatible` by default).
+
+The check is optional: without `[check.<provider>]`, or without its `url`, the takes are not
+checked and `show` and `lines` say so; the audio is kept.
 
 `synthetic` and `ai_disclosure` are optional: the project declares them or turns them off, see
 "The voice is AI".
@@ -46,7 +54,8 @@ page's voice and tone) and `speech_notes` (the project's notes on its voice: nam
 that need a respelling, what went wrong before). Without them, go on with this method.
 
 The keys (the one the provider's `key_env` names, `ELEVENLABS_API_KEY` by default for
-ElevenLabs, and the Whisper one if `check.key_env` names it) are read only by
+ElevenLabs, and the Transcription Provider's one if `key_env` in `[check.<provider>]` names it)
+are read only by
 `scripts/speech_providers.py`, from the environment or the project's `.env.local` / `.env`. Never
 read, print or pass them yourself; if a command is blocked because it touches a secret, the user
 runs it (in Claude Code, with `!`).
@@ -76,18 +85,20 @@ settings' `[files]` may rename them (`voice.py show` prints them).
    read twice (on screen the short one, in the voice the one that completes it).
    Done when every scene of the reel has its block and the user approved the script.
 2. **Generate**: `voice.py lines <post>/voices/script.json <post>/voices`. Up to one attempt per
-   seed of the settings (each costs credits): it keeps the first that Whisper recognises
-   (`pass_ratio`, compared with the text without tags), otherwise the best. If Whisper does not
-   answer (no `check.url`, server off, no key, an error) it keeps the best already checked, or the
-   first attempt, and says so: paid audio is never lost. Run again, it skips the blocks that
-   already have `line-N.wav`; the Speech Provider is retried on rate limits and server errors,
-   and every retry or error line starts with its name. Done when
-   `voice.wav`, `voice.mp3`, `timings.json` exist and every block printed what Whisper heard.
+   seed of the settings (each costs credits): it keeps the first that the Transcription Provider
+   recognises (`pass_ratio`, compared with the text without tags), otherwise the best. If the
+   Transcription Provider does not answer (no `url` in `[check.<provider>]`, server off, no key,
+   an error) it keeps the best already checked, or the first attempt, and says so, naming the
+   provider: paid audio is never lost. Run again, it skips the blocks that already have
+   `line-N.wav`; the Speech Provider is retried on rate limits and server errors, and every retry
+   or error line starts with its name. Done when `voice.wav`, `voice.mp3`, `timings.json` exist
+   and every block printed what the Transcription Provider heard.
 3. **Read the transcripts** line by line: a word missing or extra, a name mangled. For each
    doubtful block: `voice.py take <post>/voices "<text>" 11 23 31`, then
    `voice.py pick <post>/voices <n> <take.mp3>` to put the good one in place.
-4. **The user's ear**: send `voice.mp3` to the user and ask about stress and tone. Whisper does
-   not hear stress and does not judge tone: the user decides. Done with their ok.
+4. **The user's ear**: send `voice.mp3` to the user and ask about stress and tone. The
+   Transcription Provider does not hear stress and does not judge tone: the user decides. Done
+   with their ok.
 5. **Align the video**: the engine does it. `reelforge fill` and `render` read `voice.wav` and
    `timings.json` from `voices/`: each scene lasts from the start of its block to the start of the
    next, the last voiced one until the voiceover ends, and the voiceover becomes a track of the reel
@@ -108,8 +119,8 @@ settings' `[files]` may rename them (`voice.py show` prints them).
   of the voice settings, relative to the voice file; a path that does not exist stops the skill.
 - **Stress and names**: the respellings are in the guide; note them in `speech_notes` if the
   project has one.
-- **Whisper's spellings**: a word Whisper always writes another way ("start-up" for
-  "startup") goes in `[check.same]` of the settings, not in the script.
+- **The Transcription Provider's spellings**: a word it always writes another way ("start-up"
+  for "startup") goes in `[check.same]` of the settings, not in the script.
 - **A new model** is tried with the bench in `bench.md` next to this file, against the current
   one, before switching.
 

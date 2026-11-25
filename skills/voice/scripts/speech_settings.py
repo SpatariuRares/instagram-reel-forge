@@ -8,6 +8,11 @@ settings are in the section of its name (`[elevenlabs]`, `[openai-compatible]`),
 of its adapter (speech_providers.SPEECH_ADAPTERS); only that section is required, the others wait
 for a change of provider.
 
+The Transcription Provider that checks the takes is the project's too
+(`providers.transcription`), with its settings in `[check.<provider>]` (the fields of its adapter
+in speech_providers.TRANSCRIPTION_ADAPTERS) and the spellings it may write in `[check.same]`. The
+check is optional: without the section, or without its `url`, it is skipped and the skill says so.
+
 The Script Guide says how to write the script for the provider and its model, and whether the
 model performs the tags (the `tags` flag of its front matter). The shipped ones are in
 `skills/voice/guides/<provider>/<model>.md`, or `default.md` for a model without its own; the
@@ -24,7 +29,13 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from speech_providers import SPEECH_ADAPTERS, ElevenLabs, SpeechAdapter
+from speech_providers import (
+    SPEECH_ADAPTERS,
+    TRANSCRIPTION_ADAPTERS,
+    ElevenLabs,
+    SpeechAdapter,
+    TranscriptionAdapter,
+)
 
 KEY = "speech_voice"
 TEMPLATE = Path(__file__).resolve().parent.parent / "speech-voice.toml"
@@ -49,16 +60,20 @@ class SettingsError(SystemExit):
 
 # The settings of ElevenLabs were top-level before the sections: they are not read there.
 TOP_LEVEL = tuple(setting.name for setting in dataclasses.fields(ElevenLabs))
+# The settings of the check were directly in [check] before its sections: they are not read there.
+FLAT_CHECK = ("url", "model", "key_env")
 
 
 @dataclass(frozen=True)
 class Check:
-    """Whisper, behind an OpenAI-compatible transcription API (`POST /v1/audio/transcriptions`)."""
+    """The check of the takes by the project's Transcription Provider, with the settings of
+    `[check.<provider>]`."""
 
-    url: str | None = None  # without, the check is skipped and the script says so
-    model: str = "small"
-    key_env: str | None = None  # the name of the variable with its key, if it wants one
-    # Spellings Whisper may write for the same word ("start-up" for "startup").
+    provider: str = "openai-compatible"
+    # Without the provider's section, or without its url, the check is skipped and the script
+    # says so.
+    transcription: TranscriptionAdapter | None = None
+    # Spellings the provider may write for the same word ("start-up" for "startup").
     same: dict[str, str] = field(default_factory=dict)
 
 
@@ -124,13 +139,51 @@ def _speech(data: dict, provider: str, file: Path) -> SpeechAdapter:
     section = data.get(provider)
     if not isinstance(section, dict):
         raise SettingsError(f"{file}: [{provider}] is missing: {why}")
-    adapter = SPEECH_ADAPTERS[provider]
+    return _with_settings(SPEECH_ADAPTERS[provider], section, file, provider)
+
+
+def _with_settings(
+    adapter: type, section: dict, file: Path, name: str
+) -> SpeechAdapter | TranscriptionAdapter:
+    """The adapter with the settings of its section `[name]`: the required ones, and the optional
+    ones the section has; the `what` of each says what is missing or wrong."""
     found = {}
     for setting in dataclasses.fields(adapter):
         if setting.default is dataclasses.MISSING or setting.name in section:
             what = setting.metadata["what"]
-            found[setting.name] = _text(section, setting.name, file, what, provider)
+            found[setting.name] = _text(section, setting.name, file, what, name)
     return adapter(**found)
+
+
+def _provider(project: dict, kind: str, adapters: dict, default: str) -> str:
+    """The project's Provider of a kind of work (`providers.<kind>` of `reelforge info --json`),
+    which must have an adapter. A reelforge older than the [providers] table has the default."""
+    provider = project.get("providers", {}).get(kind, default)
+    if provider not in adapters:
+        raise SettingsError(
+            f"providers.{kind} is «{provider}», but the voice skill knows only "
+            f"{', '.join(adapters)}"
+        )
+    return provider
+
+
+def _check(data: dict, provider: str, file: Path) -> Check:
+    """The Transcription Provider with the settings of `[check.<provider>]`, if they have its
+    url; the spellings of `[check.same]`. The settings of the check directly in `[check]`
+    (FLAT_CHECK), from before the sections, stop the skill."""
+    check = data.get("check", {})
+    flat = [key for key in FLAT_CHECK if key in check]
+    if flat:
+        raise SettingsError(
+            f"{file}: {', '.join(flat)} directly in [check]: move them under [check.{provider}], "
+            "the section of the Transcription Provider of the project"
+        )
+    section = check.get(provider)
+    transcription = None
+    if isinstance(section, dict) and "url" in section:
+        adapter = TRANSCRIPTION_ADAPTERS[provider]
+        transcription = _with_settings(adapter, section, file, f"check.{provider}")
+    return Check(provider=provider, transcription=transcription, same=dict(check.get("same", {})))
 
 
 def _moved(data: dict, provider: str, file: Path) -> None:
@@ -201,20 +254,14 @@ def load(project: dict) -> Voice:
     except tomllib.TOMLDecodeError as error:
         raise SettingsError(f"{file}: not TOML ({error})") from None
 
-    # A reelforge older than the [providers] table knows only ElevenLabs.
-    provider = project.get("providers", {}).get("speech", "elevenlabs")
-    if provider not in SPEECH_ADAPTERS:
-        raise SettingsError(
-            f"providers.speech is «{provider}», but the voice skill knows only "
-            f"{', '.join(SPEECH_ADAPTERS)}"
-        )
+    provider = _provider(project, "speech", SPEECH_ADAPTERS, "elevenlabs")
+    transcription = _provider(project, "transcription", TRANSCRIPTION_ADAPTERS, "openai-compatible")
     _moved(data, provider, file)
     speech = _speech(data, provider, file)
     disclosure = None
     if "ai_disclosure" in data:
         what = "the caption line that says the voice is AI, or no key to turn the check off"
         disclosure = _text(data, "ai_disclosure", file, what)
-    check = data.get("check", {})
     names = data.get("files", {})
     unknown = set(names) - set(NAMES)
     if unknown:
@@ -234,11 +281,6 @@ def load(project: dict) -> Voice:
         pass_ratio=float(data.get("pass_ratio", Voice.pass_ratio)),
         design=data.get("design"),
         synthetic=data.get("synthetic"),
-        check=Check(
-            url=check.get("url"),
-            model=check.get("model", Check.model),
-            key_env=check.get("key_env"),
-            same=dict(check.get("same", {})),
-        ),
+        check=_check(data, transcription, file),
         names={**NAMES, **names},
     )

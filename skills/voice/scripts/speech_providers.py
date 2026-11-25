@@ -1,8 +1,8 @@
 """The providers of the voice: the project's Speech Provider makes it (`speech`, with its adapter
-in SPEECH_ADAPTERS), Whisper checks it (`transcribe`). The keys come from the environment, or
-from the local environment files of the project (`.env.local`, `.env`, in its root and in the
-main checkout of its git repository); their value is never printed, and every message names only
-the variable."""
+in SPEECH_ADAPTERS), its Transcription Provider checks it (`transcribe`, with its adapter in
+TRANSCRIPTION_ADAPTERS). The keys come from the environment, or from the local environment files
+of the project (`.env.local`, `.env`, in its root and in the main checkout of its git
+repository); their value is never printed, and every message names only the variable."""
 
 from __future__ import annotations
 
@@ -31,13 +31,14 @@ TAG = re.compile(r"\[[^\]]*\]")
 
 
 class Unavailable(Exception):
-    """Whisper does not answer (no URL, no key, an error or a timeout): the check is skipped, and
-    the audio already paid to the Speech Provider is not lost."""
+    """The Transcription Provider does not answer (no url, no key, an error or a timeout): the
+    check is skipped, and the audio already paid to the Speech Provider is not lost. The message
+    names the provider."""
 
 
 def spoken(text: str) -> str:
-    """The text that is said, without the tags in brackets: what Whisper must hear, and what a
-    model that does not perform the tags gets."""
+    """The text that is said, without the tags in brackets: what the Transcription Provider must
+    hear, and what a model that does not perform the tags gets."""
     return " ".join(TAG.sub(" ", text).split())
 
 
@@ -217,32 +218,84 @@ def _multipart(fields: dict[str, str], file: Path) -> tuple[bytes, str]:
     return body, f"multipart/form-data; boundary={b}"
 
 
+@dataclass(frozen=True, kw_only=True)
+class TranscriptionAdapter(ABC):
+    """The adapter of one Transcription Provider: the settings of `[check.<its name>]` in the
+    voice file, and the request that sends it one take. Every adapter has the address of its
+    server, without which the check is skipped, and the variable with its key, if it wants one.
+    The `what` of the metadata of each setting says what it is, as for the Speech Providers."""
+
+    name: ClassVar[str]  # the name of the provider, and of its section under [check]
+    endpoint: ClassVar[str]  # the path of its API, which the messages name with the provider
+    url: str = field(metadata={"what": "the address of the server, without /v1"})
+    key_env: str | None = field(
+        default=None,
+        metadata={"what": "the name of the variable with its bearer key, if it wants one"},
+    )
+
+    @abstractmethod
+    def request(self, audio: Path, language: str, key: str | None) -> urllib.request.Request:
+        """The request for one take, with the key of the provider (None if its settings name no
+        variable)."""
+
+    @abstractmethod
+    def text(self, answer: bytes) -> str:
+        """What the provider heard, as plain text, from its answer."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class OpenAICompatibleTranscription(TranscriptionAdapter):
+    """A server with an OpenAI-compatible transcription API (`POST <url>/v1/audio/transcriptions`),
+    for example a Whisper server."""
+
+    name: ClassVar[str] = "openai-compatible"
+    endpoint: ClassVar[str] = "/v1/audio/transcriptions"
+    model: str = field(default="small", metadata={"what": "the transcription model of the server"})
+
+    def request(self, audio: Path, language: str, key: str | None) -> urllib.request.Request:
+        """A multipart form with the take, the model and the language; a bearer key only if the
+        settings name one."""
+        headers = {}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        body, headers["Content-Type"] = _multipart(
+            {"model": self.model, "language": language, "response_format": "json"}, audio
+        )
+        return urllib.request.Request(
+            self.url.rstrip("/") + self.endpoint, data=body, method="POST", headers=headers
+        )
+
+    def text(self, answer: bytes) -> str:
+        return json.loads(answer).get("text", "").strip()
+
+
+# The adapter of each Transcription Provider, by its name: `[check.<name>]` in the voice file.
+TRANSCRIPTION_ADAPTERS = {adapter.name: adapter for adapter in (OpenAICompatibleTranscription,)}
+
+
 def transcribe(voice: Voice, audio: Path, timeout: int = 900) -> str:
-    """What Whisper hears in the audio, as plain text."""
+    """What the Transcription Provider of the project hears in the audio, as plain text."""
     check = voice.check
-    if not check.url:
-        raise Unavailable(f"no check.url in {voice.file}")
-    headers = {}
-    if check.key_env:
-        key = secret(check.key_env, voice.root)
+    adapter = check.transcription
+    if adapter is None:
+        raise Unavailable(f"{check.provider}: no url in [check.{check.provider}] of {voice.file}")
+    where = f"{adapter.name} {adapter.endpoint}"
+    key = None
+    if adapter.key_env:
+        key = secret(adapter.key_env, voice.root)
         if not key:
-            raise Unavailable(f"{check.key_env} is missing from the environment and .env files")
-        headers["Authorization"] = "Bearer " + key
-    body, headers["Content-Type"] = _multipart(
-        {"model": check.model, "language": voice.language, "response_format": "json"}, audio
-    )
-    path = "/v1/audio/transcriptions"
-    req = urllib.request.Request(
-        check.url.rstrip("/") + path, data=body, method="POST", headers=headers
-    )
+            raise Unavailable(
+                f"{where}: {adapter.key_env} is missing from the environment and .env files"
+            )
+    req = adapter.request(audio, voice.language, key)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read()).get("text", "").strip()
+            return adapter.text(r.read())
     except urllib.error.HTTPError as e:
         raise Unavailable(
-            f"Whisper {path}: HTTP {e.code} {e.read()[:600].decode(errors='replace')}"
+            f"{where}: HTTP {e.code} {e.read()[:600].decode(errors='replace')}"
         ) from None
     except urllib.error.URLError as e:
-        raise Unavailable(str(e.reason)) from None
+        raise Unavailable(f"{where}: unreachable ({e.reason})") from None
     except TimeoutError:
-        raise Unavailable(f"Whisper {path}: no answer in {timeout} s") from None
+        raise Unavailable(f"{where}: no answer in {timeout} s") from None
