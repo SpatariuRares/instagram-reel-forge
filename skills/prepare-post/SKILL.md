@@ -118,7 +118,11 @@ image goes into the post only once approved. Reuse the approved images of `image
 the memes of `meme_library`) when one fits.
 
 When the reel has a spoken voice (the project's rules or the user ask for one), run the `voice`
-skill on the final texts: script, synthesis, the user's ear; its timings place the cuts.
+skill on the final texts: script, synthesis, the user's ear. Its script has one block per scene
+of the reel, in order (the closing block excluded). Once `voice.wav` and `timings.json` are in
+`voices/` of the post folder, `fill` and `render` align the reel on them: each scene lasts as long
+as its block, the voice becomes a track of the reel and the music plays lower under it. They stop
+if only one of the two files is there or if the voice has more blocks than the reel scenes.
 
 ## 6. Blocks and render
 

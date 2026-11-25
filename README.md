@@ -136,8 +136,16 @@ The command names of the first release still work as aliases: `riferimento` (ref
 The render needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version that the scripts of
 the format's `package.json` pin (`hyperframes@<version>`), never the latest, and stops if the pin
 is missing. The reel goes to the social level (-15 LUFS, peak at most -1 dBTP) and the render
-stops if it stays off; a silent reel (no music in the brand pack, only the sound effects) is not
-brought to a level, only its peak is checked. A project that extends the command line
+stops if it stays off; a silent reel (no music in the brand pack and no voice, only the sound
+effects) is not brought to a level, only its peak is checked.
+
+A post with the presenter's voice (`voice.wav` and `timings.json` in `voices/` of its folder,
+written by the `voice` skill; `[files]` of `speech_voice` may rename them) gets a reel aligned on
+it: one block of the script per scene, in order, each scene lasting from the start of its block to
+the start of the next, the last voiced one until the voice ends; the scenes after it (the closing)
+keep their length. The voice plays on its own track at full volume, the music lower under it.
+`fill` and `render` stop if only one of the two files is there or if the voice has more blocks
+than the reel scenes. Without the two files the reel is the same as before. A project that extends the command line
 with its own commands imports only the public API, `reelforge.api` (`ready`, `options`, `run`, …):
 the rest of the package is internal.
 

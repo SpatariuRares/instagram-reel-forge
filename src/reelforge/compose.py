@@ -7,6 +7,7 @@ come in the content language (language.py)."""
 import html
 import json
 import re
+import sys
 import textwrap
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from .models import Model
 from .paths import FORMATS
 from .presenter import staged
 from .rules import WIPE
+from .voice import ASSET, Track
 
 # Between apostrophes in hand-written pages, between quotes when the HyperFrames app saves them.
 VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
@@ -30,6 +32,13 @@ TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
 AUDIO = re.compile(r"[ \t]*<audio\b[^>]*></audio>\n?")
 OFFSET = re.compile(r'((?<![\w-])id="([^"]+)"[^>]*?data-start=")\+([\d.]+)"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
+VOLUME = re.compile(r'data-volume="[\d.]+"')
+# The presenter's voice, at full volume from the start of the reel, and the music under it.
+VOICE = (
+    '<audio id="voice" class="clip" data-start="0" data-duration="{seconds:g}"'
+    ' data-track-index="{track}" src="{src}" data-volume="1"></audio>\n'
+)
+UNDER_VOICE = 0.3
 CUT = FORMATS / "reel/cut.html"
 # Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
 STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
@@ -49,20 +58,32 @@ def carousel(project: Path, post: dict, slides: list[dict]) -> None:
     (project / "index.html").write_text(number_slides(with_variables(source, used, post)))
 
 
-def reel(project: Path, post: dict, scenes: list[dict], model: Model) -> float:
+def reel(
+    project: Path, post: dict, scenes: list[dict], model: Model, voice: Track | None = None
+) -> float:
     """The scenes of the reel one after the other, each as long as its block says, with its
     sounds at the right time and a cut (wipe and whoosh) at the start of each one after the first;
     then the music and the duration. The sounds go at the end, in the order of their tracks.
-    Returns the duration, for the music."""
+    With the presenter's `voice`, one block of it per scene: each voiced scene lasts until the
+    next block starts, the last one until the voice ends; the scenes after it keep the length of
+    their block; stops if the voice has more blocks than the reel scenes. Returns the duration,
+    for the music."""
+    if voice and len(voice.starts) > len(scenes):
+        sys.exit(
+            f"the voice has {len(voice.starts)} blocks and the reel {len(scenes)} scenes: one"
+            " block per scene"
+        )
     used = blocks_of(scenes)
     fill = Fill("reel", project, post)
     page = (FORMATS / "reel/index.html").read_text()
     sounds = AUDIO.findall(page)
     page = AUDIO.sub("", page)
+    # Where each voiced scene ends, on the time grid of the reel (hundredths of a second).
+    ends = [round(end, 2) for end in (*voice.starts[1:], voice.seconds)] if voice else []
     parts, starts, at = [], [], 0
-    for scene in scenes:
+    for n, scene in enumerate(scenes):
         block = CATALOG[scene["kind"]]
-        seconds = block.seconds(scene, post)
+        seconds = round(ends[n] - at, 2) if n < len(ends) else block.seconds(scene, post)
         source = block.fill(part(scene, "reel"), scene, fill)
         source = TIMES.sub(f'data-start="{at:g}" data-duration="{seconds:g}"', source, count=1)
         offsets = block.sounds(seconds)
@@ -91,6 +112,11 @@ def reel(project: Path, post: dict, scenes: list[dict], model: Model) -> float:
         f'data-track-index="{model.music_track}"',
         sounds[0].replace('data-duration="0"', f'data-duration="{at:g}"'),
     )
+    if voice:
+        # The voice on a track of its own, above all the others of the page.
+        sounds[0] = VOLUME.sub(f'data-volume="{UNDER_VOICE}"', sounds[0])
+        track = 1 + max(int(n) for n in TRACK.findall("".join([page, *parts, *sounds])))
+        sounds.append(VOICE.format(seconds=round(voice.seconds, 2), track=track, src=ASSET))
     sounds.sort(key=lambda sound: int(TRACK.search(sound)[1]))
     source = assemble("reel", used, parts + sounds, page)
     source = ROOT_DURATION.sub(lambda m: f'{m[1]}{at:g}"', with_variables(source, used, post))
