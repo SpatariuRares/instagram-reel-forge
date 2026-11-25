@@ -36,7 +36,6 @@ from pathlib import Path
 
 import speech_providers as providers
 import speech_settings as settings
-from speech_providers import spoken
 from speech_settings import Voice
 
 
@@ -52,7 +51,8 @@ def words(text: str, same: dict[str, str] | None = None) -> list[str]:
 def score(voice: Voice, got: str, text: str) -> float:
     """How much of the said text Whisper heard, from 0 to 1."""
     same = voice.check.same
-    return difflib.SequenceMatcher(None, words(got, same), words(spoken(text), same)).ratio()
+    said = words(providers.spoken(text), same)
+    return difflib.SequenceMatcher(None, words(got, same), said).ratio()
 
 
 def ffmpeg(*args: str) -> None:
@@ -114,9 +114,8 @@ def assemble(voice: Voice, folder: Path, script: dict) -> None:
         # absolute path: the ffmpeg concat reads relative ones from the list
         part = (folder / f"{names['line']}-{n}.wav").resolve()
         talk = seconds(part) - pause
-        times.append(
-            {"n": n, "text": spoken(text), "start": round(at, 3), "end": round(at + talk, 3)}
-        )
+        said = providers.spoken(text)
+        times.append({"n": n, "text": said, "start": round(at, 3), "end": round(at + talk, 3)})
         parts.append(part)
         at += talk + pause
     listing = folder / "lines.txt"

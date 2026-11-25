@@ -325,7 +325,7 @@ class SecretTest(Folder):
             self.assertIsNone(speech_providers.secret("VOICE_NOT_THERE", self.root))
 
     def test_a_missing_key_names_the_variable_only(self) -> None:
-        for provider in speech_settings.PROVIDERS:
+        for provider in speech_providers.SPEECH_ADAPTERS:
             with self.subTest(provider=provider):
                 found = speech_settings.load(project(self.root, speech=provider))
                 found = dataclasses.replace(
@@ -443,7 +443,7 @@ class SpeechTest(Folder):
         def error(code: int) -> urllib.error.HTTPError:
             return urllib.error.HTTPError("http://x", code, "", None, io.BytesIO(b"busy"))
 
-        for provider in speech_settings.PROVIDERS:
+        for provider in speech_providers.SPEECH_ADAPTERS:
             with self.subTest(provider=provider):
                 audio, sent, printed = self.spoken(provider, [error(503), b"mp3 audio"])
                 self.assertEqual((audio, len(sent)), (b"mp3 audio", 2))
@@ -508,7 +508,9 @@ class ShowTest(Folder):
 
 class WordsTest(unittest.TestCase):
     def test_tags_are_not_said(self) -> None:
-        self.assertEqual(voice.spoken("[excited] Hello! [short pause] Bye."), "Hello! Bye.")
+        self.assertEqual(
+            speech_providers.spoken("[excited] Hello! [short pause] Bye."), "Hello! Bye."
+        )
 
     def test_accents_case_and_same_spellings_do_not_count(self) -> None:
         same = {"start-up": "startup"}

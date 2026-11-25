@@ -1,8 +1,10 @@
-"""The providers of the voice: the project's Speech Provider makes it (`speech`, one adapter per
-provider in ADAPTERS), Whisper checks it (`transcribe`). The keys come from the environment, or
+"""The providers of the voice: the project's Speech Provider makes it (`speech`, with its adapter
+in SPEECH_ADAPTERS), Whisper checks it (`transcribe`). The keys come from the environment, or
 from the local environment files of the project (`.env.local`, `.env`, in its root and in the
 main checkout of its git repository); their value is never printed, and every message names only
 the variable."""
+
+from __future__ import annotations
 
 import json
 import os
@@ -12,9 +14,14 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar
 
-from speech_settings import Voice
+if TYPE_CHECKING:
+    # Only for the annotations: speech_settings reads the adapters of this module.
+    from speech_settings import Voice
 
 ELEVENLABS = "https://api.elevenlabs.io"
 # Rate limits and server errors are retried, with growing waits; the rest are not.
@@ -78,48 +85,94 @@ def _key(voice: Voice) -> str | None:
     )
 
 
-def _elevenlabs(voice: Voice, text: str, seed: int) -> urllib.request.Request:
-    """`POST /v1/text-to-speech/{voice_id}`: the model performs the tags, the seed picks a take."""
-    settings = voice.speech
-    return urllib.request.Request(
-        f"{ELEVENLABS}/v1/text-to-speech/{settings.voice_id}"
-        f"?output_format={settings.output_format}",
-        data=json.dumps(
-            {
-                "text": text,
-                "model_id": settings.model,
-                "language_code": voice.language,
-                "seed": seed,
-            }
-        ).encode(),
-        method="POST",
-        headers={"xi-api-key": _key(voice), "Content-Type": "application/json"},
+@dataclass(frozen=True, kw_only=True)
+class SpeechAdapter(ABC):
+    """The adapter of one Speech Provider: the settings of the section of its name in the voice
+    file, and the request for one block of the script. Every adapter has a Speech Model, which
+    picks the Script Guide, and the variable with its key, if it wants one. The `what` of the
+    metadata of each setting says what it is, for the line that says it is missing or wrong."""
+
+    name: ClassVar[str]  # the name of the provider, and of its section
+    model: str = field(metadata={"what": "the Speech Model"})
+    key_env: str | None = field(
+        default=None, metadata={"what": "the name of the variable with the key"}
     )
 
+    @abstractmethod
+    def request(
+        self, text: str, seed: int, language: str, key: str | None
+    ) -> urllib.request.Request:
+        """The request for one block of the script, with the key of the provider (None if its
+        settings name no variable)."""
 
-def _openai_compatible(voice: Voice, text: str, seed: int) -> urllib.request.Request:
-    """`POST <url>/v1/audio/speech`, with a bearer key only if the settings name one. The API has
-    no seed: every attempt is a new take, and the seed only names its file."""
-    settings = voice.speech
-    headers = {"Content-Type": "application/json"}
-    if key := _key(voice):
-        headers["Authorization"] = "Bearer " + key
-    body = {
-        "model": settings.model,
-        "voice": settings.voice,
-        "input": text,
-        "response_format": "mp3",
-    }
-    return urllib.request.Request(
-        settings.url.rstrip("/") + "/v1/audio/speech",
-        data=json.dumps(body).encode(),
-        method="POST",
-        headers=headers,
+
+@dataclass(frozen=True, kw_only=True)
+class ElevenLabs(SpeechAdapter):
+    """The voice at ElevenLabs (`POST /v1/text-to-speech/{voice_id}`)."""
+
+    name: ClassVar[str] = "elevenlabs"
+    voice_id: str = field(
+        metadata={"what": "the id of the voice at ElevenLabs (My Voices, or the API)"}
+    )
+    model: str = field(
+        default="eleven_v3",
+        metadata={"what": "the Speech Model at ElevenLabs (eleven_v3 performs the [tags])"},
+    )
+    output_format: str = field(
+        default="mp3_44100_128",
+        metadata={"what": "the audio format at ElevenLabs (mp3_44100_128 on the free plan)"},
+    )
+    key_env: str = field(
+        default="ELEVENLABS_API_KEY",
+        metadata={"what": "the name of the variable with the ElevenLabs key"},
     )
 
+    def request(
+        self, text: str, seed: int, language: str, key: str | None
+    ) -> urllib.request.Request:
+        """`POST /v1/text-to-speech/{voice_id}`: the seed picks a take."""
+        return urllib.request.Request(
+            f"{ELEVENLABS}/v1/text-to-speech/{self.voice_id}?output_format={self.output_format}",
+            data=json.dumps(
+                {"text": text, "model_id": self.model, "language_code": language, "seed": seed}
+            ).encode(),
+            method="POST",
+            headers={"xi-api-key": key, "Content-Type": "application/json"},
+        )
 
-# The request of each Speech Provider for one block of the script, by its name.
-ADAPTERS = {"elevenlabs": _elevenlabs, "openai-compatible": _openai_compatible}
+
+@dataclass(frozen=True, kw_only=True)
+class OpenAICompatible(SpeechAdapter):
+    """The voice behind an OpenAI-compatible speech API (`POST <url>/v1/audio/speech`)."""
+
+    name: ClassVar[str] = "openai-compatible"
+    url: str = field(metadata={"what": "the address of the server, without /v1"})
+    voice: str = field(metadata={"what": "the name of the voice on the server"})
+    model: str = field(metadata={"what": "the Speech Model of the server"})
+    key_env: str | None = field(
+        default=None,
+        metadata={"what": "the name of the variable with its bearer key, if it wants one"},
+    )
+
+    def request(
+        self, text: str, seed: int, language: str, key: str | None
+    ) -> urllib.request.Request:
+        """`POST <url>/v1/audio/speech`, with a bearer key only if the settings name one. The API
+        has no seed: every attempt is a new take, and the seed only names its file."""
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        body = {"model": self.model, "voice": self.voice, "input": text, "response_format": "mp3"}
+        return urllib.request.Request(
+            self.url.rstrip("/") + "/v1/audio/speech",
+            data=json.dumps(body).encode(),
+            method="POST",
+            headers=headers,
+        )
+
+
+# The adapter of each Speech Provider, by its name: the section of its settings in the voice file.
+SPEECH_ADAPTERS = {adapter.name: adapter for adapter in (ElevenLabs, OpenAICompatible)}
 
 
 def speech(voice: Voice, text: str, seed: int) -> bytes:
@@ -128,7 +181,7 @@ def speech(voice: Voice, text: str, seed: int) -> bytes:
     taken out, never read aloud. Rate limits and server errors are retried."""
     if not voice.guide.performed:
         text = spoken(text)
-    req = ADAPTERS[voice.provider](voice, text, seed)
+    req = voice.speech.request(text, seed, voice.language, _key(voice))
     for attempt in range(len(WAITS) + 1):
         try:
             with urllib.request.urlopen(req, timeout=180) as r:

@@ -4,8 +4,9 @@ is TOML; `skills/voice/speech-voice.toml` is the template with every field. With
 file or a required field the skill stops with the reason: it never guesses a voice.
 
 The Speech Provider is the project's (`providers.speech` of `reelforge info --json`). Its
-settings are in the section of its name (`[elevenlabs]`, `[openai-compatible]`); only that
-section is required, the others wait for a change of provider.
+settings are in the section of its name (`[elevenlabs]`, `[openai-compatible]`), with the fields
+of its adapter (speech_providers.SPEECH_ADAPTERS); only that section is required, the others wait
+for a change of provider.
 
 The Script Guide says how to write the script for the provider and its model, and whether the
 model performs the tags (the `tags` flag of its front matter). The shipped ones are in
@@ -22,6 +23,8 @@ import subprocess
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from speech_providers import SPEECH_ADAPTERS, ElevenLabs, SpeechAdapter
 
 KEY = "speech_voice"
 TEMPLATE = Path(__file__).resolve().parent.parent / "speech-voice.toml"
@@ -44,35 +47,8 @@ class SettingsError(SystemExit):
     """The project or its voice settings are missing or wrong: the message says what to do."""
 
 
-@dataclass(frozen=True)
-class ElevenLabs:
-    """The voice at ElevenLabs (`POST /v1/text-to-speech/{voice_id}`)."""
-
-    voice_id: str  # My Voices, or the API
-    model: str = "eleven_v3"  # performs the [tags] instead of reading them
-    output_format: str = "mp3_44100_128"  # the only one of the free plan
-    key_env: str = "ELEVENLABS_API_KEY"
-
-
-@dataclass(frozen=True)
-class OpenAICompatible:
-    """The voice behind an OpenAI-compatible speech API (`POST <url>/v1/audio/speech`)."""
-
-    url: str  # the address of the server, without /v1
-    voice: str
-    model: str
-    key_env: str | None = None  # the name of the variable with its bearer key, if it wants one
-
-
-# The settings of each Speech Provider, in the section of its name.
-PROVIDERS = {"elevenlabs": ElevenLabs, "openai-compatible": OpenAICompatible}
-# What each required setting is, for the line that says it is missing.
-WHAT = {
-    "voice_id": "the id of the voice at ElevenLabs",
-    "url": "the address of the server, without /v1",
-    "voice": "the name of the voice on the server",
-    "model": "the speech model of the server",
-}
+# The settings of ElevenLabs were top-level before the sections: they are not read there.
+TOP_LEVEL = tuple(setting.name for setting in dataclasses.fields(ElevenLabs))
 
 
 @dataclass(frozen=True)
@@ -100,8 +76,7 @@ class Voice:
     root: Path  # the project root, for the local environment files with the keys
     name: str
     language: str
-    provider: str  # the Speech Provider of the project, a key of PROVIDERS
-    speech: ElevenLabs | OpenAICompatible  # its settings, from the section of its name
+    speech: SpeechAdapter  # the Speech Provider of the project, with its section's settings
     guide: Guide  # the Script Guide of the provider and its model
     seeds: tuple[int, ...] = (7, 11, 23)
     pass_ratio: float = 0.93
@@ -110,6 +85,11 @@ class Voice:
     ai_disclosure: str | None = None  # the caption line that says the voice is AI, if any
     check: Check = field(default_factory=Check)
     names: dict[str, str] = field(default_factory=lambda: dict(NAMES))
+
+    @property
+    def provider(self) -> str:
+        """The name of the Speech Provider of the project: the one of its adapter, `speech`."""
+        return self.speech.name
 
 
 def info(cwd: Path | None = None) -> dict:
@@ -138,28 +118,29 @@ def _text(data: dict, key: str, where: Path, what: str, section: str | None = No
     return value.strip()
 
 
-def _speech(data: dict, provider: str, file: Path) -> ElevenLabs | OpenAICompatible:
-    """The settings of the Speech Provider, from the section of its name."""
+def _speech(data: dict, provider: str, file: Path) -> SpeechAdapter:
+    """The adapter of the Speech Provider, with the settings of the section of its name."""
     why = f"the settings of the Speech Provider {provider} (providers.speech of reelforge.toml)"
     section = data.get(provider)
     if not isinstance(section, dict):
         raise SettingsError(f"{file}: [{provider}] is missing: {why}")
+    adapter = SPEECH_ADAPTERS[provider]
     found = {}
-    for setting in dataclasses.fields(PROVIDERS[provider]):
+    for setting in dataclasses.fields(adapter):
         if setting.default is dataclasses.MISSING or setting.name in section:
-            what = WHAT.get(setting.name, why)
+            what = setting.metadata["what"]
             found[setting.name] = _text(section, setting.name, file, what, provider)
-    return PROVIDERS[provider](**found)
+    return adapter(**found)
 
 
 def _moved(data: dict, provider: str, file: Path) -> None:
-    """The settings of ElevenLabs were top-level before the sections: they are not read there. The
-    line says which of them go under the section of the project's provider, and which are not
-    settings of that provider at all."""
-    moved = [key for key in ("voice_id", "model", "output_format", "key_env") if key in data]
+    """The settings of ElevenLabs at the top level (TOP_LEVEL) stop the skill. The line says which
+    of them go under the section of the project's provider, and which are not settings of that
+    provider at all."""
+    moved = [key for key in data if key in TOP_LEVEL]
     if not moved:
         return
-    known = {setting.name for setting in dataclasses.fields(PROVIDERS[provider])}
+    known = {setting.name for setting in dataclasses.fields(SPEECH_ADAPTERS[provider])}
     ours = [key for key in moved if key in known]
     others = [key for key in moved if key not in known]
     said = []
@@ -185,12 +166,12 @@ def _guide(data: dict, provider: str, model: str, file: Path) -> Guide:
         path = GUIDES / provider / f"{model}.md"
         if not path.is_file():
             path = GUIDES / provider / "default.md"
-    return Guide(path=path, performed=_tags(path) == "performed")
+    return Guide(path=path, performed=_performed(path))
 
 
-def _tags(path: Path) -> str:
-    """The `tags` flag of the front matter of a guide (between two `---` lines at the top): it
-    says whether the model performs the tags, and it is never guessed."""
+def _performed(path: Path) -> bool:
+    """Whether the model performs the tags, from the `tags` flag of the front matter of a guide
+    (between two `---` lines at the top): `performed` or `none`, never guessed."""
     lines = [line.strip() for line in path.read_text().splitlines()]
     head = lines[1 : lines.index("---", 1)] if lines[:1] == ["---"] and "---" in lines[1:] else []
     flags = dict(line.split(":", 1) for line in head if ":" in line)
@@ -200,7 +181,7 @@ def _tags(path: Path) -> str:
             f"{path}: the front matter needs `tags: performed` (the model performs the tags) or "
             "`tags: none` (they are taken out of the text)"
         )
-    return tags
+    return tags == "performed"
 
 
 def load(project: dict) -> Voice:
@@ -222,10 +203,10 @@ def load(project: dict) -> Voice:
 
     # A reelforge older than the [providers] table knows only ElevenLabs.
     provider = project.get("providers", {}).get("speech", "elevenlabs")
-    if provider not in PROVIDERS:
+    if provider not in SPEECH_ADAPTERS:
         raise SettingsError(
             f"providers.speech is «{provider}», but the voice skill knows only "
-            f"{', '.join(PROVIDERS)}"
+            f"{', '.join(SPEECH_ADAPTERS)}"
         )
     _moved(data, provider, file)
     speech = _speech(data, provider, file)
@@ -247,7 +228,6 @@ def load(project: dict) -> Voice:
         name=_text(data, "name", file, "the name of the voice, as the provider shows it"),
         ai_disclosure=disclosure,
         language=data.get("language") or project["page"]["language"],
-        provider=provider,
         speech=speech,
         guide=_guide(data, provider, speech.model, file),
         seeds=seeds,
