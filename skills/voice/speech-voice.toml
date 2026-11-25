@@ -1,4 +1,4 @@
-# The synthetic voice of the presenter, for the `voice` skill of instagram-reel-forge. Copy this
+# The voice of the presenter, for the `voice` skill of instagram-reel-forge. Copy this
 # file into the project (for example brand/knowledge/speech-voice.toml) and declare it in the
 # [knowledge] table of brand.toml:
 #
@@ -7,24 +7,43 @@
 #
 # The keys are never written here: only the names of the variables that hold them.
 
-# Required. The voice as ElevenLabs shows it, and its id (My Voices, or the API).
+# Required. The voice as the Speech Provider shows it.
 name = "My Presenter"
-voice_id = "<the voice id>"
-# Required, and must be true: the voice is synthetic (made with Voice Design, or a provider's own
-# voice), never the clone of a real person.
+# Optional: whether the voice is synthetic (made with Voice Design, or a provider's own voice);
+# `voice.py show` prints it. Leave it out to declare nothing.
 synthetic = true
-# Required: the line every caption with this voice carries (check: `voice.py disclosure`).
+# Optional: the line every caption with this voice carries (check: `voice.py disclosure`).
+# Leave it out to turn the check off: `voice.py disclosure` then has nothing to check.
 ai_disclosure = "🎙️ The voice is AI-generated."
 # Optional: how the voice was made, for whoever asks where it comes from.
 design = "The Voice Design description the voice was generated from."
 
 # Optional, with their defaults.
+# language = "en"                  # default: page.language of reelforge.toml
+# seeds = [7, 11, 23]              # one attempt per seed, each costs credits; a provider without
+#                                  # seeds makes as many attempts, the seed only names the take
+# pass_ratio = 0.93                # how much of the text Whisper must hear
+
+# The settings of each Speech Provider, in the section of its name. Only the section of the
+# project's provider (providers.speech of reelforge.toml) is required; the other can stay, for a
+# change of provider.
+
+# ElevenLabs (POST /v1/text-to-speech/{voice_id}).
+[elevenlabs]
+voice_id = "<the voice id>"        # required: My Voices, or the API
 # model = "eleven_v3"              # performs the [tags] instead of reading them
 # output_format = "mp3_44100_128"  # the only one of the free plan
 # key_env = "ELEVENLABS_API_KEY"
-# language = "en"                  # default: page.language of reelforge.toml
-# seeds = [7, 11, 23]              # one attempt per seed, each costs credits
-# pass_ratio = 0.93                # how much of the text Whisper must hear
+# script_guide = "script-guide.md"  # the brand pack's Script Guide, relative to this file; it
+#                                   # replaces the shipped one (voice.py guide prints it)
+
+# A server with an OpenAI-compatible speech API (POST <url>/v1/audio/speech), an MP3 per block.
+[openai-compatible]
+url = "<the server address>"       # required, without /v1, for example http://127.0.0.1:8880
+voice = "<the voice>"              # required: the name of the voice on the server
+model = "tts-1"                    # required: the speech model of the server
+# key_env = "OPENAI_API_KEY"       # only if the server wants a bearer key
+# script_guide = "script-guide.md"  # the brand pack's Script Guide, relative to this file
 
 # Optional: Whisper, behind an OpenAI-compatible API (POST <url>/v1/audio/transcriptions).
 # Without `url` the check is skipped and the skill says so.

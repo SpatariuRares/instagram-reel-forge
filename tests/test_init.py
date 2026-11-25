@@ -284,6 +284,40 @@ class InfoTest(Project):
             },
         )
 
+    def test_info_shows_the_provider_of_each_kind(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            json.loads(done.stdout)["providers"],
+            {
+                "speech": "elevenlabs",
+                "transcription": "openai-compatible",
+                "images": "codex",
+                "renderer": "hyperframes",
+            },
+        )
+        settings = self.root / "reelforge.toml"
+        settings.write_text(settings.read_text() + '\n[providers]\nspeech = "openai-compatible"\n')
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["providers"]["speech"], "openai-compatible")
+        # The same, for people.
+        done = self.reelforge("info")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("provider speech: openai-compatible", done.stdout)
+        self.assertIn("provider renderer: hyperframes", done.stdout)
+        # A name the engine does not know stops the command with one line.
+        settings.write_text(settings.read_text().replace('"openai-compatible"', '"google"'))
+        done = self.reelforge("info", "--json")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(done.stdout, "")
+        self.assertEqual(
+            done.stderr,
+            f"{settings}: providers.speech is «google», but the engine knows only elevenlabs, "
+            "openai-compatible\n",
+        )
+
     def test_a_missing_knowledge_file_is_reported_and_info_still_answers(self) -> None:
         self.assertEqual(self.init_example().returncode, 0)
         pack = self.root / "brand/brand.toml"

@@ -25,9 +25,17 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     model = "startup"
     facts_command = ["python3", "facts.py"]  # optional: the source of the facts
 
-The post types are the only optional table: without it no type is declared and
-`reelforge facts` says so. Among the folders only `reference` is optional, the reference of the
-example projects (reference.py): without it, `reelforge reference` says it is missing.
+    [providers]                    # optional: the Provider of each kind of work
+    speech = "elevenlabs"          # or "openai-compatible"
+    transcription = "openai-compatible"
+    images = "codex"               # or "openai-compatible"
+    renderer = "hyperframes"
+
+The post types and the Providers are the only optional tables. Without post types no type is
+declared and `reelforge facts` says so. Without [providers], or without one of its kinds, the
+kind takes its default, the values above; an unknown kind or name stops with the accepted ones.
+Among the folders only `reference` is optional, the reference of the example projects
+(reference.py): without it, `reelforge reference` says it is missing.
 
 `page.language` is required: the engine writes some fixed texts into the posts (the swipe hint,
 the label of a source, default tags) and picks them in that language (language.py). There is no
@@ -62,6 +70,13 @@ STATES = {
     "approved": "the approved posts folder",
     "published": "the published posts folder",
 }
+# The Providers by kind of work: the names the engine knows, the default first.
+PROVIDERS = {
+    "speech": ("elevenlabs", "openai-compatible"),
+    "transcription": ("openai-compatible",),
+    "images": ("codex", "openai-compatible"),
+    "renderer": ("hyperframes",),
+}
 
 
 @dataclass(frozen=True)
@@ -93,6 +108,10 @@ class Config:
     post_types: dict[str, PostType] = field(default_factory=dict)
     # The versioned copy of the example projects (reference.py), if the project keeps one.
     reference: Path | None = None
+    # The Provider of each kind of work, by kind: every kind of PROVIDERS, in that order.
+    providers: dict[str, str] = field(
+        default_factory=lambda: {kind: names[0] for kind, names in PROVIDERS.items()}
+    )
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -175,7 +194,29 @@ def load(start: Path | None = None) -> Config:
         language=language,
         post_types=_post_types(file, data.get("post_types", {})),
         reference=file.parent / reference if reference is not None else None,
+        providers=_providers(file, data.get("providers", {})),
     )
+
+
+def _providers(file: Path, table: object) -> dict[str, str]:
+    """The Provider of each kind of work: the one of [providers], else the default."""
+    kinds = ", ".join(PROVIDERS)
+    if not isinstance(table, dict):
+        raise ConfigError(
+            f"{file}: providers is a table of Providers by kind: the kinds are {kinds}"
+        )
+    for kind, name in table.items():
+        if kind not in PROVIDERS:
+            raise ConfigError(
+                f"{file}: providers.{kind} is not a kind of Provider: the kinds are {kinds}"
+            )
+        names = PROVIDERS[kind]
+        if name not in names:
+            raise ConfigError(
+                f"{file}: providers.{kind} is «{name}», but the engine knows only "
+                f"{', '.join(names)}"
+            )
+    return {kind: table.get(kind, names[0]) for kind, names in PROVIDERS.items()}
 
 
 def _post_types(file: Path, table: object) -> dict[str, PostType]:

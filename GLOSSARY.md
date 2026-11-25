@@ -31,7 +31,7 @@ A setting of a Speech Provider: which of its models performs the script (for exa
 _Avoid_: voice model, provider
 
 **Voice**:
-The presenter's synthetic voice as one Speech Provider knows it; part of the brand's identity.
+The presenter's voice as one Speech Provider knows it; part of the brand's identity.
 _Avoid_: voice id, speaker
 
 **Voiceover**:

@@ -1,7 +1,7 @@
 """`reelforge info`: the resolved project, for people and for the skills of the plugin. A skill
 calls `reelforge info --json` instead of guessing paths: the configuration root, the folders
-and the states, the page, the post types, the brand pack and the project files of its
-`[knowledge]` table, all as absolute paths.
+and the states, the page, the post types, the Provider of each kind of work, the brand pack and
+the project files of its `[knowledge]` table, all paths absolute.
 
     {
       "info_version": 1,
@@ -13,6 +13,8 @@ and the states, the page, the post types, the brand pack and the project files o
       "states": {"drafts": {"name": "drafts", "path": "/abs/content/drafts"}, …},
       "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel"]},
       "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
+      "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
+                    "images": "codex", "renderer": "hyperframes"},
       "brand": {"name": "…", "file": "/abs/brand/brand.toml", "voice": "/abs/brand/voice.md",
                 "presenter": false},
       "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …}
@@ -78,6 +80,7 @@ def describe() -> dict:
             }
             for name, declared in config.post_types.items()
         },
+        "providers": dict(config.providers),
         "brand": {
             "name": pack.name,
             "file": str(pack.folder / brand.FILE),
@@ -112,6 +115,7 @@ def text(found: dict) -> str:
             f"{' '.join(declared['facts_command']) if declared['facts_command'] else 'nothing'}"
             for name, declared in found["post_types"].items()
         ),
+        *(f"provider {kind}: {name}" for kind, name in found["providers"].items()),
         f"brand pack: {found['brand']['name']}, {found['brand']['file']}"
         f"{', with a presenter' if found['brand']['presenter'] else ', no presenter'}",
         *(f"knowledge {key}: {entry['path']}" for key, entry in found["knowledge"].items()),

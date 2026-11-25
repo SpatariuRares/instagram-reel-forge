@@ -359,3 +359,78 @@ class PostTypesTest(ProjectTest):
         self.assertEqual(set(types), {"spiegazione"})
         self.assertEqual(types["spiegazione"].model, "spiegazione")
         self.assertIsNone(types["spiegazione"].facts_command)
+
+
+# The Providers a project gets when it chooses none.
+DEFAULT_PROVIDERS = {
+    "speech": "elevenlabs",
+    "transcription": "openai-compatible",
+    "images": "codex",
+    "renderer": "hyperframes",
+}
+
+
+class ProvidersTest(ProjectTest):
+    """The Providers: one per kind of work, from the optional [providers] table."""
+
+    def test_without_the_table_or_a_kind_each_kind_takes_its_default(self) -> None:
+        self.write_config()
+        self.assertEqual(load(self.inside).providers, DEFAULT_PROVIDERS)
+        self.write_config(VALID + '\n[providers]\nimages = "openai-compatible"\n')
+        self.assertEqual(
+            load(self.inside).providers, {**DEFAULT_PROVIDERS, "images": "openai-compatible"}
+        )
+
+    def test_the_table_chooses_the_provider_of_each_kind(self) -> None:
+        self.write_config(
+            VALID
+            + textwrap.dedent(
+                """
+                [providers]
+                speech = "openai-compatible"
+                transcription = "openai-compatible"
+                images = "openai-compatible"
+                renderer = "hyperframes"
+                """
+            )
+        )
+        self.assertEqual(
+            load(self.inside).providers,
+            {
+                "speech": "openai-compatible",
+                "transcription": "openai-compatible",
+                "images": "openai-compatible",
+                "renderer": "hyperframes",
+            },
+        )
+
+    def test_an_unknown_kind_is_refused_with_the_known_kinds(self) -> None:
+        self.write_config(VALID + '\n[providers]\nvideo = "hyperframes"\n')
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        self.assertEqual(
+            str(error.exception),
+            f"{self.root / 'reelforge.toml'}: providers.video is not a kind of Provider: the "
+            "kinds are speech, transcription, images, renderer",
+        )
+        # A value in place of the table has no kinds either.
+        self.write_config('providers = "elevenlabs"\n' + VALID)
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        self.assertEqual(
+            str(error.exception),
+            f"{self.root / 'reelforge.toml'}: providers is a table of Providers by kind: the "
+            "kinds are speech, transcription, images, renderer",
+        )
+
+    def test_an_unknown_name_is_refused_with_the_names_of_its_kind(self) -> None:
+        for written, shown in (('"google"', "google"), ("3", "3")):
+            with self.subTest(value=written):
+                self.write_config(VALID + f"\n[providers]\nspeech = {written}\n")
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertEqual(
+                    str(error.exception),
+                    f"{self.root / 'reelforge.toml'}: providers.speech is «{shown}», but the "
+                    "engine knows only elevenlabs, openai-compatible",
+                )

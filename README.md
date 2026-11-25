@@ -45,9 +45,21 @@ formats = ["reel", "carousel", "image"]
 [post_types.explainer]          # optional: the post types
 model = "spiegazione"
 # facts_command = ["python3", "facts.py"]  # optional: writes the facts as JSON on stdout
+
+[providers]                     # optional: the service that does each kind of work
+speech = "elevenlabs"           # or "openai-compatible"
+transcription = "openai-compatible"
+images = "codex"                # or "openai-compatible"
+renderer = "hyperframes"
 ```
 
 All the fields, with the allowed values: `src/reelforge/config.py`.
+
+The `[providers]` table chooses one Provider per kind of work. Without the table, or without one
+of its kinds, the kind takes the default shown above, so a project that never wrote it keeps
+working. An unknown kind or name stops every command with one line naming the key and the
+accepted values. `reelforge info` prints the resolved Providers, and `reelforge info --json` has
+them under `"providers"` (`{"speech": "elevenlabs", …}`): the skills read them from there.
 
 ### The content language
 
@@ -206,6 +218,8 @@ brand pack) the skill stops and shows its one line.
              "published": {"name": "published", "path": "/home/me/my-page/content/published"}},
   "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"]},
   "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
+  "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
+                "images": "codex", "renderer": "hyperframes"},
   "brand": {"name": "Plain Money", "file": "/home/me/my-page/brand/brand.toml",
             "voice": "/home/me/my-page/brand/voice.md", "presenter": false},
   "knowledge": {"voice": {"path": "/home/me/my-page/brand/voice.md", "exists": true},
@@ -241,7 +255,7 @@ skills and agents of the plugin that read them (*writes*: the skill also writes 
 | `reel_calibration` | reference reels already judged, with why they pass or must be redone | `reel-critic` |
 | `direction_decisions` | the direction proposals the user accepted or rejected, and why | `director`, `prepare-post` (*writes*) |
 | `accounts` | the accounts watched for the swipe file, with the date of the last study | `viral` |
-| `speech_voice` | the presenter's synthetic voice settings, TOML (`skills/voice/speech-voice.toml`) | `voice` |
+| `speech_voice` | the presenter's voice settings, TOML, with one section per Speech Provider (`[elevenlabs]`, `[openai-compatible]`); only the section of `providers.speech` is required; `script_guide` in a section names the brand pack's own Script Guide, which replaces the one shipped in `skills/voice/guides/` (`skills/voice/speech-voice.toml`) | `voice` |
 | `speech_notes` | notes on the spoken voice: respellings, names kept on screen | `voice` (*writes*) |
 | `speech_bench` | the test sentences for a new speech model, one per line with a code | `voice` |
 

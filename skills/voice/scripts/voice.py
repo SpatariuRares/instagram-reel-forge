@@ -1,6 +1,7 @@
-"""The presenter's voice for a reel: ElevenLabs with the voice of the brand pack (the file of
-`[knowledge].speech_voice`, speech_settings.py), checked with Whisper. Run it from the project,
-with a Python of at least 3.11 (`uv run --no-project --python '>=3.11' python voice.py …`).
+"""The presenter's voice for a reel: the project's Speech Provider (`providers.speech` of
+reelforge.toml) with the voice of the brand pack (the file of `[knowledge].speech_voice`,
+speech_settings.py), checked with Whisper. Run it from the project, with a Python of at least
+3.11 (`uv run --no-project --python '>=3.11' python voice.py …`).
 
 voice.py lines <script.json> <folder>        one block per line of the script, with its pause
                                              after; every block is transcribed by Whisper and made
@@ -12,13 +13,19 @@ voice.py take <folder> "<text>" [seeds…]     variants of one sentence in <fold
 voice.py pick <folder> <n> <take.mp3>        block n becomes that take; voice.wav and timings.json
                                              are assembled again
 voice.py phrases <folder> [offset]           the spans of speech (silencedetect), to align the video
-voice.py disclosure <caption.txt>            the caption says the voice is AI (ai_disclosure)
-voice.py show                                the voice of the project, without the keys
+voice.py disclosure <caption.txt>            the caption says the voice is AI (ai_disclosure);
+                                             without ai_disclosure, nothing to check
+voice.py show                                the voice of the project and its Speech Provider with
+                                             its settings, without the keys
+voice.py guide                               the Script Guide in use, its path and its content: how
+                                             to write the script for the provider and its model
 
 script.json: {"tags": [...], "pauses": [...]}. `tags` is the script with the intention of every
-sentence ([excited], [short pause]…) and goes to the model as it is; Whisper is compared with the
+sentence ([excited], [short pause]…); it goes to the model as it is when the Script Guide says the
+model performs the tags (`tags: performed`), without them otherwise. Whisper is compared with the
 text without tags. The file names are those of `[files]` in the settings (speech_settings.NAMES)."""
 
+import dataclasses
 import difflib
 import json
 import re
@@ -30,13 +37,6 @@ from pathlib import Path
 import speech_providers as providers
 import speech_settings as settings
 from speech_settings import Voice
-
-TAG = re.compile(r"\[[^\]]*\]")
-
-
-def spoken(text: str) -> str:
-    """The text that is said, without the tags in brackets: what Whisper must hear."""
-    return " ".join(TAG.sub(" ", text).split())
 
 
 def words(text: str, same: dict[str, str] | None = None) -> list[str]:
@@ -51,7 +51,8 @@ def words(text: str, same: dict[str, str] | None = None) -> list[str]:
 def score(voice: Voice, got: str, text: str) -> float:
     """How much of the said text Whisper heard, from 0 to 1."""
     same = voice.check.same
-    return difflib.SequenceMatcher(None, words(got, same), words(spoken(text), same)).ratio()
+    said = words(providers.spoken(text), same)
+    return difflib.SequenceMatcher(None, words(got, same), said).ratio()
 
 
 def ffmpeg(*args: str) -> None:
@@ -113,9 +114,8 @@ def assemble(voice: Voice, folder: Path, script: dict) -> None:
         # absolute path: the ffmpeg concat reads relative ones from the list
         part = (folder / f"{names['line']}-{n}.wav").resolve()
         talk = seconds(part) - pause
-        times.append(
-            {"n": n, "text": spoken(text), "start": round(at, 3), "end": round(at + talk, 3)}
-        )
+        said = providers.spoken(text)
+        times.append({"n": n, "text": said, "start": round(at, 3), "end": round(at + talk, 3)})
         parts.append(part)
         at += talk + pause
     listing = folder / "lines.txt"
@@ -195,7 +195,11 @@ def phrases(voice: Voice, folder: str, offset: str = "0") -> None:
 
 
 def disclosure(voice: Voice, caption: str) -> None:
-    """Exit 1 if the caption does not say that the voice is AI."""
+    """Exit 1 if the caption does not say that the voice is AI. Without an `ai_disclosure` in the
+    settings there is nothing to check: it says so and exits 0."""
+    if voice.ai_disclosure is None:
+        print(f"{caption}: no ai_disclosure in the voice settings, no disclosure to check")
+        return
     if voice.ai_disclosure not in Path(caption).read_text():
         raise SystemExit(f"{caption}: the caption must say «{voice.ai_disclosure}» (ai_disclosure)")
     print(f"{caption}: says the voice is AI")
@@ -203,10 +207,19 @@ def disclosure(voice: Voice, caption: str) -> None:
 
 def show(voice: Voice) -> None:
     """The voice of the project: the settings, never the keys (only their variable names)."""
-    print(f"voice: {voice.name} ({voice.voice_id}), {voice.model}, language {voice.language}")
+    print(f"voice: {voice.name}, language {voice.language}")
+    speech = dataclasses.asdict(voice.speech)
+    key = speech.pop("key_env")
+    print(
+        f"provider: {voice.provider}, "
+        + ", ".join(f"{k} = {v}" for k, v in speech.items())
+        + (f", key ${key}" if key else ", no key")
+    )
     print(f"settings: {voice.file}")
-    print(f"synthetic, captions say: {voice.ai_disclosure}")
-    print(f"key: ${voice.key_env}")
+    if voice.synthetic is not None:
+        print(f"synthetic: {str(voice.synthetic).lower()}")
+    if voice.ai_disclosure is not None:
+        print(f"captions say: {voice.ai_disclosure}")
     print(f"seeds {list(voice.seeds)}, pass at {voice.pass_ratio}")
     check = voice.check
     print(
@@ -218,6 +231,13 @@ def show(voice: Voice) -> None:
     print("files: " + ", ".join(f"{k} = {v}" for k, v in voice.names.items()))
 
 
+def guide(voice: Voice) -> None:
+    """The Script Guide in use: the shipped one of the provider and its model, or the brand
+    pack's own (`script_guide`)."""
+    print(f"guide: {voice.guide.path}")
+    print(voice.guide.path.read_text(), end="")
+
+
 COMMANDS = {
     "lines": lines,
     "take": take,
@@ -225,6 +245,7 @@ COMMANDS = {
     "phrases": phrases,
     "disclosure": disclosure,
     "show": show,
+    "guide": guide,
 }
 
 

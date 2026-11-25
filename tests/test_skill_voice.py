@@ -1,11 +1,14 @@
 """The scripts of the `voice` skill (skills/voice/scripts/, #419): the voice comes from the file of
-`[knowledge].speech_voice` and must be declared synthetic with its AI line; the keys come from the
-environment or the project's .env files and are never printed; `lines` keeps the first seed that
-Whisper recognises, keeps the paid audio when Whisper does not answer, skips the blocks already
-made and writes the whole voice with the names of the settings.
+`[knowledge].speech_voice`, where `synthetic` and the AI line are optional; the Speech Provider is
+the project's, with its settings in the section of its name; each adapter builds its request; the
+Script Guide is the model's, the provider's default or the brand pack's, and its `tags` flag
+decides whether the tags reach the model; the keys come from the environment or the project's
+.env files and are never printed; `lines` keeps the first seed that Whisper recognises, keeps the
+paid audio when Whisper does not answer, skips the blocks already made and writes the whole voice
+with the names of the settings.
 
-The providers are replaced by fakes: no network, no credits. The audio steps need ffmpeg and are
-skipped without it."""
+The providers are replaced by fakes (`urllib.request.urlopen` for the adapters): no network, no
+credits. The audio steps need ffmpeg and are skipped without it."""
 
 import contextlib
 import dataclasses
@@ -18,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -30,10 +34,18 @@ voice = importlib.import_module("voice")
 
 SETTINGS = """
 name = "Test Voice"
-voice_id = "abc123"
 synthetic = true
 ai_disclosure = "The voice is AI-generated."
 seeds = [1, 2, 3]
+
+[elevenlabs]
+voice_id = "abc123"
+
+[openai-compatible]
+url = "http://127.0.0.1:2/"
+voice = "nova"
+model = "tts-1"
+key_env = "OPENAI_TEST_KEY"
 
 [check]
 url = "http://127.0.0.1:1"
@@ -43,8 +55,9 @@ url = "http://127.0.0.1:1"
 """
 
 
-def project(root: Path, settings: str | None = SETTINGS) -> dict:
-    """The `reelforge info --json` of a project with the voice settings `settings`."""
+def project(root: Path, settings: str | None = SETTINGS, speech: str = "elevenlabs") -> dict:
+    """The `reelforge info --json` of a project with the voice settings `settings`, made by the
+    Speech Provider `speech`."""
     file = root / "brand" / "knowledge" / "speech-voice.toml"
     if settings is not None:
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -52,6 +65,7 @@ def project(root: Path, settings: str | None = SETTINGS) -> dict:
     return {
         "root": str(root),
         "page": {"language": "en"},
+        "providers": {"speech": speech, "transcription": "openai-compatible"},
         "brand": {"file": str(root / "brand" / "brand.toml")},
         "knowledge": {"speech_voice": {"path": str(file), "exists": file.exists()}},
     }
@@ -67,13 +81,90 @@ class Folder(unittest.TestCase):
 class SettingsTest(Folder):
     def test_the_voice_comes_from_the_knowledge_file_with_defaults(self) -> None:
         found = speech_settings.load(project(self.root))
-        self.assertEqual((found.name, found.voice_id), ("Test Voice", "abc123"))
+        self.assertEqual(found.name, "Test Voice")
         self.assertEqual(found.language, "en")
-        self.assertEqual(found.model, "eleven_v3")
-        self.assertEqual(found.key_env, "ELEVENLABS_API_KEY")
+        self.assertEqual(found.provider, "elevenlabs")
+        self.assertEqual(
+            dataclasses.asdict(found.speech),
+            {
+                "voice_id": "abc123",
+                "model": "eleven_v3",
+                "output_format": "mp3_44100_128",
+                "key_env": "ELEVENLABS_API_KEY",
+            },
+        )
         self.assertEqual(found.seeds, (1, 2, 3))
         self.assertEqual(found.check.same, {"start-up": "startup"})
         self.assertEqual(found.names, speech_settings.NAMES)
+
+    def test_the_provider_is_the_one_of_the_project(self) -> None:
+        found = speech_settings.load(project(self.root, speech="openai-compatible"))
+        self.assertEqual(found.provider, "openai-compatible")
+        self.assertEqual(
+            dataclasses.asdict(found.speech),
+            {
+                "url": "http://127.0.0.1:2/",
+                "voice": "nova",
+                "model": "tts-1",
+                "key_env": "OPENAI_TEST_KEY",
+            },
+        )
+        with self.assertRaises(SystemExit) as stop:
+            speech_settings.load(project(self.root, speech="other"))
+        self.assertIn("elevenlabs, openai-compatible", str(stop.exception))
+
+    def test_top_level_settings_say_where_they_go_for_the_project_s_provider(self) -> None:
+        name = 'name = "Test Voice"\n'
+        old = SETTINGS.replace(name, name + 'voice_id = "abc123"\nmodel = "eleven_v3"\n')
+        said = {
+            "elevenlabs": "move voice_id, model under [elevenlabs]",
+            "openai-compatible": "move model under [openai-compatible]",
+        }
+        for provider, move in said.items():
+            with self.subTest(provider=provider):
+                with self.assertRaises(SystemExit) as stop:
+                    speech_settings.load(project(self.root, old, provider))
+                message = str(stop.exception)
+                self.assertEqual(len(message.splitlines()), 1)
+                self.assertIn("speech-voice.toml: voice_id, model at the top level", message)
+                self.assertIn(move, message)
+                if provider == "openai-compatible":
+                    self.assertNotIn("[elevenlabs]", message)
+                    self.assertIn("voice_id is not a setting of openai-compatible", message)
+                else:
+                    self.assertNotIn("not a setting", message)
+
+    def test_a_missing_section_or_setting_names_the_file_the_section_and_the_setting(self) -> None:
+        eleven = '[elevenlabs]\nvoice_id = "abc123"\n'
+        cases = {
+            "no section": ("elevenlabs", SETTINGS.replace(eleven, ""), "[elevenlabs] is missing"),
+            "no voice_id": (
+                "elevenlabs",
+                SETTINGS.replace(eleven, '[elevenlabs]\nmodel = "eleven_v3"\n'),
+                "[elevenlabs] voice_id is missing",
+            ),
+            "no url": (
+                "openai-compatible",
+                SETTINGS.replace('url = "http://127.0.0.1:2/"\n', ""),
+                "[openai-compatible] url is missing",
+            ),
+            "no model": (
+                "openai-compatible",
+                SETTINGS.replace('model = "tts-1"\n', ""),
+                "[openai-compatible] model is missing",
+            ),
+        }
+        for case, (provider, text, said) in cases.items():
+            with self.subTest(case=case):
+                with self.assertRaises(SystemExit) as stop:
+                    speech_settings.load(project(self.root, text, provider))
+                message = str(stop.exception)
+                self.assertEqual(len(message.splitlines()), 1)
+                self.assertIn("speech-voice.toml: " + said, message)
+
+    def test_only_the_section_of_the_provider_is_required(self) -> None:
+        text = SETTINGS.split("[openai-compatible]")[0] + "[check]\n"
+        self.assertEqual(speech_settings.load(project(self.root, text)).provider, "elevenlabs")
 
     def test_files_and_language_can_be_set(self) -> None:
         extra = '[files]\nvoice = "voce"\ntimings = "tempi.json"\n'
@@ -95,29 +186,132 @@ class SettingsTest(Folder):
             speech_settings.load(project(self.root, None))
         self.assertIn("does not exist", str(stop.exception))
 
-    def test_the_voice_must_be_declared_synthetic_and_ai(self) -> None:
+    def test_a_voice_without_synthetic_or_not_synthetic_loads(self) -> None:
         cases = {
-            "synthetic": SETTINGS.replace("synthetic = true", "synthetic = false"),
-            "ai_disclosure": SETTINGS.replace('ai_disclosure = "The voice is AI-generated."', ""),
+            "without": (SETTINGS.replace("synthetic = true", ""), None),
+            "false": (SETTINGS.replace("synthetic = true", "synthetic = false"), False),
         }
-        for field, text in cases.items():
-            with self.subTest(field=field), self.assertRaises(SystemExit) as stop:
-                speech_settings.load(project(self.root, text))
-            self.assertIn(field, str(stop.exception))
+        for case, (text, synthetic) in cases.items():
+            with self.subTest(case=case):
+                found = speech_settings.load(project(self.root, text))
+                self.assertEqual(found.synthetic, synthetic)
+
+    def test_a_voice_without_ai_disclosure_loads(self) -> None:
+        text = SETTINGS.replace('ai_disclosure = "The voice is AI-generated."', "")
+        found = speech_settings.load(project(self.root, text))
+        self.assertIsNone(found.ai_disclosure)
 
     def test_unknown_file_names_are_refused(self) -> None:
         with self.assertRaises(SystemExit) as stop:
             speech_settings.load(project(self.root, SETTINGS + '[files]\nwhatever = "x"\n'))
         self.assertIn("whatever", str(stop.exception))
 
-    def test_the_template_is_valid_once_its_voice_id_is_filled_in(self) -> None:
+    def test_the_template_is_valid_once_its_provider_section_is_filled_in(self) -> None:
         template = speech_settings.TEMPLATE.read_text()
+        cases = {
+            "elevenlabs": ("[elevenlabs] voice_id", {"<the voice id>": "abc123"}),
+            "openai-compatible": (
+                "[openai-compatible] url",
+                {"<the server address>": "http://127.0.0.1:8880", "<the voice>": "af_heart"},
+            ),
+        }
+        for provider, (placeholder, values) in cases.items():
+            with self.subTest(provider=provider):
+                with self.assertRaises(SystemExit) as stop:
+                    speech_settings.load(project(self.root, template, provider))
+                self.assertIn(
+                    f"{placeholder} is still the template's placeholder", str(stop.exception)
+                )
+                filled = template
+                for old, new in values.items():
+                    filled = filled.replace(old, new)
+                found = speech_settings.load(project(self.root, filled, provider))
+                self.assertEqual(found.provider, provider)
+                self.assertIsNone(found.check.url)
+
+
+class GuideTest(Folder):
+    """The Script Guide of the Speech Provider and its model: shipped next to the skill, or the
+    brand pack's own file."""
+
+    GUIDES = SKILL / "guides"
+
+    def test_the_model_s_own_guide_is_picked(self) -> None:
+        found = speech_settings.load(project(self.root))
+        self.assertEqual(found.guide.path, self.GUIDES / "elevenlabs" / "eleven_v3.md")
+        self.assertTrue(found.guide.performed)
+
+    def test_a_model_without_its_own_guide_falls_back_to_the_default(self) -> None:
+        eleven = 'voice_id = "abc123"\n'
+        cases = {
+            "elevenlabs": SETTINGS.replace(eleven, eleven + 'model = "eleven_multilingual_v2"\n'),
+            "openai-compatible": SETTINGS,
+        }
+        # ElevenLabs models get the tags as before the guides, with a warning in the guide;
+        # an OpenAI-compatible speech API gets none.
+        performed = {"elevenlabs": True, "openai-compatible": False}
+        for provider, text in cases.items():
+            with self.subTest(provider=provider):
+                found = speech_settings.load(project(self.root, text, provider))
+                self.assertEqual(found.guide.path, self.GUIDES / provider / "default.md")
+                self.assertEqual(found.guide.performed, performed[provider])
+
+    def test_the_brand_pack_s_guide_replaces_the_shipped_one(self) -> None:
+        eleven = 'voice_id = "abc123"\n'
+        text = SETTINGS.replace(eleven, eleven + 'script_guide = "guides/ours.md"\n')
+        info = project(self.root, text)
+        ours = Path(info["knowledge"]["speech_voice"]["path"]).parent / "guides" / "ours.md"
+        ours.parent.mkdir()
+        ours.write_text("---\ntags: none\n---\n\nOur way of writing for eleven_v3.\n")
+        found = speech_settings.load(info)
+        self.assertEqual(found.guide.path, ours)
+        self.assertFalse(found.guide.performed)  # the shipped eleven_v3 guide says performed
+
+    def test_a_missing_brand_pack_guide_stops_with_one_line(self) -> None:
+        url = 'url = "http://127.0.0.1:2/"\n'
+        text = SETTINGS.replace(url, url + 'script_guide = "nowhere.md"\n')
         with self.assertRaises(SystemExit) as stop:
-            speech_settings.load(project(self.root, template))
-        self.assertIn("voice_id is still the template's placeholder", str(stop.exception))
-        filled = template.replace("<the voice id>", "abc123")
-        found = speech_settings.load(project(self.root, filled))
-        self.assertIsNone(found.check.url)
+            speech_settings.load(project(self.root, text, "openai-compatible"))
+        message = str(stop.exception)
+        self.assertEqual(len(message.splitlines()), 1)
+        self.assertIn("speech-voice.toml: [openai-compatible] script_guide", message)
+        self.assertIn("nowhere.md does not exist", message)
+
+    def test_a_guide_without_the_tags_flag_stops_with_one_line(self) -> None:
+        eleven = 'voice_id = "abc123"\n'
+        text = SETTINGS.replace(eleven, eleven + 'script_guide = "ours.md"\n')
+        info = project(self.root, text)
+        ours = Path(info["knowledge"]["speech_voice"]["path"]).parent / "ours.md"
+        for case, guide in {
+            "no front matter": "Our way of writing.\n",
+            "no flag": "---\nmodel: eleven_v3\n---\n",
+            "another value": "---\ntags: sometimes\n---\n",
+        }.items():
+            with self.subTest(case=case):
+                ours.write_text(guide)
+                with self.assertRaises(SystemExit) as stop:
+                    speech_settings.load(info)
+                message = str(stop.exception)
+                self.assertEqual(len(message.splitlines()), 1)
+                self.assertIn(f"{ours}: the front matter needs", message)
+                self.assertIn("tags: performed", message)
+                self.assertIn("tags: none", message)
+
+    def test_the_guide_command_prints_the_path_and_the_content_of_the_guide(self) -> None:
+        guides = {"elevenlabs": "eleven_v3.md", "openai-compatible": "default.md"}
+        for provider, name in guides.items():
+            with self.subTest(provider=provider):
+                info = project(self.root, speech=provider)
+                out = io.StringIO()
+                with (
+                    mock.patch.object(speech_settings, "info", lambda info=info: info),
+                    contextlib.redirect_stdout(out),
+                ):
+                    voice.main(["guide"])
+                path = self.GUIDES / provider / name
+                printed = out.getvalue()
+                self.assertTrue(printed.startswith(f"guide: {path}\n"), printed[:200])
+                self.assertIn(path.read_text(), printed)
 
 
 class SecretTest(Folder):
@@ -131,24 +325,192 @@ class SecretTest(Folder):
             self.assertIsNone(speech_providers.secret("VOICE_NOT_THERE", self.root))
 
     def test_a_missing_key_names_the_variable_only(self) -> None:
-        found = dataclasses.replace(speech_settings.load(project(self.root)), key_env="VOICE_NONE")
-        with self.assertRaises(SystemExit) as stop:
-            speech_providers.speech(found, "Hello", 1)
-        self.assertIn("VOICE_NONE", str(stop.exception))
+        for provider in speech_providers.SPEECH_ADAPTERS:
+            with self.subTest(provider=provider):
+                found = speech_settings.load(project(self.root, speech=provider))
+                found = dataclasses.replace(
+                    found, speech=dataclasses.replace(found.speech, key_env="VOICE_NONE")
+                )
+                with self.assertRaises(SystemExit) as stop:
+                    speech_providers.speech(found, "Hello", 1)
+                self.assertIn("VOICE_NONE", str(stop.exception))
 
-    def test_show_prints_the_variable_never_the_value(self) -> None:
-        found = speech_settings.load(project(self.root))
+    def test_show_prints_the_provider_and_its_settings_never_the_keys(self) -> None:
+        shown = {
+            "elevenlabs": [
+                "provider: elevenlabs",
+                "voice_id = abc123",
+                "model = eleven_v3",
+                "output_format = mp3_44100_128",
+                "key $ELEVENLABS_API_KEY",
+            ],
+            "openai-compatible": [
+                "provider: openai-compatible",
+                "url = http://127.0.0.1:2/",
+                "voice = nova",
+                "model = tts-1",
+                "key $OPENAI_TEST_KEY",
+            ],
+        }
+        keys = {"ELEVENLABS_API_KEY": "s3cr3t-eleven", "OPENAI_TEST_KEY": "s3cr3t-openai"}
+        for provider, lines in shown.items():
+            with self.subTest(provider=provider):
+                found = speech_settings.load(project(self.root, speech=provider))
+                out = io.StringIO()
+                with mock.patch.dict(os.environ, keys), contextlib.redirect_stdout(out):
+                    voice.show(found)
+                for line in lines:
+                    self.assertIn(line, out.getvalue())
+                self.assertNotIn("s3cr3t", out.getvalue())
+
+
+class Answer(io.BytesIO):
+    """What the fake `urllib.request.urlopen` returns: the bytes of the audio."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
+class SpeechTest(Folder):
+    """The adapters of the Speech Providers, with `urllib.request.urlopen` faked: no network."""
+
+    def spoken(
+        self, provider: str, answers: list, settings: str = SETTINGS
+    ) -> tuple[bytes, list, str]:
+        """The audio of one block, the requests sent and what was printed."""
+        sent = []
+
+        def urlopen(request, timeout):
+            sent.append(request)
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return Answer(answer)
+
+        found = speech_settings.load(project(self.root, settings, provider))
+        keys = {"ELEVENLABS_API_KEY": "eleven-key", "OPENAI_TEST_KEY": "openai-key"}
         out = io.StringIO()
-        with mock.patch.dict(os.environ, {"ELEVENLABS_API_KEY": "s3cr3t-value"}):
-            with contextlib.redirect_stdout(out):
-                voice.show(found)
-        self.assertIn("$ELEVENLABS_API_KEY", out.getvalue())
-        self.assertNotIn("s3cr3t-value", out.getvalue())
+        with (
+            mock.patch.dict(os.environ, keys),
+            mock.patch("urllib.request.urlopen", urlopen),
+            mock.patch("time.sleep"),
+            contextlib.redirect_stdout(out),
+        ):
+            audio = speech_providers.speech(found, "[excited] Hello there.", 7)
+        return audio, sent, out.getvalue()
+
+    def test_elevenlabs_posts_the_text_to_the_voice_id(self) -> None:
+        audio, [request], _ = self.spoken("elevenlabs", [b"mp3 audio"])
+        self.assertEqual(audio, b"mp3 audio")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(
+            request.full_url,
+            "https://api.elevenlabs.io/v1/text-to-speech/abc123?output_format=mp3_44100_128",
+        )
+        self.assertEqual(request.get_header("Xi-api-key"), "eleven-key")
+        self.assertEqual(request.get_header("Content-type"), "application/json")
+        self.assertEqual(
+            json.loads(request.data),
+            {
+                "text": "[excited] Hello there.",
+                "model_id": "eleven_v3",
+                "language_code": "en",
+                "seed": 7,
+            },
+        )
+
+    def test_openai_compatible_posts_the_text_to_the_speech_api_without_a_seed(self) -> None:
+        audio, [request], _ = self.spoken("openai-compatible", [b"mp3 audio"])
+        self.assertEqual(audio, b"mp3 audio")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.full_url, "http://127.0.0.1:2/v1/audio/speech")
+        self.assertEqual(request.get_header("Authorization"), "Bearer openai-key")
+        self.assertEqual(request.get_header("Content-type"), "application/json")
+        self.assertEqual(
+            json.loads(request.data),
+            {
+                "model": "tts-1",
+                "voice": "nova",
+                "input": "Hello there.",  # its Script Guide says tags: none
+                "response_format": "mp3",
+            },
+        )
+
+    def test_the_retries_and_the_errors_name_the_provider(self) -> None:
+        def error(code: int) -> urllib.error.HTTPError:
+            return urllib.error.HTTPError("http://x", code, "", None, io.BytesIO(b"busy"))
+
+        for provider in speech_providers.SPEECH_ADAPTERS:
+            with self.subTest(provider=provider):
+                audio, sent, printed = self.spoken(provider, [error(503), b"mp3 audio"])
+                self.assertEqual((audio, len(sent)), (b"mp3 audio", 2))
+                self.assertEqual(printed, f"{provider}: HTTP 503 busy, retrying in 2 s\n")
+                with self.assertRaises(SystemExit) as stop:
+                    self.spoken(provider, [error(401)])
+                self.assertEqual(str(stop.exception), f"{provider}: HTTP 401 busy")
+
+    def test_the_tags_are_taken_out_when_the_guide_says_the_model_does_not_perform_them(
+        self,
+    ) -> None:
+        eleven = 'voice_id = "abc123"\n'
+        other = SETTINGS.replace(eleven, eleven + 'model = "eleven_multilingual_v2"\n')
+        ours = SETTINGS.replace(eleven, eleven + 'script_guide = "ours.md"\n')
+        guide = self.root / "brand" / "knowledge" / "ours.md"
+        guide.parent.mkdir(parents=True)
+        guide.write_text("---\ntags: none\n---\n")
+        cases = {
+            "eleven_v3, tags: performed": ("elevenlabs", SETTINGS, "text"),
+            "another model, tags: performed": ("elevenlabs", other, "text"),
+            "the brand pack's guide, tags: none": ("elevenlabs", ours, "text"),
+            "openai-compatible, tags: none": ("openai-compatible", SETTINGS, "input"),
+        }
+        sent = {}
+        for case, (provider, settings, field_name) in cases.items():
+            _, [request], _ = self.spoken(provider, [b"mp3 audio"], settings)
+            sent[case] = json.loads(request.data)[field_name]
+        self.assertEqual(
+            sent,
+            {
+                "eleven_v3, tags: performed": "[excited] Hello there.",
+                "another model, tags: performed": "[excited] Hello there.",
+                "the brand pack's guide, tags: none": "Hello there.",
+                "openai-compatible, tags: none": "Hello there.",
+            },
+        )
+
+    def test_openai_compatible_without_key_env_sends_no_key(self) -> None:
+        settings = SETTINGS.replace('key_env = "OPENAI_TEST_KEY"\n', "")
+        _, [request], _ = self.spoken("openai-compatible", [b"mp3 audio"], settings)
+        self.assertIsNone(request.get_header("Authorization"))
+
+
+class ShowTest(Folder):
+    def shown(self, settings: str) -> str:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            voice.show(speech_settings.load(project(self.root, settings)))
+        return out.getvalue()
+
+    def test_show_prints_synthetic_when_it_is_set(self) -> None:
+        self.assertIn("synthetic: true", self.shown(SETTINGS))
+        self.assertIn("synthetic: false", self.shown(SETTINGS.replace("= true", "= false")))
+        printed = self.shown(
+            SETTINGS.replace("synthetic = true", "").replace(
+                'ai_disclosure = "The voice is AI-generated."', ""
+            )
+        )
+        self.assertNotIn("synthetic", printed)
+        self.assertNotIn("None", printed)
 
 
 class WordsTest(unittest.TestCase):
     def test_tags_are_not_said(self) -> None:
-        self.assertEqual(voice.spoken("[excited] Hello! [short pause] Bye."), "Hello! Bye.")
+        self.assertEqual(
+            speech_providers.spoken("[excited] Hello! [short pause] Bye."), "Hello! Bye."
+        )
 
     def test_accents_case_and_same_spellings_do_not_count(self) -> None:
         same = {"start-up": "startup"}
@@ -166,6 +528,17 @@ class DisclosureTest(Folder):
         with self.assertRaises(SystemExit) as stop:
             voice.disclosure(found, str(caption))
         self.assertIn("The voice is AI-generated.", str(stop.exception))
+
+    def test_without_an_ai_line_there_is_no_disclosure_to_check(self) -> None:
+        text = SETTINGS.replace('ai_disclosure = "The voice is AI-generated."', "")
+        found = speech_settings.load(project(self.root, text))
+        caption = self.root / "caption.txt"
+        caption.write_text("A post.\n#tag")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            voice.disclosure(found, str(caption))  # no SystemExit: exit status 0
+        self.assertEqual(len(out.getvalue().splitlines()), 1)
+        self.assertIn("no disclosure to check", out.getvalue())
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
@@ -237,3 +610,25 @@ class LinesTest(Folder):
         for name in ("riga-1.wav", "voce.wav", "voce.mp3", "tempi.json", "prove/riga-1-1.mp3"):
             self.assertTrue((self.folder / name).is_file(), name)
         self.assertFalse((self.folder / "voice.wav").exists())
+
+    def test_a_provider_without_seeds_makes_one_take_per_seed(self) -> None:
+        found = speech_settings.load(project(self.root, speech="openai-compatible"))
+        sent = []
+
+        def urlopen(request, timeout):
+            sent.append(json.loads(request.data))
+            return Answer(self.tone.read_bytes())
+
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"OPENAI_TEST_KEY": "openai-key"}),
+            mock.patch("urllib.request.urlopen", urlopen),
+            mock.patch.object(speech_providers, "transcribe", lambda *_: "Something else."),
+            contextlib.redirect_stdout(out),
+        ):
+            voice.lines(found, str(self.folder / "script.json"), str(self.folder))
+        self.assertEqual(len(sent), 6)  # three seeds for each of the two blocks
+        self.assertTrue(all("seed" not in body for body in sent))
+        for n in (1, 2):
+            for seed in (1, 2, 3):
+                self.assertTrue((self.folder / "takes" / f"line-{n}-{seed}.mp3").is_file())
