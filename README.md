@@ -45,9 +45,21 @@ formats = ["reel", "carousel", "image"]
 [post_types.explainer]          # optional: the post types
 model = "spiegazione"
 # facts_command = ["python3", "facts.py"]  # optional: writes the facts as JSON on stdout
+
+[providers]                     # optional: the service that does each kind of work
+speech = "elevenlabs"           # or "openai-compatible"
+transcription = "openai-compatible"
+images = "codex"                # or "openai-compatible"
+renderer = "hyperframes"
 ```
 
 All the fields, with the allowed values: `src/reelforge/config.py`.
+
+The `[providers]` table chooses one Provider per kind of work. Without the table, or without one
+of its kinds, the kind takes the default shown above, so a project that never wrote it keeps
+working. An unknown kind or name stops every command with one line naming the key and the
+accepted values. `reelforge info` prints the resolved Providers, and `reelforge info --json` has
+them under `"providers"` (`{"speech": "elevenlabs", …}`): the skills read them from there.
 
 ### The content language
 
