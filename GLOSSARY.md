@@ -1,0 +1,56 @@
+# instagram-reel-forge
+
+Turns the copy and the research of a post into Instagram reels, carousels and single images, in the
+voice and look of a brand pack, with the AI services the project chose.
+
+## Language
+
+### The system
+
+**Engine**:
+instagram-reel-forge itself: the rules, models, blocks and commands shared by every project.
+_Avoid_: framework, the tool
+
+**Scene Plan**:
+The provider-neutral description of a reel or carousel: its scenes, their durations, sounds and
+Voiceover, from which the Renderer makes the files.
+_Avoid_: composition, timeline, HyperFrames project
+
+### AI services
+
+**Provider**:
+An external service the Engine delegates one kind of work to; the project chooses one per kind.
+_Avoid_: backend, vendor, integration
+
+**Speech Provider**:
+The Provider that turns a script into spoken audio (for example ElevenLabs).
+_Avoid_: voice AI, voice model, TTS
+
+**Speech Model**:
+A setting of a Speech Provider: which of its models performs the script (for example `eleven_v3`).
+_Avoid_: voice model, provider
+
+**Voice**:
+The presenter's synthetic voice as one Speech Provider knows it; part of the brand's identity.
+_Avoid_: voice id, speaker
+
+**Voiceover**:
+The spoken audio of one post, made in its Voice from the post's script, with the time each block
+of the script starts.
+_Avoid_: voice, track, narration
+
+**Transcription Provider**:
+The Provider that writes down what it hears in spoken audio, to check it against the script.
+_Avoid_: Whisper, speech-to-text
+
+**Script Guide**:
+How to write a script for one Speech Provider and Speech Model: its expressive tags and their use.
+_Avoid_: prompt guide, tag list
+
+**Renderer**:
+The Provider that turns a Scene Plan into the files of a post: the reel video and the slide images.
+_Avoid_: video engine, engine, motore video
+
+**Image Provider**:
+The Provider that generates illustrations and images from a prompt and reference images.
+_Avoid_: image AI, image generator

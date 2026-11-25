@@ -47,8 +47,9 @@ The voices folder of a post is `voices/` in the post's folder (under the state f
 `reelforge info --json`, `states.<state>.path/<post>/`). File names below are the defaults; the
 settings' `[files]` may rename them (`voice.py show` prints them).
 
-1. **The script** in `voices/script.json`, one block per sentence of the video, in
-   `page.language`:
+1. **The script** in `voices/script.json`, one block per scene of the reel, in their order, in
+   `page.language`. The scenes after the last block (for example the closing) keep the length of
+   their block; more blocks than scenes stop `reelforge fill` and `render`:
    - `tags`: the text with the intention of each sentence (`[excited]`, `[thoughtful]`,
      `[happy]`, `[short pause]`). It is the script to approve **and what goes to the model**:
      `eleven_v3` performs the tags, it does not read them.
@@ -56,7 +57,7 @@ settings' `[files]` may rename them (`voice.py show` prints them).
      the last one).
    The first block and the hook on screen start together: they must not be the same sentence
    read twice (on screen the short one, in the voice the one that completes it).
-   Done when every sentence of the video has its block and the user approved the script.
+   Done when every scene of the reel has its block and the user approved the script.
 2. **Generate**: `voice.py lines <post>/voices/script.json <post>/voices`. Up to one attempt per
    seed of the settings (each costs credits): it keeps the first that Whisper recognises
    (`pass_ratio`, compared with the text without tags), otherwise the best. If Whisper does not
@@ -69,9 +70,11 @@ settings' `[files]` may rename them (`voice.py show` prints them).
    `voice.py pick <post>/voices <n> <take.mp3>` to put the good one in place.
 4. **The user's ear**: send `voice.mp3` to the user and ask about stress and tone. Whisper does
    not hear stress and does not judge tone: the user decides. Done with their ok.
-5. **Align the video**: `voice.py phrases <post>/voices <offset>` prints the spans of speech
-   (moved by the start offset of the video): cuts, entrances and subtitles go on those;
-   `timings.json` gives the blocks.
+5. **Align the video**: the engine does it. `reelforge fill` and `render` read `voice.wav` and
+   `timings.json` from `voices/`: each scene lasts from the start of its block to the start of the
+   next, the last voiced one until the voiceover ends, and the voiceover becomes a track of the reel
+   with the music lower under it. `voice.py phrases <post>/voices <offset>` remains for checks by
+   hand: it prints the spans of speech (moved by the start offset of the video).
 6. **The caption**: `voice.py disclosure <caption.txt>` (from `reelforge render <post> caption`,
    or the post's caption) fails if the caption does not carry the `ai_disclosure` line. Add it
    to the caption in `copy.json`, never to the rendered file only.

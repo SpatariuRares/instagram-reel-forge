@@ -52,7 +52,9 @@ class ReelLevelTest(unittest.TestCase):
     """The level after the render: with music the reel goes to the social level, without music
     (the silent track of assets.music) only the peak of its sound effects is checked."""
 
-    def render_reel(self, silent: bool, measured: Loudness) -> list[str]:
+    def render_reel(
+        self, silent: bool, measured: Loudness, project: Path = Path("reel")
+    ) -> list[str]:
         """render_reel with HyperFrames, ffmpeg and the motion check stubbed; the normalizations."""
         normalized = []
 
@@ -68,7 +70,7 @@ class ReelLevelTest(unittest.TestCase):
             mock.patch.object(render.motion, "motion", lambda _: None),
             mock.patch.object(render.motion, "problems", lambda _: []),
         ):
-            render.render_reel(Path("reel"), Path("reel.mp4"), "post/reel")
+            render.render_reel(project, Path("reel.mp4"), "post/reel")
         return normalized
 
     def test_a_silent_reel_is_not_normalized_and_passes_under_the_peak(self) -> None:
@@ -82,6 +84,16 @@ class ReelLevelTest(unittest.TestCase):
         self.assertEqual(self.render_reel(False, Loudness(-15.0, -2.0)), [Path("reel.mp4")])
         with self.assertRaisesRegex(SystemExit, "audio at -16.4 LUFS"):
             self.render_reel(False, Loudness(-16.4, -3.0))
+
+    def test_a_reel_with_a_voiceover_is_normalized_even_with_the_silent_music(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "assets").mkdir()
+            (project / "assets/voice.wav").write_bytes(b"")
+            normalized = self.render_reel(True, Loudness(-15.0, -2.0), project)
+            self.assertEqual(normalized, [Path("reel.mp4")])
+            with self.assertRaisesRegex(SystemExit, "audio at -18.0 LUFS"):
+                self.render_reel(True, Loudness(-18.0, -3.0), project)
 
 
 class ClearSlidesTest(unittest.TestCase):
