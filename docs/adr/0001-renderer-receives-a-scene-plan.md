@@ -1,7 +1,7 @@
 # The Renderer receives a Scene Plan, not a HyperFrames project
 
 The Engine hands the Renderer a provider-neutral Scene Plan (scenes, durations, sounds, the
-voice and its timings) and the provider owns everything after it: block templates, format pages,
+Voiceover and its timings) and the provider owns everything after it: block templates, format pages,
 HTML assembly, check, render and snapshot. We chose the wide boundary over wrapping only the
 `npx hyperframes` calls of `render.py` because the block templates, the composition attributes
 (`data-start`, `data-composition-id`, `window.__timelines`) and the audio mixing are all
