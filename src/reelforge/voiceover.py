@@ -58,12 +58,49 @@ def found(cf: str, content: Path, scenes: int) -> Voiceover | None:
     for present, missing in ((wav, timings), (timings, wav)):
         if not missing.is_file():
             sys.exit(f"{cf}: {present} without {missing.name}, the voiceover needs both")
-    with wave.open(str(wav)) as audio:
-        seconds = audio.getnframes() / audio.getframerate()
-    starts = tuple(float(block["start"]) for block in json.loads(timings.read_text()))
+    seconds = length(wav)
+    starts = starts_of(timings, seconds)
     if len(starts) > scenes:
         sys.exit(
             f"{cf}: the voiceover has {len(starts)} blocks and the reel {scenes} scenes:"
             " one script block per scene"
         )
     return Voiceover(wav, seconds, starts)
+
+
+def length(wav: Path) -> float:
+    """How long voice.wav lasts, in seconds; stops if it is not a WAV."""
+    try:
+        with wave.open(str(wav)) as audio:
+            return audio.getnframes() / audio.getframerate()
+    except (wave.Error, EOFError) as error:
+        sys.exit(f"{wav}: not a WAV ({error})")
+
+
+def starts_of(timings: Path, seconds: float) -> tuple[float, ...]:
+    """Where each block of the script starts, from timings.json. Stops if it is not a JSON list
+    of blocks with their `start` in seconds, or if a scene would last nothing: each block must
+    start after the one before it and the last one before the voiceover ends (`seconds`), on the
+    time grid of the reel (hundredths of a second)."""
+    try:
+        blocks = json.loads(timings.read_text())
+    except ValueError as error:
+        sys.exit(f"{timings}: not JSON ({error})")
+    if not isinstance(blocks, list):
+        sys.exit(f"{timings}: not a list of blocks")
+    if not blocks:
+        sys.exit(f"{timings}: no block")
+    starts = []
+    for n, block in enumerate(blocks, start=1):
+        start = block.get("start") if isinstance(block, dict) else None
+        if not isinstance(start, int | float) or isinstance(start, bool):
+            sys.exit(f"{timings}: block {n} without a start in seconds")
+        if starts and round(start, 2) <= round(starts[-1], 2):
+            sys.exit(f"{timings}: block {n} starts at {start:g}, not after block {n - 1}")
+        starts.append(float(start))
+    if round(starts[-1], 2) >= round(seconds, 2):
+        sys.exit(
+            f"{timings}: block {len(starts)} starts at {starts[-1]:g}, not before the end of the"
+            f" voiceover ({seconds:g} seconds)"
+        )
+    return tuple(starts)

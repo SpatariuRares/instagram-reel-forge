@@ -157,6 +157,34 @@ class VoiceoverTest(unittest.TestCase):
         # Neither the carousel nor the copy of voice.wav: fill stops before it writes.
         self.assertFalse(self.out.exists())
 
+    def test_a_malformed_voiceover_stops_with_one_line_naming_the_file(self) -> None:
+        # The file, what goes in it, a word of the problem the line must give.
+        cases = {
+            "wav not a WAV": ("voice.wav", b"not a wav", "not a WAV"),
+            "timings not JSON": ("timings.json", b"[{", "not JSON"),
+            "timings not a list": ("timings.json", b'{"start": 0}', "list"),
+            "a block without start": ("timings.json", b'[{"start": 0}, {"n": 2}]', "block 2"),
+            "a start not a number": ("timings.json", b'[{"start": "zero"}]', "block 1"),
+            "a zero-length scene": (
+                "timings.json",
+                b'[{"start": 0}, {"start": 2.5}, {"start": 2.5}]',
+                "block 3",
+            ),
+            "a start at the end": ("timings.json", b'[{"start": 0}, {"start": 9.8}]', "block 2"),
+            "no block": ("timings.json", b"[]", "no block"),
+        }
+        for case, (name, data, problem) in cases.items():
+            with self.subTest(case):
+                self.voiced()
+                (self.voices / name).write_bytes(data)
+                with self.assertRaises(SystemExit) as stop:
+                    self.prepare()
+                message = str(stop.exception.code)
+                self.assertIn(str(self.voices / name), message)
+                self.assertIn(problem, message)
+                self.assertNotIn("\n", message)
+                self.assertFalse(self.out.exists())
+
     def test_without_the_voice_the_reel_is_the_one_of_before(self) -> None:
         # A reel prepared with a voice, then without: the same files as one that never had it.
         self.voiced()
