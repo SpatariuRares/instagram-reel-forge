@@ -17,9 +17,12 @@ voice.py disclosure <caption.txt>            the caption says the voice is AI (a
                                              without ai_disclosure, nothing to check
 voice.py show                                the voice of the project and its Speech Provider with
                                              its settings, without the keys
+voice.py guide                               the Script Guide in use, its path and its content: how
+                                             to write the script for the provider and its model
 
 script.json: {"tags": [...], "pauses": [...]}. `tags` is the script with the intention of every
-sentence ([excited], [short pause]…) and goes to the model as it is; Whisper is compared with the
+sentence ([excited], [short pause]…); it goes to the model as it is when the Script Guide says the
+model performs the tags (`tags: performed`), without them otherwise. Whisper is compared with the
 text without tags. The file names are those of `[files]` in the settings (speech_settings.NAMES)."""
 
 import dataclasses
@@ -33,14 +36,8 @@ from pathlib import Path
 
 import speech_providers as providers
 import speech_settings as settings
+from speech_providers import spoken
 from speech_settings import Voice
-
-TAG = re.compile(r"\[[^\]]*\]")
-
-
-def spoken(text: str) -> str:
-    """The text that is said, without the tags in brackets: what Whisper must hear."""
-    return " ".join(TAG.sub(" ", text).split())
 
 
 def words(text: str, same: dict[str, str] | None = None) -> list[str]:
@@ -235,6 +232,13 @@ def show(voice: Voice) -> None:
     print("files: " + ", ".join(f"{k} = {v}" for k, v in voice.names.items()))
 
 
+def guide(voice: Voice) -> None:
+    """The Script Guide in use: the shipped one of the provider and its model, or the brand
+    pack's own (`script_guide`)."""
+    print(f"guide: {voice.guide.path}")
+    print(voice.guide.path.read_text(), end="")
+
+
 COMMANDS = {
     "lines": lines,
     "take": take,
@@ -242,6 +246,7 @@ COMMANDS = {
     "phrases": phrases,
     "disclosure": disclosure,
     "show": show,
+    "guide": guide,
 }
 
 

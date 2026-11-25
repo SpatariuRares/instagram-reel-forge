@@ -31,7 +31,10 @@ Provider and the provider's settings. If it stops, relay its one line and stop:
 - no section for the provider, or a setting missing from it: the settings of each provider are
   in the section of its name, `[elevenlabs]` (`voice_id`, and optionally `model`,
   `output_format`, `key_env`) or `[openai-compatible]` (`url`, `voice`, `model`, and `key_env`
-  if the server wants a key). Only the section of the project's provider is required;
+  if the server wants a key); either may name the brand pack's Script Guide (`script_guide`).
+  Only the section of the project's provider is required;
+- a `script_guide` that does not exist, or a guide without `tags: performed` or `tags: none` in
+  its front matter: the line names the file;
 - a `voice_id` at the top level: a file from before the sections; it goes under `[elevenlabs]`.
 
 `synthetic` and `ai_disclosure` are optional: the project declares them or turns them off, see
@@ -61,13 +64,14 @@ The voices folder of a post is `voices/` in the post's folder (under the state f
 settings' `[files]` may rename them (`voice.py show` prints them).
 
 1. **The script** in `voices/script.json`, one block per scene of the reel, in their order, in
-   `page.language`. The scenes after the last block (for example the closing) keep the length of
-   their block; more blocks than scenes stop `reelforge fill` and `render`:
-   - `tags`: the text with the intention of each sentence (`[excited]`, `[thoughtful]`,
-     `[happy]`, `[short pause]`). It is the script to approve **and what goes to the model**:
-     `eleven_v3` of ElevenLabs performs the tags, it does not read them.
-   - `pauses`: the seconds of pause after each block (0.35 normal, 0.6–0.75 before a turn, 0 on
-     the last one).
+   `page.language`. First run `voice.py guide` and follow it: it prints the **Script Guide** of
+   the Speech Provider and its model (which tags exist and whether the model performs them, how
+   to write pauses and respellings). The scenes after the last block (for example the closing)
+   keep the length of their block; more blocks than scenes stop `reelforge fill` and `render`:
+   - `tags`: the text with the intention of each sentence, as the guide says. It is the script to
+     approve and what goes to the model: as it is when the guide says `tags: performed`, without
+     the tags when it says `tags: none`, so they are never read aloud.
+   - `pauses`: the seconds of pause after each block, as the guide says.
    The first block and the hook on screen start together: they must not be the same sentence
    read twice (on screen the short one, in the voice the one that completes it).
    Done when every scene of the reel has its block and the user approved the script.
@@ -97,10 +101,13 @@ settings' `[files]` may rename them (`voice.py show` prints them).
 
 ## Good to know
 
-- **Tags** work with `eleven_v3`. Another model may read them aloud: try it first (step 3).
-- **Stress and names**: if a word comes out with the wrong stress or pronunciation, respell it
-  (a written accent, a phonetic spelling) in that block only, and note it in `speech_notes` if
-  the project has one. A name that never comes out right is not said: it goes on screen.
+- **Script Guides** are shipped next to this file, in `guides/<provider>/<model>.md`, with
+  `guides/<provider>/default.md` for a model without its own. The front matter of a guide says
+  whether the model performs the tags (`tags: performed`) or not (`tags: none`). The brand pack
+  may replace the shipped guide with its own: `script_guide = "<path>"` in the provider's section
+  of the voice settings, relative to the voice file; a path that does not exist stops the skill.
+- **Stress and names**: the respellings are in the guide; note them in `speech_notes` if the
+  project has one.
 - **Whisper's spellings**: a word Whisper always writes another way ("start-up" for
   "startup") goes in `[check.same]` of the settings, not in the script.
 - **A new model** is tried with the bench in `bench.md` next to this file, against the current

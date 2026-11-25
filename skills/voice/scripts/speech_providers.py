@@ -6,6 +6,7 @@ the variable."""
 
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.error
@@ -19,11 +20,18 @@ ELEVENLABS = "https://api.elevenlabs.io"
 # Rate limits and server errors are retried, with growing waits; the rest are not.
 RETRY_STATUS = {429, 500, 502, 503, 504}
 WAITS = (2, 8)
+TAG = re.compile(r"\[[^\]]*\]")
 
 
 class Unavailable(Exception):
     """Whisper does not answer (no URL, no key, an error or a timeout): the check is skipped, and
     the audio already paid to the Speech Provider is not lost."""
+
+
+def spoken(text: str) -> str:
+    """The text that is said, without the tags in brackets: what Whisper must hear, and what a
+    model that does not perform the tags gets."""
+    return " ".join(TAG.sub(" ", text).split())
 
 
 def _env_folders(root: Path) -> list[Path]:
@@ -115,8 +123,11 @@ ADAPTERS = {"elevenlabs": _elevenlabs, "openai-compatible": _openai_compatible}
 
 
 def speech(voice: Voice, text: str, seed: int) -> bytes:
-    """The MP3 of one block of the script, from the Speech Provider of the project; the tags in
-    brackets are left to the model. Rate limits and server errors are retried."""
+    """The MP3 of one block of the script, from the Speech Provider of the project. The tags in
+    brackets go to the model only if its Script Guide says it performs them; otherwise they are
+    taken out, never read aloud. Rate limits and server errors are retried."""
+    if not voice.guide.performed:
+        text = spoken(text)
     req = ADAPTERS[voice.provider](voice, text, seed)
     for attempt in range(len(WAITS) + 1):
         try:

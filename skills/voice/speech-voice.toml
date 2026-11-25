@@ -34,6 +34,8 @@ voice_id = "<the voice id>"        # required: My Voices, or the API
 # model = "eleven_v3"              # performs the [tags] instead of reading them
 # output_format = "mp3_44100_128"  # the only one of the free plan
 # key_env = "ELEVENLABS_API_KEY"
+# script_guide = "script-guide.md"  # the brand pack's Script Guide, relative to this file; it
+#                                   # replaces the shipped one (voice.py guide prints it)
 
 # A server with an OpenAI-compatible speech API (POST <url>/v1/audio/speech), an MP3 per block.
 [openai-compatible]
@@ -41,6 +43,7 @@ url = "<the server address>"       # required, without /v1, for example http://1
 voice = "<the voice>"              # required: the name of the voice on the server
 model = "tts-1"                    # required: the speech model of the server
 # key_env = "OPENAI_API_KEY"       # only if the server wants a bearer key
+# script_guide = "script-guide.md"  # the brand pack's Script Guide, relative to this file
 
 # Optional: Whisper, behind an OpenAI-compatible API (POST <url>/v1/audio/transcriptions).
 # Without `url` the check is skipped and the skill says so.

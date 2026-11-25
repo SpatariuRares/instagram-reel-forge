@@ -1,9 +1,11 @@
 """The scripts of the `voice` skill (skills/voice/scripts/, #419): the voice comes from the file of
 `[knowledge].speech_voice`, where `synthetic` and the AI line are optional; the Speech Provider is
 the project's, with its settings in the section of its name; each adapter builds its request; the
-keys come from the environment or the project's .env files and are never printed; `lines` keeps
-the first seed that Whisper recognises, keeps the paid audio when Whisper does not answer, skips
-the blocks already made and writes the whole voice with the names of the settings.
+Script Guide is the model's, the provider's default or the brand pack's, and its `tags` flag
+decides whether the tags reach the model; the keys come from the environment or the project's
+.env files and are never printed; `lines` keeps the first seed that Whisper recognises, keeps the
+paid audio when Whisper does not answer, skips the blocks already made and writes the whole voice
+with the names of the settings.
 
 The providers are replaced by fakes (`urllib.request.urlopen` for the adapters): no network, no
 credits. The audio steps need ffmpeg and are skipped without it."""
@@ -221,6 +223,87 @@ class SettingsTest(Folder):
                 self.assertIsNone(found.check.url)
 
 
+class GuideTest(Folder):
+    """The Script Guide of the Speech Provider and its model: shipped next to the skill, or the
+    brand pack's own file."""
+
+    GUIDES = SKILL / "guides"
+
+    def test_the_model_s_own_guide_is_picked(self) -> None:
+        found = speech_settings.load(project(self.root))
+        self.assertEqual(found.guide.path, self.GUIDES / "elevenlabs" / "eleven_v3.md")
+        self.assertTrue(found.guide.performed)
+
+    def test_a_model_without_its_own_guide_falls_back_to_the_default(self) -> None:
+        eleven = 'voice_id = "abc123"\n'
+        cases = {
+            "elevenlabs": SETTINGS.replace(eleven, eleven + 'model = "eleven_multilingual_v2"\n'),
+            "openai-compatible": SETTINGS,
+        }
+        for provider, text in cases.items():
+            with self.subTest(provider=provider):
+                found = speech_settings.load(project(self.root, text, provider))
+                self.assertEqual(found.guide.path, self.GUIDES / provider / "default.md")
+                self.assertFalse(found.guide.performed)
+
+    def test_the_brand_pack_s_guide_replaces_the_shipped_one(self) -> None:
+        eleven = 'voice_id = "abc123"\n'
+        text = SETTINGS.replace(eleven, eleven + 'script_guide = "guides/ours.md"\n')
+        info = project(self.root, text)
+        ours = Path(info["knowledge"]["speech_voice"]["path"]).parent / "guides" / "ours.md"
+        ours.parent.mkdir()
+        ours.write_text("---\ntags: none\n---\n\nOur way of writing for eleven_v3.\n")
+        found = speech_settings.load(info)
+        self.assertEqual(found.guide.path, ours)
+        self.assertFalse(found.guide.performed)  # the shipped eleven_v3 guide says performed
+
+    def test_a_missing_brand_pack_guide_stops_with_one_line(self) -> None:
+        url = 'url = "http://127.0.0.1:2/"\n'
+        text = SETTINGS.replace(url, url + 'script_guide = "nowhere.md"\n')
+        with self.assertRaises(SystemExit) as stop:
+            speech_settings.load(project(self.root, text, "openai-compatible"))
+        message = str(stop.exception)
+        self.assertEqual(len(message.splitlines()), 1)
+        self.assertIn("speech-voice.toml: [openai-compatible] script_guide", message)
+        self.assertIn("nowhere.md does not exist", message)
+
+    def test_a_guide_without_the_tags_flag_stops_with_one_line(self) -> None:
+        eleven = 'voice_id = "abc123"\n'
+        text = SETTINGS.replace(eleven, eleven + 'script_guide = "ours.md"\n')
+        info = project(self.root, text)
+        ours = Path(info["knowledge"]["speech_voice"]["path"]).parent / "ours.md"
+        for case, guide in {
+            "no front matter": "Our way of writing.\n",
+            "no flag": "---\nmodel: eleven_v3\n---\n",
+            "another value": "---\ntags: sometimes\n---\n",
+        }.items():
+            with self.subTest(case=case):
+                ours.write_text(guide)
+                with self.assertRaises(SystemExit) as stop:
+                    speech_settings.load(info)
+                message = str(stop.exception)
+                self.assertEqual(len(message.splitlines()), 1)
+                self.assertIn(f"{ours}: the front matter needs", message)
+                self.assertIn("tags: performed", message)
+                self.assertIn("tags: none", message)
+
+    def test_the_guide_command_prints_the_path_and_the_content_of_the_guide(self) -> None:
+        guides = {"elevenlabs": "eleven_v3.md", "openai-compatible": "default.md"}
+        for provider, name in guides.items():
+            with self.subTest(provider=provider):
+                info = project(self.root, speech=provider)
+                out = io.StringIO()
+                with (
+                    mock.patch.object(speech_settings, "info", lambda info=info: info),
+                    contextlib.redirect_stdout(out),
+                ):
+                    voice.main(["guide"])
+                path = self.GUIDES / provider / name
+                printed = out.getvalue()
+                self.assertTrue(printed.startswith(f"guide: {path}\n"), printed[:200])
+                self.assertIn(path.read_text(), printed)
+
+
 class SecretTest(Folder):
     def test_the_environment_wins_then_the_env_files(self) -> None:
         (self.root / ".env").write_text("VOICE_TEST_KEY='from-file'\n")
@@ -341,7 +424,7 @@ class SpeechTest(Folder):
             {
                 "model": "tts-1",
                 "voice": "nova",
-                "input": "[excited] Hello there.",
+                "input": "Hello there.",  # its Script Guide says tags: none
                 "response_format": "mp3",
             },
         )
@@ -358,6 +441,35 @@ class SpeechTest(Folder):
                 with self.assertRaises(SystemExit) as stop:
                     self.spoken(provider, [error(401)])
                 self.assertEqual(str(stop.exception), f"{provider}: HTTP 401 busy")
+
+    def test_the_tags_are_taken_out_when_the_guide_says_the_model_does_not_perform_them(
+        self,
+    ) -> None:
+        eleven = 'voice_id = "abc123"\n'
+        other = SETTINGS.replace(eleven, eleven + 'model = "eleven_multilingual_v2"\n')
+        ours = SETTINGS.replace(eleven, eleven + 'script_guide = "ours.md"\n')
+        guide = self.root / "brand" / "knowledge" / "ours.md"
+        guide.parent.mkdir(parents=True)
+        guide.write_text("---\ntags: none\n---\n")
+        cases = {
+            "eleven_v3, tags: performed": ("elevenlabs", SETTINGS, "text"),
+            "another model, tags: none": ("elevenlabs", other, "text"),
+            "the brand pack's guide, tags: none": ("elevenlabs", ours, "text"),
+            "openai-compatible, tags: none": ("openai-compatible", SETTINGS, "input"),
+        }
+        sent = {}
+        for case, (provider, settings, field_name) in cases.items():
+            _, [request], _ = self.spoken(provider, [b"mp3 audio"], settings)
+            sent[case] = json.loads(request.data)[field_name]
+        self.assertEqual(
+            sent,
+            {
+                "eleven_v3, tags: performed": "[excited] Hello there.",
+                "another model, tags: none": "Hello there.",
+                "the brand pack's guide, tags: none": "Hello there.",
+                "openai-compatible, tags: none": "Hello there.",
+            },
+        )
 
     def test_openai_compatible_without_key_env_sends_no_key(self) -> None:
         settings = SETTINGS.replace('key_env = "OPENAI_TEST_KEY"\n', "")

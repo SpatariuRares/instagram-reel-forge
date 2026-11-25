@@ -7,6 +7,11 @@ The Speech Provider is the project's (`providers.speech` of `reelforge info --js
 settings are in the section of its name (`[elevenlabs]`, `[openai-compatible]`); only that
 section is required, the others wait for a change of provider.
 
+The Script Guide says how to write the script for the provider and its model, and whether the
+model performs the tags (the `tags` flag of its front matter). The shipped ones are in
+`skills/voice/guides/<provider>/<model>.md`, or `default.md` for a model without its own; the
+provider's section may name the brand pack's own with `script_guide`, relative to the voice file.
+
 Whether the voice is synthetic (`synthetic`) and the line that says so in the captions
 (`ai_disclosure`) are optional: the project declares them, or turns them off by leaving them out."""
 
@@ -20,6 +25,9 @@ from pathlib import Path
 
 KEY = "speech_voice"
 TEMPLATE = Path(__file__).resolve().parent.parent / "speech-voice.toml"
+# The Script Guides shipped with the adapters: <provider>/<model>.md, or <provider>/default.md for
+# a model without its own.
+GUIDES = Path(__file__).resolve().parent.parent / "guides"
 # The names of the files the skill writes in the voices folder of a post; `[files]` of the
 # settings may rename them, for a project that already has posts with other names.
 NAMES = {
@@ -79,6 +87,14 @@ class Check:
 
 
 @dataclass(frozen=True)
+class Guide:
+    """The Script Guide in use: how to write the script for the provider and its model."""
+
+    path: Path
+    performed: bool  # the model performs the [tags]; if not, they are taken out of the text
+
+
+@dataclass(frozen=True)
 class Voice:
     file: Path
     root: Path  # the project root, for the local environment files with the keys
@@ -86,6 +102,7 @@ class Voice:
     language: str
     provider: str  # the Speech Provider of the project, a key of PROVIDERS
     speech: ElevenLabs | OpenAICompatible  # its settings, from the section of its name
+    guide: Guide  # the Script Guide of the provider and its model
     seeds: tuple[int, ...] = (7, 11, 23)
     pass_ratio: float = 0.93
     design: str | None = None
@@ -135,6 +152,36 @@ def _speech(data: dict, provider: str, file: Path) -> ElevenLabs | OpenAICompati
     return PROVIDERS[provider](**found)
 
 
+def _guide(data: dict, provider: str, model: str, file: Path) -> Guide:
+    """The Script Guide of the brand pack (`script_guide` in the provider's section, relative to
+    the voice file), or the shipped one of the model, or the provider's default one."""
+    if "script_guide" in data[provider]:
+        what = "the brand pack's Script Guide, relative to the voice file"
+        path = file.parent / _text(data[provider], "script_guide", file, what, provider)
+        if not path.is_file():
+            raise SettingsError(f"{file}: [{provider}] script_guide {path} does not exist: {what}")
+    else:
+        path = GUIDES / provider / f"{model}.md"
+        if not path.is_file():
+            path = GUIDES / provider / "default.md"
+    return Guide(path=path, performed=_tags(path) == "performed")
+
+
+def _tags(path: Path) -> str:
+    """The `tags` flag of the front matter of a guide (between two `---` lines at the top): it
+    says whether the model performs the tags, and it is never guessed."""
+    lines = [line.strip() for line in path.read_text().splitlines()]
+    head = lines[1 : lines.index("---", 1)] if lines[:1] == ["---"] and "---" in lines[1:] else []
+    flags = dict(line.split(":", 1) for line in head if ":" in line)
+    tags = flags.get("tags", "").strip()
+    if tags not in ("performed", "none"):
+        raise SettingsError(
+            f"{path}: the front matter needs `tags: performed` (the model performs the tags) or "
+            "`tags: none` (they are taken out of the text)"
+        )
+    return tags
+
+
 def load(project: dict) -> Voice:
     """The voice of the project described by `reelforge info --json`."""
     entry = project.get("knowledge", {}).get(KEY)
@@ -166,6 +213,7 @@ def load(project: dict) -> Voice:
             f"providers.speech is «{provider}», but the voice skill knows only "
             f"{', '.join(PROVIDERS)}"
         )
+    speech = _speech(data, provider, file)
     disclosure = None
     if "ai_disclosure" in data:
         what = "the caption line that says the voice is AI, or no key to turn the check off"
@@ -185,7 +233,8 @@ def load(project: dict) -> Voice:
         ai_disclosure=disclosure,
         language=data.get("language") or project["page"]["language"],
         provider=provider,
-        speech=_speech(data, provider, file),
+        speech=speech,
+        guide=_guide(data, provider, speech.model, file),
         seeds=seeds,
         pass_ratio=float(data.get("pass_ratio", Voice.pass_ratio)),
         design=data.get("design"),
