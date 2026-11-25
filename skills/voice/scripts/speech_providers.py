@@ -1,7 +1,8 @@
-"""The two fixed providers of the voice: ElevenLabs makes it (`speech`), Whisper checks it
-(`transcribe`). The keys come from the environment, or from the local environment files of the
-project (`.env.local`, `.env`, in its root and in the main checkout of its git repository); their
-value is never printed, and every message names only the variable."""
+"""The providers of the voice: the project's Speech Provider makes it (`speech`, one adapter per
+provider in ADAPTERS), Whisper checks it (`transcribe`). The keys come from the environment, or
+from the local environment files of the project (`.env.local`, `.env`, in its root and in the
+main checkout of its git repository); their value is never printed, and every message names only
+the variable."""
 
 import json
 import os
@@ -22,7 +23,7 @@ WAITS = (2, 8)
 
 class Unavailable(Exception):
     """Whisper does not answer (no URL, no key, an error or a timeout): the check is skipped, and
-    the audio already paid to ElevenLabs is not lost."""
+    the audio already paid to the Speech Provider is not lost."""
 
 
 def _env_folders(root: Path) -> list[Path]:
@@ -57,23 +58,66 @@ def secret(name: str, root: Path) -> str | None:
     return None
 
 
-def speech(voice: Voice, text: str, seed: int) -> bytes:
-    """The MP3 of one block of the script; the tags in brackets are left to the model, which
-    performs them and does not read them aloud."""
-    key = secret(voice.key_env, voice.root)
-    if not key:
-        raise SystemExit(
-            f"{voice.key_env} is missing from the environment and from the .env files of "
-            f"{voice.root}"
-        )
-    req = urllib.request.Request(
-        f"{ELEVENLABS}/v1/text-to-speech/{voice.voice_id}?output_format={voice.output_format}",
+def _key(voice: Voice) -> str | None:
+    """The key of the Speech Provider, None if its settings name no variable."""
+    name = voice.speech.key_env
+    if name is None:
+        return None
+    if key := secret(name, voice.root):
+        return key
+    raise SystemExit(
+        f"{name} is missing from the environment and from the .env files of {voice.root}"
+    )
+
+
+def _elevenlabs(voice: Voice, text: str, seed: int) -> urllib.request.Request:
+    """`POST /v1/text-to-speech/{voice_id}`: the model performs the tags, the seed picks a take."""
+    settings = voice.speech
+    return urllib.request.Request(
+        f"{ELEVENLABS}/v1/text-to-speech/{settings.voice_id}"
+        f"?output_format={settings.output_format}",
         data=json.dumps(
-            {"text": text, "model_id": voice.model, "language_code": voice.language, "seed": seed}
+            {
+                "text": text,
+                "model_id": settings.model,
+                "language_code": voice.language,
+                "seed": seed,
+            }
         ).encode(),
         method="POST",
-        headers={"xi-api-key": key, "Content-Type": "application/json"},
+        headers={"xi-api-key": _key(voice), "Content-Type": "application/json"},
     )
+
+
+def _openai_compatible(voice: Voice, text: str, seed: int) -> urllib.request.Request:
+    """`POST <url>/v1/audio/speech`, with a bearer key only if the settings name one. The API has
+    no seed: every attempt is a new take, and the seed only names its file."""
+    settings = voice.speech
+    headers = {"Content-Type": "application/json"}
+    if key := _key(voice):
+        headers["Authorization"] = "Bearer " + key
+    body = {
+        "model": settings.model,
+        "voice": settings.voice,
+        "input": text,
+        "response_format": "mp3",
+    }
+    return urllib.request.Request(
+        settings.url.rstrip("/") + "/v1/audio/speech",
+        data=json.dumps(body).encode(),
+        method="POST",
+        headers=headers,
+    )
+
+
+# The request of each Speech Provider for one block of the script, by its name.
+ADAPTERS = {"elevenlabs": _elevenlabs, "openai-compatible": _openai_compatible}
+
+
+def speech(voice: Voice, text: str, seed: int) -> bytes:
+    """The MP3 of one block of the script, from the Speech Provider of the project; the tags in
+    brackets are left to the model. Rate limits and server errors are retried."""
+    req = ADAPTERS[voice.provider](voice, text, seed)
     for attempt in range(len(WAITS) + 1):
         try:
             with urllib.request.urlopen(req, timeout=180) as r:
@@ -81,15 +125,15 @@ def speech(voice: Voice, text: str, seed: int) -> bytes:
         except urllib.error.HTTPError as e:
             problem = f"HTTP {e.code} {e.read()[:600].decode(errors='replace')}"
             if e.code not in RETRY_STATUS:
-                raise SystemExit(f"ElevenLabs: {problem}") from None
+                raise SystemExit(f"{voice.provider}: {problem}") from None
         except urllib.error.URLError as e:
             problem = f"unreachable ({e.reason})"
         except TimeoutError:
             problem = "no answer in 180 s"
         if attempt < len(WAITS):
-            print(f"ElevenLabs: {problem}, retrying in {WAITS[attempt]} s")
+            print(f"{voice.provider}: {problem}, retrying in {WAITS[attempt]} s")
             time.sleep(WAITS[attempt])
-    raise SystemExit(f"ElevenLabs: {problem}, after {len(WAITS) + 1} attempts")
+    raise SystemExit(f"{voice.provider}: {problem}, after {len(WAITS) + 1} attempts")
 
 
 def _multipart(fields: dict[str, str], file: Path) -> tuple[bytes, str]:

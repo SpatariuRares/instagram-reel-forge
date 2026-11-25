@@ -3,9 +3,14 @@ brand pack `[knowledge]` table, found through `reelforge info --json` from the p
 is TOML; `skills/voice/speech-voice.toml` is the template with every field. Without the key, the
 file or a required field the skill stops with the reason: it never guesses a voice.
 
+The Speech Provider is the project's (`providers.speech` of `reelforge info --json`). Its
+settings are in the section of its name (`[elevenlabs]`, `[openai-compatible]`); only that
+section is required, the others wait for a change of provider.
+
 Whether the voice is synthetic (`synthetic`) and the line that says so in the captions
 (`ai_disclosure`) are optional: the project declares them, or turns them off by leaving them out."""
 
+import dataclasses
 import json
 import shutil
 import subprocess
@@ -32,6 +37,37 @@ class SettingsError(SystemExit):
 
 
 @dataclass(frozen=True)
+class ElevenLabs:
+    """The voice at ElevenLabs (`POST /v1/text-to-speech/{voice_id}`)."""
+
+    voice_id: str  # My Voices, or the API
+    model: str = "eleven_v3"  # performs the [tags] instead of reading them
+    output_format: str = "mp3_44100_128"  # the only one of the free plan
+    key_env: str = "ELEVENLABS_API_KEY"
+
+
+@dataclass(frozen=True)
+class OpenAICompatible:
+    """The voice behind an OpenAI-compatible speech API (`POST <url>/v1/audio/speech`)."""
+
+    url: str  # the address of the server, without /v1
+    voice: str
+    model: str
+    key_env: str | None = None  # the name of the variable with its bearer key, if it wants one
+
+
+# The settings of each Speech Provider, in the section of its name.
+PROVIDERS = {"elevenlabs": ElevenLabs, "openai-compatible": OpenAICompatible}
+# What each required setting is, for the line that says it is missing.
+WHAT = {
+    "voice_id": "the id of the voice at ElevenLabs",
+    "url": "the address of the server, without /v1",
+    "voice": "the name of the voice on the server",
+    "model": "the speech model of the server",
+}
+
+
+@dataclass(frozen=True)
 class Check:
     """Whisper, behind an OpenAI-compatible transcription API (`POST /v1/audio/transcriptions`)."""
 
@@ -47,11 +83,9 @@ class Voice:
     file: Path
     root: Path  # the project root, for the local environment files with the keys
     name: str
-    voice_id: str
     language: str
-    model: str = "eleven_v3"
-    output_format: str = "mp3_44100_128"
-    key_env: str = "ELEVENLABS_API_KEY"
+    provider: str  # the Speech Provider of the project, a key of PROVIDERS
+    speech: ElevenLabs | OpenAICompatible  # its settings, from the section of its name
     seeds: tuple[int, ...] = (7, 11, 23)
     pass_ratio: float = 0.93
     design: str | None = None
@@ -77,13 +111,28 @@ def info(cwd: Path | None = None) -> dict:
     return json.loads(done.stdout)
 
 
-def _text(data: dict, key: str, where: Path, what: str) -> str:
+def _text(data: dict, key: str, where: Path, what: str, section: str | None = None) -> str:
     value = data.get(key)
+    name = f"[{section}] {key}" if section else key
     if not isinstance(value, str) or not value.strip():
-        raise SettingsError(f"{where}: {key} is missing: {what}")
+        raise SettingsError(f"{where}: {name} is missing: {what}")
     if value.strip().startswith("<"):
-        raise SettingsError(f"{where}: {key} is still the template's placeholder: {what}")
+        raise SettingsError(f"{where}: {name} is still the template's placeholder: {what}")
     return value.strip()
+
+
+def _speech(data: dict, provider: str, file: Path) -> ElevenLabs | OpenAICompatible:
+    """The settings of the Speech Provider, from the section of its name."""
+    why = f"the settings of the Speech Provider {provider} (providers.speech of reelforge.toml)"
+    section = data.get(provider)
+    if not isinstance(section, dict):
+        raise SettingsError(f"{file}: [{provider}] is missing: {why}")
+    found = {}
+    for setting in dataclasses.fields(PROVIDERS[provider]):
+        if setting.default is dataclasses.MISSING or setting.name in section:
+            what = WHAT.get(setting.name, why)
+            found[setting.name] = _text(section, setting.name, file, what, provider)
+    return PROVIDERS[provider](**found)
 
 
 def load(project: dict) -> Voice:
@@ -103,6 +152,20 @@ def load(project: dict) -> Voice:
     except tomllib.TOMLDecodeError as error:
         raise SettingsError(f"{file}: not TOML ({error})") from None
 
+    # The settings of ElevenLabs were top-level before the sections: they are not read there.
+    moved = [key for key in ("voice_id", "model", "output_format", "key_env") if key in data]
+    if moved:
+        raise SettingsError(
+            f"{file}: {', '.join(moved)} at the top level: move them under [elevenlabs], the "
+            "section of the ElevenLabs settings"
+        )
+    # A reelforge older than the [providers] table knows only ElevenLabs.
+    provider = project.get("providers", {}).get("speech", "elevenlabs")
+    if provider not in PROVIDERS:
+        raise SettingsError(
+            f"providers.speech is «{provider}», but the voice skill knows only "
+            f"{', '.join(PROVIDERS)}"
+        )
     disclosure = None
     if "ai_disclosure" in data:
         what = "the caption line that says the voice is AI, or no key to turn the check off"
@@ -119,12 +182,10 @@ def load(project: dict) -> Voice:
         file=file,
         root=Path(project["root"]),
         name=_text(data, "name", file, "the name of the voice, as the provider shows it"),
-        voice_id=_text(data, "voice_id", file, "the id of the voice at the provider"),
         ai_disclosure=disclosure,
         language=data.get("language") or project["page"]["language"],
-        model=data.get("model", Voice.model),
-        output_format=data.get("output_format", Voice.output_format),
-        key_env=data.get("key_env", Voice.key_env),
+        provider=provider,
+        speech=_speech(data, provider, file),
         seeds=seeds,
         pass_ratio=float(data.get("pass_ratio", Voice.pass_ratio)),
         design=data.get("design"),

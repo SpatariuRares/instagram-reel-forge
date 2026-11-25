@@ -1,6 +1,7 @@
-"""The presenter's voice for a reel: ElevenLabs with the voice of the brand pack (the file of
-`[knowledge].speech_voice`, speech_settings.py), checked with Whisper. Run it from the project,
-with a Python of at least 3.11 (`uv run --no-project --python '>=3.11' python voice.py …`).
+"""The presenter's voice for a reel: the project's Speech Provider (`providers.speech` of
+reelforge.toml) with the voice of the brand pack (the file of `[knowledge].speech_voice`,
+speech_settings.py), checked with Whisper. Run it from the project, with a Python of at least
+3.11 (`uv run --no-project --python '>=3.11' python voice.py …`).
 
 voice.py lines <script.json> <folder>        one block per line of the script, with its pause
                                              after; every block is transcribed by Whisper and made
@@ -14,12 +15,14 @@ voice.py pick <folder> <n> <take.mp3>        block n becomes that take; voice.wa
 voice.py phrases <folder> [offset]           the spans of speech (silencedetect), to align the video
 voice.py disclosure <caption.txt>            the caption says the voice is AI (ai_disclosure);
                                              without ai_disclosure, nothing to check
-voice.py show                                the voice of the project, without the keys
+voice.py show                                the voice of the project and its Speech Provider with
+                                             its settings, without the keys
 
 script.json: {"tags": [...], "pauses": [...]}. `tags` is the script with the intention of every
 sentence ([excited], [short pause]…) and goes to the model as it is; Whisper is compared with the
 text without tags. The file names are those of `[files]` in the settings (speech_settings.NAMES)."""
 
+import dataclasses
 import difflib
 import json
 import re
@@ -208,13 +211,19 @@ def disclosure(voice: Voice, caption: str) -> None:
 
 def show(voice: Voice) -> None:
     """The voice of the project: the settings, never the keys (only their variable names)."""
-    print(f"voice: {voice.name} ({voice.voice_id}), {voice.model}, language {voice.language}")
+    print(f"voice: {voice.name}, language {voice.language}")
+    speech = dataclasses.asdict(voice.speech)
+    key = speech.pop("key_env")
+    print(
+        f"provider: {voice.provider}, "
+        + ", ".join(f"{k} = {v}" for k, v in speech.items())
+        + (f", key ${key}" if key else ", no key")
+    )
     print(f"settings: {voice.file}")
     if voice.synthetic is not None:
         print(f"synthetic: {str(voice.synthetic).lower()}")
     if voice.ai_disclosure is not None:
         print(f"captions say: {voice.ai_disclosure}")
-    print(f"key: ${voice.key_env}")
     print(f"seeds {list(voice.seeds)}, pass at {voice.pass_ratio}")
     check = voice.check
     print(
