@@ -210,7 +210,7 @@ def disclosure(voice: Voice, caption: str) -> None:
     print(f"{caption}: says the voice is AI")
 
 
-def _shown(adapter: providers.SpeechAdapter | providers.TranscriptionAdapter) -> str:
+def _shown(adapter: providers.Adapter) -> str:
     """The settings of an adapter on one line, with only the name of the variable of its key."""
     found = dataclasses.asdict(adapter)
     key = found.pop("key_env")
@@ -232,7 +232,7 @@ def show(voice: Voice) -> None:
     check = voice.check
     print(
         f"transcription: {check.provider}, {_shown(check.transcription)}"
-        if check.transcription
+        if check.transcription.url
         else f"transcription: {check.provider}, no url in [check.{check.provider}]: "
         "the check is skipped"
     )

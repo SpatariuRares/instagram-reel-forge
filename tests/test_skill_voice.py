@@ -231,7 +231,7 @@ class SettingsTest(Folder):
                     filled = filled.replace(old, new)
                 found = speech_settings.load(project(self.root, filled, provider))
                 self.assertEqual(found.provider, provider)
-                self.assertIsNone(found.check.transcription)
+                self.assertIsNone(found.check.transcription.url)
 
 
 class GuideTest(Folder):
@@ -329,7 +329,11 @@ class SecretTest(Folder):
             self.assertIsNone(speech_providers.secret("VOICE_NOT_THERE", self.root))
 
     def test_a_missing_key_names_the_variable_only(self) -> None:
-        for provider in speech_providers.SPEECH_ADAPTERS:
+        said = {
+            "elevenlabs": "elevenlabs /v1/text-to-speech",
+            "openai-compatible": "openai-compatible /v1/audio/speech",
+        }
+        for provider, where in said.items():
             with self.subTest(provider=provider):
                 found = speech_settings.load(project(self.root, speech=provider))
                 found = dataclasses.replace(
@@ -337,7 +341,11 @@ class SecretTest(Folder):
                 )
                 with self.assertRaises(SystemExit) as stop:
                     speech_providers.speech(found, "Hello", 1)
-                self.assertIn("VOICE_NONE", str(stop.exception))
+                self.assertEqual(
+                    str(stop.exception),
+                    f"{where}: VOICE_NONE is missing from the environment and from the .env files "
+                    f"of {self.root}",
+                )
 
     def test_show_prints_the_provider_and_its_settings_never_the_keys(self) -> None:
         shown = {
@@ -447,14 +455,18 @@ class SpeechTest(Folder):
         def error(code: int) -> urllib.error.HTTPError:
             return urllib.error.HTTPError("http://x", code, "", None, io.BytesIO(b"busy"))
 
-        for provider in speech_providers.SPEECH_ADAPTERS:
+        said = {
+            "elevenlabs": "elevenlabs /v1/text-to-speech",
+            "openai-compatible": "openai-compatible /v1/audio/speech",
+        }
+        for provider, where in said.items():
             with self.subTest(provider=provider):
                 audio, sent, printed = self.spoken(provider, [error(503), b"mp3 audio"])
                 self.assertEqual((audio, len(sent)), (b"mp3 audio", 2))
-                self.assertEqual(printed, f"{provider}: HTTP 503 busy, retrying in 2 s\n")
+                self.assertEqual(printed, f"{where}: HTTP 503 busy, retrying in 2 s\n")
                 with self.assertRaises(SystemExit) as stop:
                     self.spoken(provider, [error(401)])
-                self.assertEqual(str(stop.exception), f"{provider}: HTTP 401 busy")
+                self.assertEqual(str(stop.exception), f"{where}: HTTP 401 busy")
 
     def test_the_tags_are_taken_out_when_the_guide_says_the_model_does_not_perform_them(
         self,
@@ -579,8 +591,13 @@ class TranscriptionTest(Folder):
                 with self.assertRaises(speech_providers.Unavailable) as skipped:
                     self.heard(settings, answers=[])
                 message = str(skipped.exception)
-                self.assertTrue(message.startswith("openai-compatible: no url in "), message)
-                self.assertIn("[check.openai-compatible] of ", message)
+                self.assertTrue(
+                    message.startswith(
+                        "openai-compatible /v1/audio/transcriptions: no url in "
+                        "[check.openai-compatible] of "
+                    ),
+                    message,
+                )
                 self.assertIn("speech-voice.toml", message)
 
     def test_the_template_s_placeholder_url_stops(self) -> None:
@@ -626,7 +643,8 @@ class TranscriptionTest(Folder):
             self.heard(settings, answers=[])
         self.assertEqual(
             str(off.exception),
-            f"{where}: CHECK_NONE is missing from the environment and .env files",
+            f"{where}: CHECK_NONE is missing from the environment and from the .env files of "
+            f"{self.root}",
         )
 
     def test_openai_compatible_posts_the_take_to_the_transcription_api(self) -> None:

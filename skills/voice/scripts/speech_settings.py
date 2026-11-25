@@ -28,14 +28,19 @@ import subprocess
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 from speech_providers import (
     SPEECH_ADAPTERS,
     TRANSCRIPTION_ADAPTERS,
+    Adapter,
     ElevenLabs,
+    OpenAICompatibleTranscription,
     SpeechAdapter,
     TranscriptionAdapter,
 )
+
+A = TypeVar("A", bound=Adapter)
 
 KEY = "speech_voice"
 TEMPLATE = Path(__file__).resolve().parent.parent / "speech-voice.toml"
@@ -69,12 +74,16 @@ class Check:
     """The check of the takes by the project's Transcription Provider, with the settings of
     `[check.<provider>]`."""
 
-    provider: str = "openai-compatible"
-    # Without the provider's section, or without its url, the check is skipped and the script
-    # says so.
-    transcription: TranscriptionAdapter | None = None
+    # Without the provider's section, or without its url, the adapter has no url: the check is
+    # skipped and the script says so.
+    transcription: TranscriptionAdapter = field(default_factory=OpenAICompatibleTranscription)
     # Spellings the provider may write for the same word ("start-up" for "startup").
     same: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def provider(self) -> str:
+        """The name of the Transcription Provider of the project: the one of its adapter."""
+        return self.transcription.name
 
 
 @dataclass(frozen=True)
@@ -142,9 +151,8 @@ def _speech(data: dict, provider: str, file: Path) -> SpeechAdapter:
     return _with_settings(SPEECH_ADAPTERS[provider], section, file, provider)
 
 
-def _with_settings(
-    adapter: type, section: dict, file: Path, name: str
-) -> SpeechAdapter | TranscriptionAdapter:
+# A TypeVar, not `def _with_settings[A: Adapter]`: the scripts run on Python 3.11.
+def _with_settings(adapter: type[A], section: dict, file: Path, name: str) -> A:  # noqa: UP047
     """The adapter with the settings of its section `[name]`: the required ones, and the optional
     ones the section has; the `what` of each says what is missing or wrong."""
     found = {}
@@ -186,12 +194,13 @@ def _check(data: dict, provider: str, file: Path) -> Check:
             f"Provider {provider} (providers.transcription of reelforge.toml)"
         )
     url = section.get("url")
-    transcription = None
-    # An empty url is no url: the check is skipped, as without the key.
-    if url is not None and not (isinstance(url, str) and not url.strip()):
-        adapter = TRANSCRIPTION_ADAPTERS[provider]
+    adapter = TRANSCRIPTION_ADAPTERS[provider]
+    # An empty url is no url: the check is skipped, as without one.
+    if url is None or (isinstance(url, str) and not url.strip()):
+        transcription = adapter()
+    else:
         transcription = _with_settings(adapter, section, file, f"check.{provider}")
-    return Check(provider=provider, transcription=transcription, same=dict(check.get("same", {})))
+    return Check(transcription=transcription, same=dict(check.get("same", {})))
 
 
 def _moved(data: dict, provider: str, file: Path) -> None:
@@ -263,7 +272,9 @@ def load(project: dict) -> Voice:
         raise SettingsError(f"{file}: not TOML ({error})") from None
 
     provider = _provider(project, "speech", SPEECH_ADAPTERS, "elevenlabs")
-    transcription = _provider(project, "transcription", TRANSCRIPTION_ADAPTERS, "openai-compatible")
+    transcription_provider = _provider(
+        project, "transcription", TRANSCRIPTION_ADAPTERS, "openai-compatible"
+    )
     _moved(data, provider, file)
     speech = _speech(data, provider, file)
     disclosure = None
@@ -289,6 +300,6 @@ def load(project: dict) -> Voice:
         pass_ratio=float(data.get("pass_ratio", Voice.pass_ratio)),
         design=data.get("design"),
         synthetic=data.get("synthetic"),
-        check=_check(data, transcription, file),
+        check=_check(data, transcription_provider, file),
         names={**NAMES, **names},
     )

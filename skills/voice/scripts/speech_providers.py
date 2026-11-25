@@ -74,26 +74,64 @@ def secret(name: str, root: Path) -> str | None:
     return None
 
 
-def _key(voice: Voice) -> str | None:
-    """The key of the Speech Provider, None if its settings name no variable."""
-    name = voice.speech.key_env
-    if name is None:
+class Adapter(ABC):
+    """What the adapters of both kinds of provider have: the name of the provider, the path of
+    its API, which every message names with the provider (`where`), and the variable with its
+    key, if it wants one. Each kind declares its settings as the fields of a dataclass."""
+
+    name: ClassVar[str]  # the name of the provider, and of its section
+    endpoint: ClassVar[str]  # the path of its API
+    key_env: str | None
+
+    @property
+    def where(self) -> str:
+        """The provider and its API, at the start of every message about it."""
+        return f"{self.name} {self.endpoint}"
+
+
+class Failed(Exception):
+    """A provider did not answer a request: the problem in words, and its HTTP status if it
+    answered with an error."""
+
+    def __init__(self, problem: str, status: int | None = None) -> None:
+        super().__init__(problem)
+        self.status = status
+
+
+def _key(adapter: Adapter, root: Path, error: type[Exception]) -> str | None:
+    """The key of a provider, None if its settings name no variable. Without its value, `error`
+    says so: SystemExit stops the Speech Provider, Unavailable skips the check."""
+    if adapter.key_env is None:
         return None
-    if key := secret(name, voice.root):
+    if key := secret(adapter.key_env, root):
         return key
-    raise SystemExit(
-        f"{name} is missing from the environment and from the .env files of {voice.root}"
+    raise error(
+        f"{adapter.where}: {adapter.key_env} is missing from the environment and from the .env "
+        f"files of {root}"
     )
 
 
+def _answer(req: urllib.request.Request, timeout: int) -> bytes:
+    """The answer of a provider to a request; Failed if it answers with an error, cannot be
+    reached or does not answer in `timeout` seconds."""
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        raise Failed(f"HTTP {e.code} {e.read()[:600].decode(errors='replace')}", e.code) from None
+    except urllib.error.URLError as e:
+        raise Failed(f"unreachable ({e.reason})") from None
+    except TimeoutError:
+        raise Failed(f"no answer in {timeout} s") from None
+
+
 @dataclass(frozen=True, kw_only=True)
-class SpeechAdapter(ABC):
+class SpeechAdapter(Adapter):
     """The adapter of one Speech Provider: the settings of the section of its name in the voice
     file, and the request for one block of the script. Every adapter has a Speech Model, which
     picks the Script Guide, and the variable with its key, if it wants one. The `what` of the
     metadata of each setting says what it is, for the line that says it is missing or wrong."""
 
-    name: ClassVar[str]  # the name of the provider, and of its section
     model: str = field(metadata={"what": "the Speech Model"})
     key_env: str | None = field(
         default=None, metadata={"what": "the name of the variable with the key"}
@@ -112,6 +150,7 @@ class ElevenLabs(SpeechAdapter):
     """The voice at ElevenLabs (`POST /v1/text-to-speech/{voice_id}`)."""
 
     name: ClassVar[str] = "elevenlabs"
+    endpoint: ClassVar[str] = "/v1/text-to-speech"
     voice_id: str = field(
         metadata={"what": "the id of the voice at ElevenLabs (My Voices, or the API)"}
     )
@@ -133,7 +172,7 @@ class ElevenLabs(SpeechAdapter):
     ) -> urllib.request.Request:
         """`POST /v1/text-to-speech/{voice_id}`: the seed picks a take."""
         return urllib.request.Request(
-            f"{ELEVENLABS}/v1/text-to-speech/{self.voice_id}?output_format={self.output_format}",
+            f"{ELEVENLABS}{self.endpoint}/{self.voice_id}?output_format={self.output_format}",
             data=json.dumps(
                 {"text": text, "model_id": self.model, "language_code": language, "seed": seed}
             ).encode(),
@@ -147,6 +186,7 @@ class OpenAICompatible(SpeechAdapter):
     """The voice behind an OpenAI-compatible speech API (`POST <url>/v1/audio/speech`)."""
 
     name: ClassVar[str] = "openai-compatible"
+    endpoint: ClassVar[str] = "/v1/audio/speech"
     url: str = field(metadata={"what": "the address of the server, without /v1"})
     voice: str = field(metadata={"what": "the name of the voice on the server"})
     model: str = field(metadata={"what": "the Speech Model of the server"})
@@ -165,7 +205,7 @@ class OpenAICompatible(SpeechAdapter):
             headers["Authorization"] = "Bearer " + key
         body = {"model": self.model, "voice": self.voice, "input": text, "response_format": "mp3"}
         return urllib.request.Request(
-            self.url.rstrip("/") + "/v1/audio/speech",
+            self.url.rstrip("/") + self.endpoint,
             data=json.dumps(body).encode(),
             method="POST",
             headers=headers,
@@ -182,23 +222,19 @@ def speech(voice: Voice, text: str, seed: int) -> bytes:
     taken out, never read aloud. Rate limits and server errors are retried."""
     if not voice.guide.performed:
         text = spoken(text)
-    req = voice.speech.request(text, seed, voice.language, _key(voice))
+    adapter = voice.speech
+    req = adapter.request(text, seed, voice.language, _key(adapter, voice.root, SystemExit))
     for attempt in range(len(WAITS) + 1):
         try:
-            with urllib.request.urlopen(req, timeout=180) as r:
-                return r.read()
-        except urllib.error.HTTPError as e:
-            problem = f"HTTP {e.code} {e.read()[:600].decode(errors='replace')}"
-            if e.code not in RETRY_STATUS:
-                raise SystemExit(f"{voice.provider}: {problem}") from None
-        except urllib.error.URLError as e:
-            problem = f"unreachable ({e.reason})"
-        except TimeoutError:
-            problem = "no answer in 180 s"
+            return _answer(req, 180)
+        except Failed as failed:
+            problem = f"{adapter.where}: {failed}"
+            if failed.status is not None and failed.status not in RETRY_STATUS:
+                raise SystemExit(problem) from None
         if attempt < len(WAITS):
-            print(f"{voice.provider}: {problem}, retrying in {WAITS[attempt]} s")
+            print(f"{problem}, retrying in {WAITS[attempt]} s")
             time.sleep(WAITS[attempt])
-    raise SystemExit(f"{voice.provider}: {problem}, after {len(WAITS) + 1} attempts")
+    raise SystemExit(f"{problem}, after {len(WAITS) + 1} attempts")
 
 
 def _multipart(fields: dict[str, str], file: Path) -> tuple[bytes, str]:
@@ -219,15 +255,17 @@ def _multipart(fields: dict[str, str], file: Path) -> tuple[bytes, str]:
 
 
 @dataclass(frozen=True, kw_only=True)
-class TranscriptionAdapter(ABC):
+class TranscriptionAdapter(Adapter):
     """The adapter of one Transcription Provider: the settings of `[check.<its name>]` in the
     voice file, and the request that sends it one take. Every adapter has the address of its
-    server, without which the check is skipped, and the variable with its key, if it wants one.
-    The `what` of the metadata of each setting says what it is, as for the Speech Providers."""
+    server, without which the check is skipped, and the variable with its key, if it wants one;
+    its other settings have a default, for a check that is skipped. The `what` of the metadata
+    of each setting says what it is, as for the Speech Providers."""
 
-    name: ClassVar[str]  # the name of the provider, and of its section under [check]
-    endpoint: ClassVar[str]  # the path of its API, which the messages name with the provider
-    url: str = field(metadata={"what": "the address of the server, without /v1"})
+    url: str | None = field(
+        default=None,
+        metadata={"what": "the address of the server, without /v1; without it, no check"},
+    )
     key_env: str | None = field(
         default=None,
         metadata={"what": "the name of the variable with its bearer key, if it wants one"},
@@ -275,27 +313,12 @@ TRANSCRIPTION_ADAPTERS = {adapter.name: adapter for adapter in (OpenAICompatible
 
 def transcribe(voice: Voice, audio: Path, timeout: int = 900) -> str:
     """What the Transcription Provider of the project hears in the audio, as plain text."""
-    check = voice.check
-    adapter = check.transcription
-    if adapter is None:
-        raise Unavailable(f"{check.provider}: no url in [check.{check.provider}] of {voice.file}")
-    where = f"{adapter.name} {adapter.endpoint}"
-    key = None
-    if adapter.key_env:
-        key = secret(adapter.key_env, voice.root)
-        if not key:
-            raise Unavailable(
-                f"{where}: {adapter.key_env} is missing from the environment and .env files"
-            )
-    req = adapter.request(audio, voice.language, key)
+    adapter = voice.check.transcription
+    if not adapter.url:
+        raise Unavailable(f"{adapter.where}: no url in [check.{adapter.name}] of {voice.file}")
+    req = adapter.request(audio, voice.language, _key(adapter, voice.root, Unavailable))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return adapter.text(r.read())
-    except urllib.error.HTTPError as e:
-        raise Unavailable(
-            f"{where}: HTTP {e.code} {e.read()[:600].decode(errors='replace')}"
-        ) from None
-    except urllib.error.URLError as e:
-        raise Unavailable(f"{where}: unreachable ({e.reason})") from None
-    except TimeoutError:
-        raise Unavailable(f"{where}: no answer in {timeout} s") from None
+        answer = _answer(req, timeout)
+    except Failed as failed:
+        raise Unavailable(f"{adapter.where}: {failed}") from None
+    return adapter.text(answer)
