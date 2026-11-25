@@ -1,5 +1,5 @@
 """The scripts of the `voice` skill (skills/voice/scripts/, #419): the voice comes from the file of
-`[knowledge].speech_voice` and must be declared synthetic with its AI line; the keys come from the
+`[knowledge].speech_voice`, where `synthetic` and the AI line are optional; the keys come from the
 environment or the project's .env files and are never printed; `lines` keeps the first seed that
 Whisper recognises, keeps the paid audio when Whisper does not answer, skips the blocks already
 made and writes the whole voice with the names of the settings.
@@ -95,15 +95,20 @@ class SettingsTest(Folder):
             speech_settings.load(project(self.root, None))
         self.assertIn("does not exist", str(stop.exception))
 
-    def test_the_voice_must_be_declared_synthetic_and_ai(self) -> None:
+    def test_a_voice_without_synthetic_or_not_synthetic_loads(self) -> None:
         cases = {
-            "synthetic": SETTINGS.replace("synthetic = true", "synthetic = false"),
-            "ai_disclosure": SETTINGS.replace('ai_disclosure = "The voice is AI-generated."', ""),
+            "without": (SETTINGS.replace("synthetic = true", ""), None),
+            "false": (SETTINGS.replace("synthetic = true", "synthetic = false"), False),
         }
-        for field, text in cases.items():
-            with self.subTest(field=field), self.assertRaises(SystemExit) as stop:
-                speech_settings.load(project(self.root, text))
-            self.assertIn(field, str(stop.exception))
+        for case, (text, synthetic) in cases.items():
+            with self.subTest(case=case):
+                found = speech_settings.load(project(self.root, text))
+                self.assertEqual(found.synthetic, synthetic)
+
+    def test_a_voice_without_ai_disclosure_loads(self) -> None:
+        text = SETTINGS.replace('ai_disclosure = "The voice is AI-generated."', "")
+        found = speech_settings.load(project(self.root, text))
+        self.assertIsNone(found.ai_disclosure)
 
     def test_unknown_file_names_are_refused(self) -> None:
         with self.assertRaises(SystemExit) as stop:
@@ -146,6 +151,25 @@ class SecretTest(Folder):
         self.assertNotIn("s3cr3t-value", out.getvalue())
 
 
+class ShowTest(Folder):
+    def shown(self, settings: str) -> str:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            voice.show(speech_settings.load(project(self.root, settings)))
+        return out.getvalue()
+
+    def test_show_prints_synthetic_when_it_is_set(self) -> None:
+        self.assertIn("synthetic: true", self.shown(SETTINGS))
+        self.assertIn("synthetic: false", self.shown(SETTINGS.replace("= true", "= false")))
+        printed = self.shown(
+            SETTINGS.replace("synthetic = true", "").replace(
+                'ai_disclosure = "The voice is AI-generated."', ""
+            )
+        )
+        self.assertNotIn("synthetic", printed)
+        self.assertNotIn("None", printed)
+
+
 class WordsTest(unittest.TestCase):
     def test_tags_are_not_said(self) -> None:
         self.assertEqual(voice.spoken("[excited] Hello! [short pause] Bye."), "Hello! Bye.")
@@ -166,6 +190,17 @@ class DisclosureTest(Folder):
         with self.assertRaises(SystemExit) as stop:
             voice.disclosure(found, str(caption))
         self.assertIn("The voice is AI-generated.", str(stop.exception))
+
+    def test_without_an_ai_line_there_is_no_disclosure_to_check(self) -> None:
+        text = SETTINGS.replace('ai_disclosure = "The voice is AI-generated."', "")
+        found = speech_settings.load(project(self.root, text))
+        caption = self.root / "caption.txt"
+        caption.write_text("A post.\n#tag")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            voice.disclosure(found, str(caption))  # no SystemExit: exit status 0
+        self.assertEqual(len(out.getvalue().splitlines()), 1)
+        self.assertIn("no disclosure to check", out.getvalue())
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")

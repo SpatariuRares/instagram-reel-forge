@@ -10,10 +10,11 @@
 # Required. The voice as ElevenLabs shows it, and its id (My Voices, or the API).
 name = "My Presenter"
 voice_id = "<the voice id>"
-# Required, and must be true: the voice is synthetic (made with Voice Design, or a provider's own
-# voice), never the clone of a real person.
+# Optional: whether the voice is synthetic (made with Voice Design, or a provider's own voice);
+# `voice.py show` prints it. Leave it out to declare nothing.
 synthetic = true
-# Required: the line every caption with this voice carries (check: `voice.py disclosure`).
+# Optional: the line every caption with this voice carries (check: `voice.py disclosure`).
+# Leave it out to turn the check off: `voice.py disclosure` then has nothing to check.
 ai_disclosure = "🎙️ The voice is AI-generated."
 # Optional: how the voice was made, for whoever asks where it comes from.
 design = "The Voice Design description the voice was generated from."

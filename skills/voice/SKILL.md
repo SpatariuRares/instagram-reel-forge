@@ -1,6 +1,6 @@
 ---
 name: voice
-description: Make the presenter's voice for a reel or a video of a reelforge project (an Instagram page made with the instagram-reel-forge engine) - a script with expressive tags, synthesis with ElevenLabs in the synthetic voice declared by the brand pack, a check with Whisper and by ear, then voice.wav and timings.json to align the video. Use when a reel needs the presenter's voice, to redo a line that sounds wrong, or to try a new voice model.
+description: Make the presenter's voice for a reel or a video of a reelforge project (an Instagram page made with the instagram-reel-forge engine) - a script with expressive tags, synthesis with ElevenLabs in the voice declared by the brand pack, a check with Whisper and by ear, then voice.wav and timings.json to align the video. Use when a reel needs the presenter's voice, to redo a line that sounds wrong, or to try a new voice model.
 ---
 
 # Voice
@@ -23,9 +23,11 @@ relay its one line and stop:
 - no `reelforge.toml` or a broken brand pack: the line of `reelforge info`;
 - no voice declared: the brand pack needs `speech_voice = "<file>"` in its `[knowledge]` table,
   a TOML file made from the template `speech-voice.toml` next to this skill (voice name and id,
-  `synthetic = true`, the `ai_disclosure` line). Offer to copy the template; the voice id and the
-  `[knowledge]` line are the user's to fill in, never guessed;
-- `synthetic = true` or `ai_disclosure` missing: the voice is refused, see "The voice is AI".
+  and optionally `synthetic` and the `ai_disclosure` line). Offer to copy the template; the voice
+  id and the `[knowledge]` line are the user's to fill in, never guessed.
+
+`synthetic` and `ai_disclosure` are optional: the project declares them or turns them off, see
+"The voice is AI".
 
 Read also, when `reelforge info --json` declares them and they exist: `presenter_character`
 (who the presenter is and how she speaks: the tone of the tags comes from there), `voice` (the
@@ -77,7 +79,9 @@ settings' `[files]` may rename them (`voice.py show` prints them).
    hand: it prints the spans of speech (moved by the start offset of the video).
 6. **The caption**: `voice.py disclosure <caption.txt>` (from `reelforge render <post> caption`,
    or the post's caption) fails if the caption does not carry the `ai_disclosure` line. Add it
-   to the caption in `copy.json`, never to the rendered file only.
+   to the caption in `copy.json`, never to the rendered file only. Without `ai_disclosure` in the
+   settings it prints that there is no disclosure to check and succeeds: the project turned it
+   off.
 
 ## Good to know
 
@@ -102,8 +106,8 @@ settings' `[files]` may rename them (`voice.py show` prints them).
 
 ## The voice is AI
 
-The voice is **synthetic**: made with Voice Design or one of the provider's own voices. **Never
-the voice of a real person, and never a clone of one** (voices of the Voice Library with a notice
-period are real people). The settings declare it (`synthetic = true`) and how it was made
-(`design`). On publishing: Meta's AI label on, and the `ai_disclosure` line in the caption
-(step 6).
+The settings may declare whether the voice is synthetic (`synthetic`, made with Voice Design or
+one of the provider's own voices) and how it was made (`design`); `voice.py show` prints them.
+When the caption must say the voice is AI, the settings carry the `ai_disclosure` line and step 6
+checks it; on publishing, turn Meta's AI label on as well. Both are the project's choice: leave
+them out to turn them off, and the skill neither asks for them nor refuses the voice.

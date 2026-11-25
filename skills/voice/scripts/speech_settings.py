@@ -3,8 +3,8 @@ brand pack `[knowledge]` table, found through `reelforge info --json` from the p
 is TOML; `skills/voice/speech-voice.toml` is the template with every field. Without the key, the
 file or a required field the skill stops with the reason: it never guesses a voice.
 
-The voice must be declared synthetic and must have the line that says so in the captions
-(`ai_disclosure`): a voice without them is refused."""
+Whether the voice is synthetic (`synthetic`) and the line that says so in the captions
+(`ai_disclosure`) are optional: the project declares them, or turns them off by leaving them out."""
 
 import json
 import shutil
@@ -48,7 +48,6 @@ class Voice:
     root: Path  # the project root, for the local environment files with the keys
     name: str
     voice_id: str
-    ai_disclosure: str
     language: str
     model: str = "eleven_v3"
     output_format: str = "mp3_44100_128"
@@ -56,6 +55,8 @@ class Voice:
     seeds: tuple[int, ...] = (7, 11, 23)
     pass_ratio: float = 0.93
     design: str | None = None
+    synthetic: bool | None = None  # what the settings declare; unset, nothing is declared
+    ai_disclosure: str | None = None  # the caption line that says the voice is AI, if any
     check: Check = field(default_factory=Check)
     names: dict[str, str] = field(default_factory=lambda: dict(NAMES))
 
@@ -102,12 +103,10 @@ def load(project: dict) -> Voice:
     except tomllib.TOMLDecodeError as error:
         raise SettingsError(f"{file}: not TOML ({error})") from None
 
-    if data.get("synthetic") is not True:
-        raise SettingsError(
-            f"{file}: synthetic = true is missing: the voice must be a synthetic one (designed "
-            "or a provider's own), never the clone of a real person"
-        )
-    disclosure = _text(data, "ai_disclosure", file, "the caption line that says the voice is AI")
+    disclosure = None
+    if "ai_disclosure" in data:
+        what = "the caption line that says the voice is AI, or no key to turn the check off"
+        disclosure = _text(data, "ai_disclosure", file, what)
     check = data.get("check", {})
     names = data.get("files", {})
     unknown = set(names) - set(NAMES)
@@ -129,6 +128,7 @@ def load(project: dict) -> Voice:
         seeds=seeds,
         pass_ratio=float(data.get("pass_ratio", Voice.pass_ratio)),
         design=data.get("design"),
+        synthetic=data.get("synthetic"),
         check=Check(
             url=check.get("url"),
             model=check.get("model", Check.model),

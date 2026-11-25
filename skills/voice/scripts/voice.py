@@ -12,7 +12,8 @@ voice.py take <folder> "<text>" [seeds…]     variants of one sentence in <fold
 voice.py pick <folder> <n> <take.mp3>        block n becomes that take; voice.wav and timings.json
                                              are assembled again
 voice.py phrases <folder> [offset]           the spans of speech (silencedetect), to align the video
-voice.py disclosure <caption.txt>            the caption says the voice is AI (ai_disclosure)
+voice.py disclosure <caption.txt>            the caption says the voice is AI (ai_disclosure);
+                                             without ai_disclosure, nothing to check
 voice.py show                                the voice of the project, without the keys
 
 script.json: {"tags": [...], "pauses": [...]}. `tags` is the script with the intention of every
@@ -195,7 +196,11 @@ def phrases(voice: Voice, folder: str, offset: str = "0") -> None:
 
 
 def disclosure(voice: Voice, caption: str) -> None:
-    """Exit 1 if the caption does not say that the voice is AI."""
+    """Exit 1 if the caption does not say that the voice is AI. Without an `ai_disclosure` in the
+    settings there is nothing to check: it says so and exits 0."""
+    if voice.ai_disclosure is None:
+        print(f"{caption}: no ai_disclosure in the voice settings, no disclosure to check")
+        return
     if voice.ai_disclosure not in Path(caption).read_text():
         raise SystemExit(f"{caption}: the caption must say «{voice.ai_disclosure}» (ai_disclosure)")
     print(f"{caption}: says the voice is AI")
@@ -205,7 +210,10 @@ def show(voice: Voice) -> None:
     """The voice of the project: the settings, never the keys (only their variable names)."""
     print(f"voice: {voice.name} ({voice.voice_id}), {voice.model}, language {voice.language}")
     print(f"settings: {voice.file}")
-    print(f"synthetic, captions say: {voice.ai_disclosure}")
+    if voice.synthetic is not None:
+        print(f"synthetic: {str(voice.synthetic).lower()}")
+    if voice.ai_disclosure is not None:
+        print(f"captions say: {voice.ai_disclosure}")
     print(f"key: ${voice.key_env}")
     print(f"seeds {list(voice.seeds)}, pass at {voice.pass_ratio}")
     check = voice.check
