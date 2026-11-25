@@ -152,6 +152,27 @@ def _speech(data: dict, provider: str, file: Path) -> ElevenLabs | OpenAICompati
     return PROVIDERS[provider](**found)
 
 
+def _moved(data: dict, provider: str, file: Path) -> None:
+    """The settings of ElevenLabs were top-level before the sections: they are not read there. The
+    line says which of them go under the section of the project's provider, and which are not
+    settings of that provider at all."""
+    moved = [key for key in ("voice_id", "model", "output_format", "key_env") if key in data]
+    if not moved:
+        return
+    known = {setting.name for setting in dataclasses.fields(PROVIDERS[provider])}
+    ours = [key for key in moved if key in known]
+    others = [key for key in moved if key not in known]
+    said = []
+    if ours:
+        said.append(
+            f"move {', '.join(ours)} under [{provider}], the section of the {provider} settings"
+        )
+    if others:
+        verb = "is not a setting" if len(others) == 1 else "are not settings"
+        said.append(f"{', '.join(others)} {verb} of {provider}")
+    raise SettingsError(f"{file}: {', '.join(moved)} at the top level: {'; '.join(said)}")
+
+
 def _guide(data: dict, provider: str, model: str, file: Path) -> Guide:
     """The Script Guide of the brand pack (`script_guide` in the provider's section, relative to
     the voice file), or the shipped one of the model, or the provider's default one."""
@@ -199,13 +220,6 @@ def load(project: dict) -> Voice:
     except tomllib.TOMLDecodeError as error:
         raise SettingsError(f"{file}: not TOML ({error})") from None
 
-    # The settings of ElevenLabs were top-level before the sections: they are not read there.
-    moved = [key for key in ("voice_id", "model", "output_format", "key_env") if key in data]
-    if moved:
-        raise SettingsError(
-            f"{file}: {', '.join(moved)} at the top level: move them under [elevenlabs], the "
-            "section of the ElevenLabs settings"
-        )
     # A reelforge older than the [providers] table knows only ElevenLabs.
     provider = project.get("providers", {}).get("speech", "elevenlabs")
     if provider not in PROVIDERS:
@@ -213,6 +227,7 @@ def load(project: dict) -> Voice:
             f"providers.speech is «{provider}», but the voice skill knows only "
             f"{', '.join(PROVIDERS)}"
         )
+    _moved(data, provider, file)
     speech = _speech(data, provider, file)
     disclosure = None
     if "ai_disclosure" in data:

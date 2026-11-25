@@ -113,19 +113,26 @@ class SettingsTest(Folder):
             speech_settings.load(project(self.root, speech="other"))
         self.assertIn("elevenlabs, openai-compatible", str(stop.exception))
 
-    def test_a_voice_id_at_the_top_level_says_to_move_it_under_elevenlabs(self) -> None:
+    def test_top_level_settings_say_where_they_go_for_the_project_s_provider(self) -> None:
         name = 'name = "Test Voice"\n'
         old = SETTINGS.replace(name, name + 'voice_id = "abc123"\nmodel = "eleven_v3"\n')
-        for provider in speech_settings.PROVIDERS:
+        said = {
+            "elevenlabs": "move voice_id, model under [elevenlabs]",
+            "openai-compatible": "move model under [openai-compatible]",
+        }
+        for provider, move in said.items():
             with self.subTest(provider=provider):
                 with self.assertRaises(SystemExit) as stop:
                     speech_settings.load(project(self.root, old, provider))
                 message = str(stop.exception)
                 self.assertEqual(len(message.splitlines()), 1)
-                self.assertIn("speech-voice.toml", message)
-                self.assertIn("voice_id", message)
-                self.assertIn("move", message)
-                self.assertIn("[elevenlabs]", message)
+                self.assertIn("speech-voice.toml: voice_id, model at the top level", message)
+                self.assertIn(move, message)
+                if provider == "openai-compatible":
+                    self.assertNotIn("[elevenlabs]", message)
+                    self.assertIn("voice_id is not a setting of openai-compatible", message)
+                else:
+                    self.assertNotIn("not a setting", message)
 
     def test_a_missing_section_or_setting_names_the_file_the_section_and_the_setting(self) -> None:
         eleven = '[elevenlabs]\nvoice_id = "abc123"\n'
