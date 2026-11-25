@@ -13,7 +13,7 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
 
-from . import brand, compose, loudness, motion, paths, voice
+from . import brand, compose, loudness, motion, paths, voiceover
 from .assets import music, sync
 from .content import composed
 from .models import Model, all_models, model_of
@@ -55,7 +55,7 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
     content, out = _folders(content, out)
     post = composed(cf, content)
     model = model_of(post)
-    spoken = voice.found(cf, content)
+    spoken = voiceover.found(cf, content)
     # Without a presenter in the brand pack the blocks remove her (presenter.staged).
     presenter = brand.current().presenter
     for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, model.reel(post))):
@@ -90,11 +90,11 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
         if format == CAROUSEL:
             compose.carousel(project, post, slides)
         else:
-            # The presenter's voice, if the post has one (voice.found): without, not even the copy
-            # of a previous fill, which would make the render take the reel as voiced.
-            (project / voice.ASSET).unlink(missing_ok=True)
+            # The voiceover, if the post has one (voiceover.found): without, not even the copy of
+            # a previous fill, which would make the render take the reel as voiced.
+            (project / voiceover.ASSET).unlink(missing_ok=True)
             if spoken:
-                shutil.copy(spoken.wav, project / voice.ASSET)
+                shutil.copy(spoken.wav, project / voiceover.ASSET)
             seconds = compose.reel(project, post, slides, model, spoken)
             music(project, cf, math.ceil(seconds))
         print(project)
@@ -195,10 +195,10 @@ def check(project: Path, label: str) -> None:
 
 def render_reel(project: Path, target: Path, label: str) -> None:
     """The reel as MP4, brought to the social level; stops if it stays off level or is slow. A
-    silent reel (no music in the brand pack and no voice) keeps the level of its sound effects:
+    silent reel (no music in the brand pack and no voiceover) keeps the level of its sound effects:
     only its peak is checked."""
     hyperframes(project, "render", "--output", str(target))
-    voiced = (project / voice.ASSET).is_file()
+    voiced = (project / voiceover.ASSET).is_file()
     if not voiced and loudness.silent(project / "assets/music.mp3"):
         level = loudness.problems(loudness.measure(target), music=False)
     else:

@@ -13,7 +13,7 @@ _Avoid_: framework, the tool
 
 **Scene Plan**:
 The provider-neutral description of a reel or carousel: its scenes, their durations, sounds and
-voice, from which the Renderer makes the files.
+Voiceover, from which the Renderer makes the files.
 _Avoid_: composition, timeline, HyperFrames project
 
 ### AI services
@@ -33,6 +33,11 @@ _Avoid_: voice model, provider
 **Voice**:
 The presenter's synthetic voice as one Speech Provider knows it; part of the brand's identity.
 _Avoid_: voice id, speaker
+
+**Voiceover**:
+The spoken audio of one post, made in its Voice from the post's script, with the time each block
+of the script starts.
+_Avoid_: voice, track, narration
 
 **Transcription Provider**:
 The Provider that writes down what it hears in spoken audio, to check it against the script.

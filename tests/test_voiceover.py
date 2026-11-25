@@ -1,7 +1,7 @@
-"""The presenter's voice of a post in its reel: voice.wav and timings.json in the voices folder
-of the post, as the `voice` skill writes them, set the scenes of the reel (one block per scene)
+"""The Voiceover of a post in its reel: voice.wav and timings.json in the voices folder of the
+post, as the `voice` skill writes them, set the scenes of the reel (one script block per scene)
 and become a track of it, with the music lower underneath. A post without them keeps its reel as
-it was. No network, no HyperFrames, no music: the voice is a silent WAV of the test."""
+it was. No network, no HyperFrames, no music: the voiceover is a silent WAV of the test."""
 
 import dataclasses
 import io
@@ -42,7 +42,7 @@ EXPLAINER = {
         },
     ],
 }
-# The voice of the three voiced scenes: where each block starts, and the length of voice.wav.
+# The voiceover of the three voiced scenes: where each block starts, and the length of voice.wav.
 STARTS = (0, 2.5, 6.25)
 LENGTH = 9.8
 RATE = 8000
@@ -70,7 +70,7 @@ def write_timings(target: Path, starts: tuple[float, ...]) -> None:
     target.write_text(json.dumps(times, ensure_ascii=False, indent=1))
 
 
-class VoiceTest(unittest.TestCase):
+class VoiceoverTest(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -115,8 +115,8 @@ class VoiceTest(unittest.TestCase):
     def test_the_voice_is_a_track_of_its_own_and_the_music_plays_lower(self) -> None:
         self.voiced()
         source = self.prepare()
-        audio = re.search(r'<audio [^>]*id="voice"[^>]*></audio>', source)
-        self.assertIsNotNone(audio, "no <audio> of the voice")
+        audio = re.search(r'<audio [^>]*id="voiceover"[^>]*></audio>', source)
+        self.assertIsNotNone(audio, "no <audio> of the voiceover")
         audio = audio[0]
         self.assertIn('src="assets/voice.wav"', audio)
         self.assertIn('data-start="0" data-duration="9.8"', audio)
@@ -141,6 +141,7 @@ class VoiceTest(unittest.TestCase):
                     self.prepare()
                 message = str(stop.exception.code)
                 self.assertIn(missing, message)
+                self.assertIn("voiceover", message)
                 self.assertNotIn("\n", message)
 
     def test_a_voice_with_more_blocks_than_scenes_stops_with_both_counts(self) -> None:
@@ -148,6 +149,7 @@ class VoiceTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             self.prepare()
         message = str(stop.exception.code)
+        self.assertIn("voiceover", message)
         self.assertRegex(message, r"\b5 blocks\b")
         self.assertRegex(message, r"\b4 scenes\b")
         self.assertNotIn("\n", message)
@@ -161,7 +163,7 @@ class VoiceTest(unittest.TestCase):
         voiced, self.out = self.out, self.out.with_name("never")
         self.assertEqual(source, self.prepare())
         self.assertEqual(files(voiced / "faro/reel"), files(self.out / "faro/reel"))
-        self.assertNotIn('id="voice"', source)
+        self.assertNotIn('id="voiceover"', source)
         self.assertRegex(source, r'id="bgm"[^>]*data-volume="0.8"')
 
     def test_the_speech_voice_settings_of_the_brand_pack_may_rename_the_files(self) -> None:
