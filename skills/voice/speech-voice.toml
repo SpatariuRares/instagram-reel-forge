@@ -50,7 +50,7 @@ model = "tts-1"                    # required: the speech model of the server
 # section, or without its `url`, the check is skipped and the skill says so.
 
 # A server with an OpenAI-compatible transcription API (POST <url>/v1/audio/transcriptions), for
-# example a Whisper server.
+# example a server running Whisper.
 [check.openai-compatible]
 # url = "http://127.0.0.1:8000"    # without /v1
 # model = "small"                  # the transcription model of the server

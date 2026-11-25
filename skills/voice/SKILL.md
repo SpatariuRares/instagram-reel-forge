@@ -9,7 +9,7 @@ The voice of a reel is made by the project's **Speech Provider** and checked by 
 **Transcription Provider**. Both come from the project: `providers.speech` of `reelforge.toml`
 (`elevenlabs`, the default, or `openai-compatible`, any server with `POST /v1/audio/speech`) and
 `providers.transcription` (`openai-compatible`, any server with `POST /v1/audio/transcriptions`,
-for example a Whisper server); the voice belongs to the project too. The scripts are in
+for example a server running Whisper); the voice belongs to the project too. The scripts are in
 `scripts/` next to this file; run them from the project root with a Python of at least 3.11:
 
 ```sh
@@ -55,10 +55,9 @@ that need a respelling, what went wrong before). Without them, go on with this m
 
 The keys (the one the provider's `key_env` names, `ELEVENLABS_API_KEY` by default for
 ElevenLabs, and the Transcription Provider's one if `key_env` in `[check.<provider>]` names it)
-are read only by
-`scripts/speech_providers.py`, from the environment or the project's `.env.local` / `.env`. Never
-read, print or pass them yourself; if a command is blocked because it touches a secret, the user
-runs it (in Claude Code, with `!`).
+are read only by `scripts/speech_providers.py`, from the environment or the project's
+`.env.local` / `.env`. Never read, print or pass them yourself; if a command is blocked because it
+touches a secret, the user runs it (in Claude Code, with `!`).
 
 Every seed is one attempt, and a paid provider charges each. The free plan of ElevenLabs gives
 10,000 credits a month (one character, one credit) and only MP3; through the API only your own

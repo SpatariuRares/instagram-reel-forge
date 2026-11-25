@@ -12,7 +12,8 @@ that file, build one from the approved reels, with the groups below, and offer t
 - **B. The start of the sentence**: each sentence generated alone, as a first block. The first
   word must be heard whole (some models drop it).
 - **C. Stress**: words with an ambiguous stress the model gets wrong without a written accent.
-  Given only in the plain spelling: the ear decides, the Transcription Provider does not hear stress.
+  Given only in the plain spelling: the ear decides, the Transcription Provider does not hear
+  stress.
 - **D. Foreign words in the page's language**: roles and names said the foreign way, with the
   cadence of the sentence and without a change of voice.
 - **E. Proper names**: companies, places, channels; compared with how the company says it, if it

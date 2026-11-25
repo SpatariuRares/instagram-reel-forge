@@ -284,7 +284,7 @@ class TranscriptionAdapter(Adapter):
 @dataclass(frozen=True, kw_only=True)
 class OpenAICompatibleTranscription(TranscriptionAdapter):
     """A server with an OpenAI-compatible transcription API (`POST <url>/v1/audio/transcriptions`),
-    for example a Whisper server."""
+    for example a server running Whisper."""
 
     name: ClassVar[str] = "openai-compatible"
     endpoint: ClassVar[str] = "/v1/audio/transcriptions"
