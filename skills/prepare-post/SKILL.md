@@ -119,10 +119,12 @@ the memes of `meme_library`) when one fits.
 
 When the reel has a spoken voice (the project's rules or the user ask for one), run the `voice`
 skill on the final texts: script, synthesis, the user's ear. Its script has one block per scene
-of the reel, in order (the closing block excluded). Once `voice.wav` and `timings.json` are in
-`voices/` of the post folder, `fill` and `render` align the reel on them: each scene lasts as long
-as its block, the voice becomes a track of the reel and the music plays lower under it. They stop
-if only one of the two files is there or if the voice has more blocks than the reel scenes.
+of the reel, in order, up to as many blocks as scenes: the scenes after the last block keep the
+length of their block, and the closing may have its block too. Once `voice.wav` and
+`timings.json` (the voiceover) are in `voices/` of the post folder, `fill` and `render` align the
+reel on them: each voiced scene lasts as long as its block, the voiceover becomes a track of the
+reel and the music plays lower under it. They stop if only one of the two files is there, if one
+of them cannot be read or if the script has more blocks than the reel scenes.
 
 ## 6. Blocks and render
 

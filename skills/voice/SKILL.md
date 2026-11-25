@@ -48,8 +48,8 @@ The voices folder of a post is `voices/` in the post's folder (under the state f
 settings' `[files]` may rename them (`voice.py show` prints them).
 
 1. **The script** in `voices/script.json`, one block per scene of the reel, in their order, in
-   `page.language`. The scenes after the last block (the closing) keep their length; more blocks
-   than scenes stop `reelforge fill` and `render`:
+   `page.language`. The scenes after the last block (for example the closing) keep the length of
+   their block; more blocks than scenes stop `reelforge fill` and `render`:
    - `tags`: the text with the intention of each sentence (`[excited]`, `[thoughtful]`,
      `[happy]`, `[short pause]`). It is the script to approve **and what goes to the model**:
      `eleven_v3` performs the tags, it does not read them.
@@ -72,9 +72,9 @@ settings' `[files]` may rename them (`voice.py show` prints them).
    not hear stress and does not judge tone: the user decides. Done with their ok.
 5. **Align the video**: the engine does it. `reelforge fill` and `render` read `voice.wav` and
    `timings.json` from `voices/`: each scene lasts from the start of its block to the start of the
-   next, the last voiced one until the voice ends, and the voice becomes a track of the reel with
-   the music lower under it. `voice.py phrases <post>/voices <offset>` remains for checks by hand:
-   it prints the spans of speech (moved by the start offset of the video).
+   next, the last voiced one until the voiceover ends, and the voiceover becomes a track of the reel
+   with the music lower under it. `voice.py phrases <post>/voices <offset>` remains for checks by
+   hand: it prints the spans of speech (moved by the start offset of the video).
 6. **The caption**: `voice.py disclosure <caption.txt>` (from `reelforge render <post> caption`,
    or the post's caption) fails if the caption does not carry the `ai_disclosure` line. Add it
    to the caption in `copy.json`, never to the rendered file only.
