@@ -135,7 +135,9 @@ The command names of the first release still work as aliases: `riferimento` (ref
 
 The render needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version that the scripts of
 the format's `package.json` pin (`hyperframes@<version>`), never the latest, and stops if the pin
-is missing. A project that extends the command line
+is missing. The reel goes to the social level (-15 LUFS, peak at most -1 dBTP) and the render
+stops if it stays off; a silent reel (no music in the brand pack, only the sound effects) is not
+brought to a level, only its peak is checked. A project that extends the command line
 with its own commands imports only the public API, `reelforge.api` (`ready`, `options`, `run`, …):
 the rest of the package is internal.
 
@@ -257,7 +259,11 @@ uv run ruff check . && uv run ruff format --check .
 claude plugin validate .   # the plugin manifest and the marketplace, when claude is installed
 ```
 
-The tests use no network and no HyperFrames. They run on the test project of this repo
+The tests use no network and no HyperFrames, except `tests/test_e2e.py`: the whole path of the
+example post with nothing mocked, from an empty folder to `reel.mp4`, the slides and the caption.
+It runs the real HyperFrames (npx downloads the pinned version the first time) and ffmpeg, so it
+is skipped where `npx`, `ffmpeg` or `ffprobe` are missing, like the CI; alone,
+`uv run python -m unittest tests.test_e2e`. The other tests run on the test project of this repo
 (`reelforge.toml` at the root, in Italian, with the brand pack of `tests/fixture/brand/`);
 `tests/test_language.py` composes the same examples in English. The reference test compares the
 example projects with the copy in `tests/riferimento/`: after an intended change of the assembly,

@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import render
+from reelforge.loudness import Loudness
 
 
 def finding(severity: str, time: float) -> dict:
@@ -45,6 +46,42 @@ class PartsTest(unittest.TestCase):
             self.assertEqual((folder / "caption.txt").read_text(), "Nuova\n")
             self.assertEqual((folder / "reel.mp4").read_text(), "prima")
             self.assertEqual((folder / "post-1.jpg").read_text(), "prima")
+
+
+class ReelLevelTest(unittest.TestCase):
+    """The level after the render: with music the reel goes to the social level, without music
+    (the silent track of assets.music) only the peak of its sound effects is checked."""
+
+    def render_reel(self, silent: bool, measured: Loudness) -> list[str]:
+        """render_reel with HyperFrames, ffmpeg and the motion check stubbed; the normalizations."""
+        normalized = []
+
+        def normalize(target: Path) -> Loudness:
+            normalized.append(target)
+            return measured
+
+        with (
+            mock.patch.object(render, "hyperframes", lambda *a: None),
+            mock.patch.object(render.loudness, "silent", lambda _: silent),
+            mock.patch.object(render.loudness, "measure", lambda _: measured),
+            mock.patch.object(render.loudness, "normalize", normalize),
+            mock.patch.object(render.motion, "motion", lambda _: None),
+            mock.patch.object(render.motion, "problems", lambda _: []),
+        ):
+            render.render_reel(Path("reel"), Path("reel.mp4"), "post/reel")
+        return normalized
+
+    def test_a_silent_reel_is_not_normalized_and_passes_under_the_peak(self) -> None:
+        self.assertEqual(self.render_reel(True, Loudness(-16.4, -3.0)), [])
+
+    def test_a_silent_reel_over_the_peak_stops(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "peak at 2.0 dBTP"):
+            self.render_reel(True, Loudness(-16.4, 2.0))
+
+    def test_a_reel_with_music_is_normalized_and_stops_off_level(self) -> None:
+        self.assertEqual(self.render_reel(False, Loudness(-15.0, -2.0)), [Path("reel.mp4")])
+        with self.assertRaisesRegex(SystemExit, "audio at -16.4 LUFS"):
+            self.render_reel(False, Loudness(-16.4, -3.0))
 
 
 class ClearSlidesTest(unittest.TestCase):

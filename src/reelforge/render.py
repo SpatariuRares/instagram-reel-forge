@@ -187,9 +187,14 @@ def check(project: Path, label: str) -> None:
 
 
 def render_reel(project: Path, target: Path, label: str) -> None:
-    """The reel as MP4, brought to the social level; stops if it stays off level or is slow."""
+    """The reel as MP4, brought to the social level; stops if it stays off level or is slow. A
+    silent reel (no music in the brand pack) keeps the level of its sound effects: only its peak
+    is checked."""
     hyperframes(project, "render", "--output", str(target))
-    level = loudness.problems(loudness.normalize(target))
+    if loudness.silent(project / "assets/music.mp3"):
+        level = loudness.problems(loudness.measure(target), music=False)
+    else:
+        level = loudness.problems(loudness.normalize(target))
     if level:
         sys.exit(f"{label}: audio off level (reelforge/loudness.py)\n" + "\n".join(level))
     slow = motion.problems(motion.motion(target))

@@ -1,8 +1,13 @@
-"""The audio level of a reel (reelforge/loudness.py): measure and correction."""
+"""The audio level of a reel (reelforge/loudness.py): measure, correction and the silent music
+track of a brand pack without music."""
 
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from reelforge import loudness
+from reelforge.loudness import Loudness
 
 # The tail of `ffmpeg -af ebur128=peak=true` on a reel rendered by HyperFrames.
 LOG = """
@@ -42,3 +47,30 @@ class LoudnessTest(unittest.TestCase):
 
     def test_a_reel_at_level_passes(self) -> None:
         self.assertEqual(loudness.problems(loudness.Loudness(-14.9, -2.7)), [])
+
+    def test_without_music_only_the_peak_counts(self) -> None:
+        self.assertEqual(loudness.problems(loudness.Loudness(-16.4, -3.0), music=False), [])
+        self.assertEqual(
+            loudness.problems(loudness.Loudness(-16.4, 2.0), music=False),
+            ["peak at 2.0 dBTP, at most -1.0"],
+        )
+
+
+class SilentTest(unittest.TestCase):
+    def test_a_track_with_no_peak_is_silent_and_one_with_sound_is_not(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            track = Path(tmp) / "music.mp3"
+            track.write_bytes(b"")
+            for peak, silent in ((float("-inf"), True), (-4.6, False)):
+                with (
+                    self.subTest(peak=peak),
+                    mock.patch.object(loudness, "measure", lambda _, p=peak: Loudness(-70, p)),
+                ):
+                    self.assertIs(loudness.silent(track), silent)
+
+    def test_a_missing_track_is_silent_without_measuring(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(loudness, "measure", lambda *a: self.fail(a)),
+        ):
+            self.assertTrue(loudness.silent(Path(tmp) / "music.mp3"))
