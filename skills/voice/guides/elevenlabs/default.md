@@ -10,7 +10,8 @@ but a model other than `eleven_v3` may read the expressive tags aloud instead of
 ## Tags
 
 - **Warning:** the tags (`[excited]`, `[thoughtful]`) may be read aloud. Listen to the first take
-  of every block, and check what Whisper hears: a tag said as a word is a take to redo.
+  of every block, and check what the Transcription Provider hears: a tag said as a word is a
+  take to redo.
 - Before a whole script with tags, try the model with the bench in `bench.md` (step 3 of the
   skill). If it reads them, the brand pack's own guide takes them out (`script_guide` in
   `[elevenlabs]` of the voice settings, with `tags: none`): the user still approves the intention

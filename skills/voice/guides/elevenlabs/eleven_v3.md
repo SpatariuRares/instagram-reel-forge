@@ -13,7 +13,8 @@ tags: performed
   `[happy]`, `[warm]`. The tone of the tags comes from `presenter_character`: how the presenter
   speaks.
 - `[short pause]` inside a block is a short breath between two sentences.
-- Whisper is compared with the text without tags: a tag never counts as a word heard or missing.
+- What the Transcription Provider hears is compared with the text without tags: a tag never
+  counts as a word heard or missing.
 
 ## Pauses
 

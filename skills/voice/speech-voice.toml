@@ -22,7 +22,7 @@ design = "The Voice Design description the voice was generated from."
 # language = "en"                  # default: page.language of reelforge.toml
 # seeds = [7, 11, 23]              # one attempt per seed, each costs credits; a provider without
 #                                  # seeds makes as many attempts, the seed only names the take
-# pass_ratio = 0.93                # how much of the text Whisper must hear
+# pass_ratio = 0.93                # how much of the text the Transcription Provider must hear
 
 # The settings of each Speech Provider, in the section of its name. Only the section of the
 # project's provider (providers.speech of reelforge.toml) is required; the other can stay, for a
@@ -45,14 +45,18 @@ model = "tts-1"                    # required: the speech model of the server
 # key_env = "OPENAI_API_KEY"       # only if the server wants a bearer key
 # script_guide = "script-guide.md"  # the brand pack's Script Guide, relative to this file
 
-# Optional: Whisper, behind an OpenAI-compatible API (POST <url>/v1/audio/transcriptions).
-# Without `url` the check is skipped and the skill says so.
-[check]
-# url = "http://127.0.0.1:8000"
-# model = "small"
-# key_env = "WHISPER_API_KEY"      # only if the server wants a bearer key
+# Optional: the check of the takes by the project's Transcription Provider
+# (providers.transcription of reelforge.toml), with its settings in [check.<provider>]. Without the
+# section, or without its `url`, the check is skipped and the skill says so.
 
-# Spellings Whisper may write for the same word, read as one.
+# A server with an OpenAI-compatible transcription API (POST <url>/v1/audio/transcriptions), for
+# example a server running Whisper.
+[check.openai-compatible]
+# url = "http://127.0.0.1:8000"    # without /v1
+# model = "small"                  # the transcription model of the server
+# key_env = "TRANSCRIPTION_API_KEY"  # only if the server wants a bearer key
+
+# Spellings the Transcription Provider may write for the same word, read as one.
 [check.same]
 # "start-up" = "startup"
 
