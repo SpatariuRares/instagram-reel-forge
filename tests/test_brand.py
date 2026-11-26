@@ -331,6 +331,15 @@ class FakeBrandBlocksTest(unittest.TestCase):
                     self.stop(), f"{model}: Model({name}=…) is the old style, {name} is gone: {fix}"
                 )
 
+    def test_a_model_of_the_brand_pack_cannot_take_the_name_of_an_engine_model(self) -> None:
+        model = self.root / "marca/modelli/vetrina.py"
+        for name in ("spiegazione", "promo"):
+            with self.subTest(name):
+                model.write_text(SHOWCASE.replace('name="vetrina"', f'name="{name}"'))
+                models._pack_models.cache_clear()
+                self.assertEqual(self.stop(), f"{model}: «{name}» is already an engine model")
+        models._pack_models.cache_clear()
+
     def test_a_block_of_the_brand_pack_cannot_take_the_name_of_an_engine_block(self) -> None:
         shutil.copytree(self.root / "marca/blocchi/faro", self.root / "marca/blocchi/punto")
         with self.assertRaises(BrandError) as error:

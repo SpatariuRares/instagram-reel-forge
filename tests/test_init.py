@@ -603,6 +603,14 @@ class PageTypeTest(Project):
         "critiques": ["copywriter", "substance", "find-meme", "director", "reel-critic"],
         "metric": "saves",
     }
+    # The promotional preset, as the spec of the page types gives it.
+    PROMOTIONAL = {
+        "model": "promo",
+        "post_type": "promo",
+        "formats": ["reel", "carousel"],
+        "critiques": ["copywriter", "substance", "director", "reel-critic"],
+        "metric": "profile visits / clicks",
+    }
 
     def info(self) -> dict:
         done = self.reelforge("info", "--json")
@@ -621,6 +629,37 @@ class PageTypeTest(Project):
         self.assertTrue(all(isinstance(rule, str) and rule for rule in preset["copy_rules"]))
         self.assertTrue(preset["description"])
         self.assertNotIn("\n", preset["description"])
+
+    def test_info_gives_the_promotional_preset(self) -> None:
+        self.assertEqual(self.init_example("--page-type", "promotional").returncode, 0)
+        page = self.info()["page"]
+        self.assertEqual(page["type"], "promotional")
+        preset = page["preset"]
+        self.assertEqual({key: preset[key] for key in self.PROMOTIONAL}, self.PROMOTIONAL)
+        self.assertTrue(any("CTA" in rule for rule in preset["copy_rules"]))
+        self.assertTrue(preset["description"])
+        self.assertNotIn("\n", preset["description"])
+        # init offers it with that description.
+        done = self.reelforge("init", "--help", cwd=self.write_answers({}).parent)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"promotional: {preset['description']}", " ".join(done.stdout.split()))
+
+    def test_init_writes_the_promotional_formats_and_post_type(self) -> None:
+        answers = {"language": "en", "name": "X", "page_type": "promotional"}
+        ways = {
+            "answers": ("--answers", str(self.write_answers(answers))),
+            "flag": ("--language", "en", "--name", "X", "--page-type", "promotional"),
+        }
+        for way, argv in ways.items():
+            with self.subTest(way=way):
+                for path in self.root.iterdir():
+                    shutil.rmtree(path) if path.is_dir() else path.unlink()
+                done = self.reelforge("init", *argv)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                written = tomllib.loads((self.root / "reelforge.toml").read_text())
+                self.assertEqual(written["page"]["type"], "promotional")
+                self.assertEqual(written["page"]["formats"], ["reel", "carousel"])
+                self.assertEqual(written["post_types"], {"promo": {"model": "promo"}})
 
     def test_without_page_formats_the_preset_formats_apply(self) -> None:
         self.assertEqual(self.init_example("--formats", "image").returncode, 0)
@@ -656,14 +695,16 @@ class PageTypeTest(Project):
         self.assertEqual(done.stdout, "")
         self.assertEqual(
             done.stderr,
-            f"{settings}: page.type is «news», but the engine can only make educational\n",
+            f"{settings}: page.type is «news», but the engine can only make "
+            "educational, promotional\n",
         )
 
     def test_init_refuses_an_unknown_page_type_and_writes_nothing(self) -> None:
         done = self.reelforge("init", "--language", "en", "--name", "X", "--page-type", "news")
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(
-            done.stderr, "reelforge init: page_type is «news», but the engine makes educational\n"
+            done.stderr,
+            "reelforge init: page_type is «news», but the engine makes educational, promotional\n",
         )
         self.assertEqual(files(self.root), {})
 

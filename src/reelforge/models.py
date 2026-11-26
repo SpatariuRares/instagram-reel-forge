@@ -1,8 +1,9 @@
 """The models: how a post becomes a sequence of blocks of the catalog
 (reelforge/blocks/ and the brand pack blocks), in the carousel and in the reel. The engine has the
-explainer model (`"format": "explainer"` in copy.json), «spiegazione»; the others come with the
-brand pack, one per file with `MODEL` in the `[models]` folder of brand.toml, and a post
-without `format` uses its default model. A model picks the blocks and their options (the
+explainer model (`"format": "explainer"` in copy.json), «spiegazione», and the model of the
+promotional page (`"format": "promo"`), «promo»; the others come with the brand pack, one per file
+with `MODEL` in the `[models]` folder of brand.toml, and a post without `format` uses its default
+model. A model picks the blocks and their options (the
 background, the side of the presenter) and composes the post from texts and facts: how the blocks
 are made is up to the blocks."""
 
@@ -21,6 +22,8 @@ from . import brand
 from .texts import hook_text
 
 EXPLAINER = "explainer"
+# The parts of a promotional post in copy.json, in their order: each one a slide.
+PROMO_PARTS = ("offer", "proof", "cta")
 # The block of a slide of an explainer that does not pick one (`kind`).
 POINT = "punto"
 # The backgrounds of the slides of an explainer, in turn, and the side of the presenter,
@@ -101,6 +104,32 @@ SPIEGAZIONE = Model(
 )
 
 
+def promoted(post: dict) -> list[dict]:
+    """The slides of a promotional post: those of an explainer (explained) whose slides are the
+    offer, the proof and the call to action of copy.json, in that order; a part still missing
+    from an uncomposed copy.json is left out."""
+    return explained(post | {"slides": [post[part] for part in PROMO_PARTS if part in post]})
+
+
+def _promo(cf: str, folder: Path, copy: dict) -> dict:
+    # The promotional rules read this module: imported only when needed.
+    from .content import promo
+
+    return promo(cf, folder, copy)
+
+
+PROMO = Model(
+    name="promo",
+    carousel=promoted,
+    reel=promoted,
+    compose=_promo,
+    kinds=SPIEGAZIONE.kinds,
+    music_after_cuts=True,
+)
+# The engine models, by the `format` of copy.json that picks them: their names are reserved.
+ENGINE = {EXPLAINER: SPIEGAZIONE, PROMO.name: PROMO}
+
+
 @cache
 def _pack_models(folder: Path) -> tuple[Model, ...]:
     """The models of the `folder` of a brand pack, one per file with `MODEL`, read once per
@@ -122,23 +151,25 @@ def _pack_models(folder: Path) -> tuple[Model, ...]:
             ) from None
         if not isinstance(getattr(module, "MODEL", None), Model):
             raise brand.BrandError(f"{file}: a brand pack model has MODEL, a Model")
-        if module.MODEL.name == SPIEGAZIONE.name:
-            raise brand.BrandError(f"{file}: «{SPIEGAZIONE.name}» is already the engine model")
+        if module.MODEL.name in {model.name for model in ENGINE.values()}:
+            raise brand.BrandError(f"{file}: «{module.MODEL.name}» is already an engine model")
         found.append(module.MODEL)
     return tuple(found)
 
 
 def all_models() -> tuple[Model, ...]:
-    """The models of the project: those of the brand pack, then the explainer."""
+    """The models of the project: those of the brand pack, then the explainer. «promo» has no
+    example post in reelforge/examples/ yet, so the preview and the reference leave it out; its
+    first scene is the explainer's cover."""
     folder = brand.current().models
     return (*(_pack_models(folder) if folder else ()), SPIEGAZIONE)
 
 
 def model_of(post: dict) -> Model:
-    """The model of a post, from copy.json (even uncomposed): the explainer or the default model
-    of the brand pack (`[models].default` of brand.toml)."""
-    if post.get("format") == EXPLAINER:
-        return SPIEGAZIONE
+    """The model of a post, from copy.json (even uncomposed): the engine model of its `format`
+    (ENGINE) or the default model of the brand pack (`[models].default` of brand.toml)."""
+    if post.get("format") in ENGINE:
+        return ENGINE[post["format"]]
     default = brand.current().default_model
     for model in all_models():
         if model.name == default:
