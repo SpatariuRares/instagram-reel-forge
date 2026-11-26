@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from .test_config import name_fake_modules, write_fake_modules
+from .examples import name_fake_modules, write_fake_modules
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOK = ROOT / "hooks" / "check-post.sh"

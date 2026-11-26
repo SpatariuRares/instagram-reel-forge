@@ -65,6 +65,7 @@ shape, and cover.css, its measures): without it, the covers have no art.
 import html
 import importlib
 import re
+import sys
 import textwrap
 import tomllib
 from collections.abc import Callable, Mapping
@@ -305,6 +306,18 @@ def _knowledge(file: Path, data: object, root: Path) -> Mapping[str, Path]:
     return MappingProxyType(found)
 
 
+def import_failure(name: str, error: ImportError) -> str:
+    """The message for the brand pack module `name` that `error` kept from importing, for the error
+    of the key that names it ([cover] art, [texts] rules): the original error, the folders searched
+    (sys.path, the python_path ones first; its empty entry is the current folder) and where a
+    module of the project goes."""
+    searched = ", ".join(folder or "the current folder" for folder in sys.path)
+    return (
+        f"«{name}», a module that cannot be imported ({error}); folders searched: {searched}; a "
+        "module of the project goes in a folder listed in python_path of reelforge.toml"
+    )
+
+
 def _art(file: Path, name: str | None) -> Callable | None:
     """The `art` function of the [cover] module, if the brand pack has one."""
     if name is None:
@@ -312,7 +325,7 @@ def _art(file: Path, name: str | None) -> Callable | None:
     try:
         module = importlib.import_module(name)
     except ImportError as error:
-        raise BrandError(f"{file}: cover.art is {config.unimportable(name, error)}") from error
+        raise BrandError(f"{file}: cover.art is {import_failure(name, error)}") from error
     if not callable(getattr(module, "art", None)):
         raise BrandError(f"{file}: cover.art is «{name}», a module without art()")
     return module.art

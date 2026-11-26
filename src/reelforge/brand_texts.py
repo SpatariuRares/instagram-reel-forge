@@ -34,8 +34,8 @@ from functools import cache
 from pathlib import Path
 from types import ModuleType
 
+from .brand import import_failure
 from .config import project as config
-from .config import unimportable
 from .texts import HASHTAG
 
 FILE = "brand.toml"
@@ -111,7 +111,7 @@ def load(folder: Path) -> Texts:
         try:
             module = importlib.import_module(name)
         except ImportError as error:
-            raise fail("rules", unimportable(name, error)) from error
+            raise fail("rules", import_failure(name, error)) from error
         if not any(hasattr(module, hook) for hook in HOOKS):
             raise fail("rules", f"«{name}», a module with neither {' nor '.join(HOOKS)}")
         rules.append(module)

@@ -334,30 +334,20 @@ def _python_path(file: Path, value: object) -> tuple[Path, ...]:
             f"{file}: python_path (the folders of the brand pack modules), if present, is a list "
             "of folders relative to the config, non-empty strings"
         )
-    for name in value:
-        if not (file.parent / name).is_dir():
+    folders = tuple(file.parent / name for name in value)
+    for name, folder in zip(value, folders, strict=True):
+        if not folder.is_dir():
             raise ConfigError(
-                f"{file}: python_path has «{name}», a folder that does not exist "
-                f"({file.parent / name})"
+                f"{file}: python_path has «{name}», a folder that does not exist ({folder})"
             )
-    return tuple(file.parent / name for name in value)
+    return folders
 
 
 def add_python_path(config: Config) -> None:
     """Puts the folders of python_path in front of sys.path, in their order, before the brand
-    pack is loaded; a folder already on sys.path stays where it is."""
-    sys.path[:0] = [str(folder) for folder in config.python_path if str(folder) not in sys.path]
-
-
-def unimportable(name: str, error: ImportError) -> str:
-    """The brand pack module `name` that `error` kept from importing, for the error of the key that
-    names it ([cover] art, [texts] rules): the original error, the folders searched (sys.path,
-    the python_path ones first) and where a module of the project goes."""
-    return (
-        f"«{name}», a module that cannot be imported ({error}); folders searched: "
-        f"{', '.join(sys.path)}; a module of the project goes in a folder listed in python_path of "
-        "reelforge.toml"
-    )
+    pack is loaded; a folder already on sys.path moves to the front, never twice."""
+    folders = list(dict.fromkeys(str(folder) for folder in config.python_path))
+    sys.path[:] = [*folders, *(entry for entry in sys.path if entry not in folders)]
 
 
 def _text(file: Path, section: object, where: str, key: str, meaning: str) -> str:

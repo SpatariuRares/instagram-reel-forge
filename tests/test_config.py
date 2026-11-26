@@ -20,6 +20,8 @@ from unittest import mock
 from reelforge import paths
 from reelforge.config import ConfigError, add_python_path, joined, load
 
+from .examples import name_fake_modules, write_fake_modules
+
 # The root of the repo, with the reelforge.toml of the test project, and its brand pack.
 ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "tests" / "fixture" / "brand"
@@ -217,6 +219,15 @@ class PythonPathTest(ProjectTest):
         add_python_path(load(self.inside))
         self.assertEqual(sys.path, [str(self.root / "social"), str(self.root / "lib"), *before])
 
+    def test_a_folder_already_on_sys_path_moves_to_the_front_in_its_place(self) -> None:
+        for name in ("social", "lib"):
+            (self.root / name).mkdir()
+        self.write_config(python_path='["social", "lib"]')
+        before = list(sys.path)
+        self.enterContext(mock.patch.object(sys, "path", [before[0], str(self.root / "lib")]))
+        add_python_path(load(self.inside))
+        self.assertEqual(sys.path, [str(self.root / "social"), str(self.root / "lib"), before[0]])
+
 
 class ProjectConfigTest(unittest.TestCase):
     """The configuration of the test project, at the root of the repo, gives its folders."""
@@ -352,35 +363,6 @@ class CommandTest(CommandProject):
         self.assertIn("folders.renders", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
         self.assertEqual(files(self.root), before)
-
-
-# A brand pack package outside the engine and outside the brand pack folder, like auxio.cover: the
-# cover art and a rule that refuses a word in the caption.
-FAKE_MODULES = {
-    "__init__.py": "",
-    "cover.py": "def art(project, post, cf, content):\n    pass\n",
-    "rules.py": (
-        "def caption_problems(caption, facts):\n"
-        '    return ["fakepack.rules: no «vietato»"] if "vietato" in caption else []\n'
-    ),
-}
-
-
-def write_fake_modules(folder: Path) -> None:
-    """The package `fakepack` in `folder`, with the modules of FAKE_MODULES."""
-    package = folder / "fakepack"
-    package.mkdir(parents=True)
-    for name, code in FAKE_MODULES.items():
-        (package / name).write_text(code)
-
-
-def name_fake_modules(pack: Path) -> None:
-    """The brand.toml of `pack` names fakepack for [cover] art and [texts] rules ([texts] is its
-    last table)."""
-    toml = pack / "brand.toml"
-    toml.write_text(
-        toml.read_text() + 'rules = ["fakepack.rules"]\n\n[cover]\nart = "fakepack.cover"\n'
-    )
 
 
 class BrandPackModulesTest(CommandProject):
