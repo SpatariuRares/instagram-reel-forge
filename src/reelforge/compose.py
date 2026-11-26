@@ -8,6 +8,7 @@ import html
 import json
 import re
 import textwrap
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -98,6 +99,85 @@ def carousel_plan(slides: list[dict]) -> CarouselPlan:
     )
 
 
+@dataclass(frozen=True)
+class ReelScene:
+    """A scene of the reel in the Scene Plan: its slide, the block it picks, when it starts and
+    how long it lasts, in seconds, and when its block's effects play, from its start, if not at
+    the time written in the fragment."""
+
+    slide: dict
+    block: str
+    start: float
+    seconds: float
+    sounds: Mapping[str, float]
+
+    def sound_at(self, sound: str, written: float) -> float:
+        """When a sound of the scene plays in the reel: at its offset in the plan or, if the block
+        does not time it, at the `written` one of the fragment, from the start of the scene."""
+        return round(self.start + self.sounds.get(sound, written), 2)
+
+
+@dataclass(frozen=True)
+class ReelCut:
+    """A cut of the reel in the Scene Plan: when its wipe starts, the colour of the wipe (`action`
+    or `accent`) and the track of its whoosh."""
+
+    start: float
+    colour: str
+    track: int
+
+
+@dataclass(frozen=True)
+class ReelMusic:
+    """The music of the reel in the Scene Plan: how long it plays, its track and whether it plays
+    lower, under a Voiceover."""
+
+    seconds: float
+    track: int
+    under_voiceover: bool
+
+
+@dataclass(frozen=True)
+class ReelPlan:
+    """The Scene Plan of the reel: its scenes in order, the cuts between them, the music, the
+    Voiceover if it has one and how long it lasts."""
+
+    scenes: tuple[ReelScene, ...]
+    cuts: tuple[ReelCut, ...]
+    music: ReelMusic
+    voiceover: Voiceover | None
+    seconds: float
+
+
+def reel_plan(
+    post: dict, scenes: list[dict], model: Model, voiceover: Voiceover | None = None
+) -> ReelPlan:
+    """The Scene Plan of the reel: the scenes one after the other, each as long as its block
+    says. With a `voiceover`, one script block per scene: each voiced scene lasts until the next
+    script block starts, the last one until the voiceover ends; the scenes after it keep the
+    length of their block (voiceover.found sees that the script blocks are not more than the
+    scenes). A cut at the start of each scene after the first, its wipe centred on the change and
+    its colour in turn; the music as long as the reel."""
+    voiced_ends = voiceover.scene_ends() if voiceover else ()
+    planned, at = [], 0
+    for n, scene in enumerate(scenes):
+        block = CATALOG[scene["kind"]]
+        voiced = n < len(voiced_ends)
+        seconds = round(voiced_ends[n] - at, 2) if voiced else block.seconds(scene, post)
+        planned.append(ReelScene(scene, scene["kind"], at, seconds, block.sounds(seconds)))
+        at = round(at + seconds, 2)
+    cuts = tuple(
+        ReelCut(
+            round(scene.start - WIPE / 2, 2),
+            "accent" if n % 2 == 0 else "action",
+            model.cut_track(n),
+        )
+        for n, scene in enumerate(planned[1:], start=1)
+    )
+    music = ReelMusic(at, model.music_track, voiceover is not None)
+    return ReelPlan(tuple(planned), cuts, music, voiceover, at)
+
+
 def carousel(project: Path, post: dict, slides: list[dict]) -> None:
     """The slides of the carousel from its Scene Plan: each in its order, at its second, with its
     number «n/N»; then the duration of the carousel."""
@@ -120,63 +200,63 @@ def carousel(project: Path, post: dict, slides: list[dict]) -> None:
 def reel(
     project: Path, post: dict, scenes: list[dict], model: Model, voiceover: Voiceover | None = None
 ) -> float:
-    """The scenes of the reel one after the other, each as long as its block says, with its
-    sounds at the right time and a cut (wipe and whoosh) at the start of each one after the first;
-    then the music and the duration. The sounds go at the end, in the order of their tracks.
-    With a `voiceover`, one script block per scene: each voiced scene lasts until the next
-    script block starts, the last one until the voiceover ends; the scenes after it keep the
-    length of their block (voiceover.found sees that the script blocks are not more than the
-    scenes). Returns the duration, for the music."""
-    used = blocks_of(scenes)
+    """The reel of the post from its Scene Plan (reel_plan), written as a HyperFrames
+    composition. Returns the duration, for the music."""
+    plan = reel_plan(post, scenes, model, voiceover)
+    write_reel(project, post, plan)
+    return plan.seconds
+
+
+def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
+    """The HyperFrames composition of a Scene Plan of the reel: each scene in the fragment of its
+    block at the start and for the length of the plan, with its sounds at their time, and a cut
+    (wipe and whoosh) for each cut of the plan; then the music and the duration. The sounds go at
+    the end, in the order of their tracks, the Voiceover on a track above all the others."""
+    slides = [scene.slide for scene in plan.scenes]
+    used = blocks_of(slides)
     fill = Fill("reel", project, post)
     page = (FORMATS / "reel/index.html").read_text()
     sounds = AUDIO.findall(page)
     page = AUDIO.sub("", page)
-    voiced_ends = voiceover.scene_ends() if voiceover else ()
-    parts, starts, at = [], [], 0
-    for n, scene in enumerate(scenes):
-        # The block of the catalog the scene picks; a voiced scene lasts as its script block.
-        block = CATALOG[scene["kind"]]
-        voiced = n < len(voiced_ends)
-        seconds = round(voiced_ends[n] - at, 2) if voiced else block.seconds(scene, post)
-        source = block.fill(part(scene, "reel"), scene, fill)
-        source = TIMES.sub(f'data-start="{at:g}" data-duration="{seconds:g}"', source, count=1)
-        offsets = block.sounds(seconds)
+    parts = []
+    for scene in plan.scenes:
+        source = CATALOG[scene.block].fill(part(scene.slide, "reel"), scene.slide, fill)
+        times = f'data-start="{scene.start:g}" data-duration="{scene.seconds:g}"'
+        source = TIMES.sub(times, source, count=1)
 
-        def timed(match: re.Match, at: float = at, offsets: dict = offsets) -> str:
-            offset = offsets.get(match[2], float(match[3]))
-            return f'{match[1]}{round(at + offset, 2):g}"'
+        def timed(match: re.Match, scene: ReelScene = scene) -> str:
+            return f'{match[1]}{scene.sound_at(match[2], float(match[3])):g}"'
 
         source = OFFSET.sub(timed, source)
         sounds += AUDIO.findall(source)
         parts.append(AUDIO.sub("", source))
-        starts.append(at)
-        at = round(at + seconds, 2)
-    for n, change in enumerate(starts[1:], start=1):
-        cut = (
+    for n, cut in enumerate(plan.cuts, start=1):
+        source = (
             CUT.read_text()
-            .replace('data-start="0"', f'data-start="{round(change - WIPE / 2, 2):g}"')
+            .replace('data-start="0"', f'data-start="{cut.start:g}"')
             .replace('id="whoosh-1"', f'id="whoosh-{n}"')
-            .replace("--color-action", "--color-accent" if n % 2 == 0 else "--color-action")
+            .replace("--color-action", f"--color-{cut.colour}")
         )
-        parts.append(AUDIO.sub("", cut))
-        track = f'data-track-index="{model.cut_track(n)}"'
-        sounds += [TRACK.sub(track, whoosh) for whoosh in AUDIO.findall(cut)]
-    # The music, the first sound of the page, as long as the reel.
+        parts.append(AUDIO.sub("", source))
+        track = f'data-track-index="{cut.track}"'
+        sounds += [TRACK.sub(track, whoosh) for whoosh in AUDIO.findall(source)]
+    # The music, the first sound of the page.
     sounds[0] = TRACK.sub(
-        f'data-track-index="{model.music_track}"',
-        sounds[0].replace('data-duration="0"', f'data-duration="{at:g}"'),
+        f'data-track-index="{plan.music.track}"',
+        sounds[0].replace('data-duration="0"', f'data-duration="{plan.music.seconds:g}"'),
     )
-    if voiceover:
-        # The voiceover on a track of its own, above all the others of the page.
+    if plan.music.under_voiceover:
         sounds[0] = VOLUME.sub(f'data-volume="{UNDER_VOICEOVER}"', sounds[0])
+    if plan.voiceover:
         track = 1 + max(int(n) for n in TRACK.findall("".join([page, *parts, *sounds])))
-        sounds.append(VOICEOVER.format(seconds=round(voiceover.seconds, 2), track=track, src=ASSET))
+        seconds = round(plan.voiceover.seconds, 2)
+        sounds.append(VOICEOVER.format(seconds=seconds, track=track, src=ASSET))
     sounds.sort(key=lambda sound: int(TRACK.search(sound)[1]))
     source = assemble("reel", used, parts + sounds, page)
-    source = ROOT_DURATION.sub(lambda m: f'{m[1]}{at:g}"', with_variables(source, used, post))
+    source = ROOT_DURATION.sub(
+        lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
+    )
     (project / "index.html").write_text(source)
-    return at
 
 
 def blocks_of(slides: list[dict]) -> list[Block]:
