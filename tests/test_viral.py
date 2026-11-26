@@ -28,6 +28,12 @@ REELS = [
     "cash.club\t200\t100\tMonday mood\tlikes\tmeme\tno\t",
     "broken\tzero\t100\tNo numbers here\tviews\t\t\t",
 ]
+# The same accounts with their saves: the order by saves is the reverse of the order by views.
+SAVED_HEADER = "account\tmedian\tviews\thook\tsaves\tsaves_median"
+SAVED = [
+    "money.daily\t1000\t5000\tHow much do you really need to save?\t20\t40",
+    "cash.club\t200\t100\tShe used to work two jobs\t90\t30",
+]
 
 
 def scratch_dir(test: unittest.TestCase) -> Path:
@@ -54,7 +60,14 @@ class FormulaTest(unittest.TestCase):
         hook = "Risparmiare? Pensi a tante rinunce. E invece basta un conto."
         self.assertEqual(multiplier.hook_formulas(hook, "it"), ["question", "contrast"])
         reels = [
-            {"account": "a", "views": "9", "mult": 9.0, "hook": hook, "formulas": ["contrast"]}
+            {
+                "account": "a",
+                "count": 9.0,
+                "unit": "views",
+                "mult": 9.0,
+                "hook": hook,
+                "formulas": ["contrast"],
+            }
         ]
         text = multiplier.report(reels, "it")
         self.assertIn("## Sopra 3x la mediana del proprio account", text)
@@ -156,6 +169,57 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertTrue(done.stderr.startswith("multiplier: reelforge info: "), done.stderr)
         self.assertIn("reelforge.toml", done.stderr)
+
+    def test_without_a_metric_it_ranks_by_the_main_metric_of_the_page_type(self) -> None:
+        # An educational page cares about saves: cash.club wins on saves, money.daily on views.
+        tsv = write_tsv(scratch_dir(self), SAVED, header=SAVED_HEADER)
+        done = self.script(str(tsv), "--print")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, "")
+        self.assertIn(
+            "## Above 3x the median of their own account\n"
+            "- 3.0x cash.club (90 saves): «She used to work two jobs» [number, story]\n\n",
+            done.stdout,
+        )
+
+    def test_without_a_column_for_the_main_metric_it_ranks_by_views_and_says_so(self) -> None:
+        done = self.script(str(self.tsv), "--print")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            done.stderr,
+            "multiplier: no saves and saves_median columns for saves, the main metric of the "
+            "page type: ranked by views\n",
+        )
+        self.assertIn(
+            "## Above 3x the median of their own account\n"
+            "- 5.0x money.daily (5000 views): «How much do you really need to save?» ",
+            done.stdout,
+        )
+
+    def test_a_metric_given_by_the_user_wins_over_the_main_metric(self) -> None:
+        tsv = write_tsv(scratch_dir(self), SAVED, header=SAVED_HEADER)
+        done = self.script(str(tsv), "--print", "--metric", "views")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, "")
+        self.assertIn(
+            "## Above 3x the median of their own account\n"
+            "- 5.0x money.daily (5000 views): «How much do you really need to save?» ",
+            done.stdout,
+        )
+
+    def test_a_metric_given_by_the_user_without_its_columns_stops(self) -> None:
+        done = self.script(str(self.tsv), "--print", "--metric", "shares")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(
+            done.stderr, f"multiplier: {self.tsv}: missing columns: shares, shares_median\n"
+        )
+        self.assertEqual(done.stdout, "")
+
+    def test_without_the_project_it_ranks_by_views_and_their_columns_are_required(self) -> None:
+        tsv = write_tsv(scratch_dir(self), ["a\t2\tHook"], header="account\tviews\thook")
+        done = self.script(str(tsv), "--print", "--language", "en")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(done.stderr, f"multiplier: {tsv}: missing columns: median\n")
 
     def test_with_language_and_print_reelforge_is_not_needed(self) -> None:
         env = {**os.environ, "PATH": str(Path(sys.executable).parent.parent / "missing")}

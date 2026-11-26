@@ -24,6 +24,8 @@ Run `reelforge info --json` from the project. If it fails, stop and show its one
 JSON you need:
 
 - `page.language`: the language of the hooks you write; talk to the user in their language.
+- `page.preset.metric`: the main metric of the page type, what this page cares about (saves on an
+  educational page). The script ranks by it by default: collect it when you can see it.
 - `knowledge.niche`: who the page talks to and about what. Without it (`exists: false` or not
   declared), ask the user to describe the audience in two lines, and say that declaring `niche` in
   the `[knowledge]` table of `brand.toml` saves the question next time.
@@ -74,6 +76,11 @@ story, explainer, hiring, meme, interview, other), `motion` (yes/no: something m
 second), `url`. Without the median you are back to ranking by account size, exactly what this
 skill wants to avoid.
 
+When the main metric (`page.preset.metric`) is not views, add its two columns when you can see the
+number: the metric itself (for example `saves`) and its median over the same 12 reels (for example
+`saves_median`). Not every metric is public on other people's reels: without the two columns the
+script ranks by views and says so, and you say it to the user too.
+
 What you can really see: **views show only on the grid of some accounts** (the eye icon); on
 others, and inside the reel, only the likes are left. Then write the likes in `views` with
 `metric` = `likes`: the multiplier is computed within the account, so it holds, but different
@@ -94,7 +101,9 @@ python3 <this skill's folder>/scripts/multiplier.py <collected.tsv>
 ```
 
 It writes the report to `knowledge.swipe`, in `page.language` (`--print` only prints it; `--out`
-and `--language` override the two). It lists the reels above 3x, the formulas at the top against
+and `--language` override the two). It ranks by `page.preset.metric`, or by views when the data has
+no columns for it; when the user asks for another metric, pass it with `--metric` (for example
+`--metric views`), and it wins over the page type. It lists the reels above 3x, the formulas at the top against
 the bottom (number, question, contrast, you, pointer, story, news, myth), the multiplier by type
 and by motion, and the hooks no formula matched. That last list is the most valuable part: it is
 either noise or a new formula, to read by hand. The formulas exist for the content languages of the
