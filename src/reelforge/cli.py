@@ -41,7 +41,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     outfit <sheet> <name>   # (extra dependencies) from the 3×2 sheet the cut-out poses
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
-                            # the PostToolUse payload on stdin; exit 2 with the broken rules
+                            # the PostToolUse payload on stdin; exit 2 with broken rules or
+                            # failing checks, exit 0 with stderr if extra checks could not run
     --help, -h              # this list, from any folder; `<command> --help` too, except init
                             # and provider, which have their own
 
@@ -133,9 +134,17 @@ def checked(cf: str, content: Path) -> str:
     composed(cf, content)
     config = project()
     if config.checks:
-        failures = checks.run(config.checks, cf, config.root)
-        if failures:
-            sys.exit(f"{cf}: project checks failed:\n" + "\n".join(failures))
+        report = checks.run(config.checks, cf, config.root)
+        if report.failures:
+            sys.exit(
+                "\n".join([f"{cf}: project checks failed:", *report.failures, *report.unavailable])
+            )
+        if report.unavailable:
+            print(
+                "\n".join([f"{cf}: project checks could not run:", *report.unavailable]),
+                file=sys.stderr,
+            )
+            sys.exit(checks.UNAVAILABLE)
     return f"{cf}: the rules hold"
 
 

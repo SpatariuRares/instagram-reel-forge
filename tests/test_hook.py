@@ -3,6 +3,7 @@ script runs as Claude Code runs it, with a PostToolUse payload on stdin and a `r
 that is this engine. The temporary project declares folder and state names different from the
 test project's, so the hook can only find them in its reelforge.toml."""
 
+import io
 import json
 import os
 import shutil
@@ -11,6 +12,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from reelforge import checks, hook
 
 from .examples import name_fake_modules, write_fake_modules
 
@@ -268,6 +272,56 @@ class HookTest(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("first check failed", done.stderr)
         self.assertIn("second check failed", done.stderr)
+
+    def test_an_unstartable_declared_check_reports_without_blocking(self) -> None:
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        self.write_config(
+            "testi", f"\n[checks]\ncommands = {json.dumps([['no-such-reelforge-check-binary']])}\n"
+        )
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(done.stdout, "")
+        self.assertIn("extra checks did not run", done.stderr)
+        self.assertIn("no-such-reelforge-check-binary", done.stderr)
+
+        script = self.root / "not_exec.sh"
+        script.write_text("#!/bin/sh\nexit 0\n")
+        script.chmod(0o644)
+        self.write_config("testi", f"\n[checks]\ncommands = {json.dumps([['./not_exec.sh']])}\n")
+        not_exec = self.hook(copy)
+        self.assertEqual(not_exec.returncode, 0)
+        self.assertEqual(not_exec.stdout, "")
+        self.assertIn("extra checks did not run", not_exec.stderr)
+        self.assertIn("./not_exec.sh", not_exec.stderr)
+
+    def test_a_timed_out_declared_check_reports_without_blocking(self) -> None:
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        payload = json.dumps({"cwd": str(self.root), "tool_input": {"file_path": str(copy)}})
+        stderr = io.StringIO()
+        timed_out = subprocess.CompletedProcess(
+            args=["python3", "-P", "-m", "reelforge", "check", POST],
+            returncode=checks.UNAVAILABLE,
+            stdout="",
+            stderr=f"{POST}: project checks could not run:\ncheck did not finish in 30 s",
+        )
+        with mock.patch.object(hook.subprocess, "run", return_value=timed_out):
+            code = hook.run(payload, stderr)
+        self.assertEqual(code, 0)
+        self.assertIn("extra checks did not run", stderr.getvalue())
+        self.assertIn("did not finish in 30 s", stderr.getvalue())
+
+    def test_unstartable_and_failing_declared_checks_still_block(self) -> None:
+        (self.root / "failing.py").write_text(
+            "import sys\nprint('failing check problem', file=sys.stderr)\nsys.exit(1)\n"
+        )
+        commands = json.dumps([["no-such-reelforge-check-binary"], [sys.executable, "failing.py"]])
+        self.write_config("testi", f"\n[checks]\ncommands = {commands}\n")
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(done.stdout, "")
+        self.assertIn("no-such-reelforge-check-binary", done.stderr)
+        self.assertIn("failing check problem", done.stderr)
 
     def test_the_script_is_executable(self) -> None:
         self.assertTrue(os.access(HOOK, os.X_OK))

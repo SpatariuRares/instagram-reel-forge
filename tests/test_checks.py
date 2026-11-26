@@ -2,6 +2,8 @@
 engine rules hold, every declared command runs in order from the project root without a shell,
 with the post identifier appended."""
 
+import contextlib
+import io
 import json
 import shutil
 import subprocess
@@ -10,6 +12,11 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from reelforge import checks, cli
+
+from .examples import work_in
 
 ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "tests" / "fixture" / "brand"
@@ -188,6 +195,66 @@ class ChecksCliTest(unittest.TestCase):
         self.assertIn("stdout problem line", done.stderr)
         self.assertIn("fail_quiet.py", done.stderr)
         self.assertIn("exit 4, without a message", done.stderr)
+
+    def test_a_missing_executable_exits_3_and_names_the_command(self) -> None:
+        self.add_post(self.root / "posts" / "to-review" / POST)
+        self.write_config([["no-such-reelforge-check-binary"]])
+        done = self.run_check(POST)
+        self.assertEqual(done.returncode, 3)
+        self.assertEqual(done.stdout, "")
+        self.assertIn("no-such-reelforge-check-binary", done.stderr)
+
+    def test_a_non_executable_script_exits_3_and_names_the_command(self) -> None:
+        self.add_post(self.root / "posts" / "to-review" / POST)
+        script = self.root / "not_exec.sh"
+        script.write_text("#!/bin/sh\nexit 0\n")
+        script.chmod(0o644)
+        self.write_config([["./not_exec.sh"]])
+        done = self.run_check(POST)
+        self.assertEqual(done.returncode, 3)
+        self.assertEqual(done.stdout, "")
+        self.assertIn("./not_exec.sh", done.stderr)
+
+    def test_a_timed_out_check_exits_3_and_names_the_command(self) -> None:
+        self.add_post(self.root / "posts" / "to-review" / POST)
+        self.write_script("slow.py", "import time\ntime.sleep(5)\n")
+        self.write_config([[sys.executable, "slow.py"]])
+        work_in(self, self.inside)
+        stderr = io.StringIO()
+        stdout = io.StringIO()
+        with (
+            mock.patch.object(checks, "TIMEOUT", 0.15),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            cli.main(["check", POST])
+        self.assertEqual(stop.exception.code, 3)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("slow.py", stderr.getvalue())
+        self.assertIn("did not finish", stderr.getvalue())
+
+    def test_unstartable_check_still_runs_later_checks_and_failure_wins_over_3(self) -> None:
+        self.add_post(self.root / "posts" / "to-review" / POST)
+        marker = self.root / "ran_after.txt"
+        self.write_script(
+            "after_ok.py",
+            f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran')\n",
+        )
+        self.write_config([["no-such-reelforge-check-binary"], [sys.executable, "after_ok.py"]])
+        done = self.run_check(POST)
+        self.assertEqual(done.returncode, 3)
+        self.assertTrue(marker.exists())
+        self.assertIn("no-such-reelforge-check-binary", done.stderr)
+
+        self.write_script(
+            "bad.py", "import sys\nprint('broken rule', file=sys.stderr)\nsys.exit(1)\n"
+        )
+        self.write_config([["no-such-reelforge-check-binary"], [sys.executable, "bad.py"]])
+        mixed = self.run_check(POST)
+        self.assertEqual(mixed.returncode, 1)
+        self.assertIn("no-such-reelforge-check-binary", mixed.stderr)
+        self.assertIn("broken rule", mixed.stderr)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,8 @@ under a project (content in a separate repo, reached through a symlink), walking
 session's folder. It checks only a post folder inside the declared content or examples folders:
 `<folder>/<post>/` or `<folder>/<state>/<post>/`, with the state names of the configuration. The
 exit code is the hook's: 0 and silent when there is nothing to check or the rules hold, 2 with the
-reasons on stderr when they don't.
+reasons on stderr when rules or declared project checks fail, and 0 with a warning on stderr when
+declared project checks could not run.
 """
 
 import json
@@ -18,6 +19,7 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
+from . import checks
 from .config import Config, ConfigError, find, load
 
 # The files of a post that `check` reads.
@@ -62,6 +64,12 @@ def post_of(file: Path, config: Config) -> tuple[str, bool] | None:
     return None
 
 
+def _output_lines(done: subprocess.CompletedProcess[str]) -> list[str]:
+    """The last LINES lines of stderr and stdout from `done`."""
+    parts = [part.strip() for part in (done.stderr, done.stdout) if part.strip()]
+    return "\n".join(parts).splitlines()[-LINES:]
+
+
 def run(payload: str, stderr: TextIO) -> int:
     """The hook on the PostToolUse `payload`: the exit code, with the reasons on `stderr`."""
     try:
@@ -101,10 +109,16 @@ def run(payload: str, stderr: TextIO) -> int:
         return BLOCKING
     if done.returncode == 0:
         return SILENT
-    output = (done.stderr + done.stdout).strip().splitlines()[-LINES:]
-    print(f"{post}: {file} breaks the content rules (`{shown}`):", file=stderr)
-    print("\n".join(output), file=stderr)
-    return BLOCKING
+    unavailable = done.returncode == checks.UNAVAILABLE
+    header = (
+        f"{post}: extra checks did not run (`{shown}`):"
+        if unavailable
+        else f"{post}: {file} breaks the content rules (`{shown}`):"
+    )
+    print(header, file=stderr)
+    if output := _output_lines(done):
+        print("\n".join(output), file=stderr)
+    return SILENT if unavailable else BLOCKING
 
 
 def main() -> None:

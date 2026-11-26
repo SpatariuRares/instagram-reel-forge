@@ -68,9 +68,12 @@ All the fields, with the allowed values: `src/reelforge/config.py`.
 
 The optional `[checks]` table declares project-specific check commands (`commands`, a list of
 non-empty string lists). After the engine rules pass, `reelforge check <post>` runs every
-command in order from the project root without a shell, with `<post>` appended. If any command
-exits non-zero, all declared commands still run, their failures are reported, and `reelforge check`
-fails (and the plugin hook blocks with exit 2).
+command in order from the project root without a shell, with `<post>` appended. All declared
+commands always run: a non-zero exit counts as a failure (exit 1; the plugin hook blocks with
+exit 2), while a command that cannot start or finish within 30 seconds is reported on stderr
+without blocking the writer (exit 3 when no check failed; the plugin hook prints it on stderr and
+exits 0). When one check cannot start and another fails, both are reported and the failure still
+blocks.
 
 The `[providers]` table chooses one Provider per kind of work. Without the table, or without one
 of its kinds, the kind takes the default shown above, so a project that never wrote it keeps
@@ -328,9 +331,10 @@ for content kept in another repository, from the session folder) and runs `reelf
 <post>` only when the file is in a post folder of `folders.content` or `folders.examples`
 (`<folder>/<post>/` or `<folder>/<state>/<post>/`, with the state names of `[states]`; examples
 get `--example`). `reelforge check` also runs any commands declared in `[checks]` of
-`reelforge.toml`. Broken rules go back to the writer, agents included (exit 2, on stderr); anything
-else is silent. Without `reelforge` on PATH the hook says how to install it. The logic is
-`reelforge hook-check` (`src/reelforge/hook.py`), which reads the hook payload on stdin.
+`reelforge.toml`. Broken rules and failing project checks go back to the writer, agents included
+(exit 2, on stderr); checks that cannot start or finish are reported on stderr without blocking
+(exit 0); anything else is silent. Without `reelforge` on PATH the hook says how to install it.
+The logic is `reelforge hook-check` (`src/reelforge/hook.py`), which reads the hook payload on stdin.
 
 ## For skills
 
