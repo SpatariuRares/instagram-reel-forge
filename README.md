@@ -84,7 +84,9 @@ The page types the engine accepts are its presets; another type stops every comm
 line naming the accepted ones. Without `page.formats` the preset's formats apply; with it, it
 wins. `init` takes its default formats, post type and model from the preset, and
 `reelforge init --help` lists the page types with their description. `reelforge info --json`
-gives the resolved preset as `page.preset`: the skills read what to run from there.
+gives the resolved preset as `page.preset`: the skills read what to run from there. The brand
+pack can override any field of the preset with its `[preset]` table (see
+[The brand pack](#the-brand-pack)).
 
 A meme post has `"format": "meme"` in its `copy.json`, with `name`, `setup`, `hook` (the
 punchline), `image` (the picture, with its lettering, next to `copy.json`) and `caption`. The
@@ -160,8 +162,29 @@ in one language (accents, spelling) reads it with `reelforge.api.language()`.
 `brand.toml` in the `folders.brand` folder. The required tables are `[identity]`, `[style]` (with
 the two fonts, `display` and `body`) and `[texts]`; the others are optional: `[presenter]`,
 `[blocks]`, `[models]` (with `examples`, one example post per brand pack model), `[cover]`,
-`[facts]`, `[knowledge]` (see [For skills](#for-skills)). A brand pack without `[cover]` gets an
-empty cover art. A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
+`[facts]`, `[knowledge]` (see [For skills](#for-skills)), `[preset]`. A brand pack without
+`[cover]` gets an empty cover art.
+
+`[preset]` tunes the Page Type Preset to the account without forking the Engine. It can set any
+field of the preset (`description`, `model`, `post_type`, `formats`, `critiques`, `copy_rules`,
+`metric`, see [What a page type switches](#what-a-page-type-switches)). A field it sets replaces
+the Engine value, and a list replaces the whole list. Every field it leaves out keeps the Engine
+value:
+
+```toml
+[preset]
+model = "card"                          # a brand pack model of [models]
+critiques = ["copywriter", "director", "reel-critic"]
+metric = "shares"
+```
+
+`reelforge info --json` gives the merged preset as `page.preset`, so no skill merges anything
+itself. A field the preset does not have, or a value of the wrong kind, stops every command
+with one line naming it:
+
+```text
+/home/me/my-page/brand/brand.toml: preset.metrics is not a field of the Page Type Preset, which has description, model, post_type, formats, critiques, copy_rules, metric
+``` A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
 `__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`
 (`carousel.html`, `reel.html`, CSS and JS, and `reel.json` with the tracks of its sounds), with
 the brand slot `<!-- brand -->` (the older `<!-- marchio -->` still works); its sounds are
