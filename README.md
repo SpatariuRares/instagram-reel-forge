@@ -19,6 +19,9 @@ engine as a dependency at a tag.
 | **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
 
+The page type sits between the Engine and the brand pack: the Engine ships one **Page Type
+Preset** per type (`src/reelforge/page_types/`), and the preset decides what gets produced.
+
 `reelforge` finds `reelforge.toml` by walking up from the current folder; paths are relative to
 that file. If the file or a field is missing, the command stops with one line and writes nothing.
 
@@ -40,9 +43,9 @@ approved = "approved"
 published = "published"
 
 [page]
-type = "educational"
+type = "educational"            # a Page Type Preset: what the page type switches, below
 language = "en"                 # required: the content language of the posts, "en" or "it"
-formats = ["reel", "carousel", "image"]
+formats = ["reel", "carousel", "image"]  # optional: without, the formats of the preset
 
 [post_types.explainer]          # optional: the post types
 model = "spiegazione"
@@ -62,6 +65,26 @@ size = "1024x1024"              # optional: without it the server picks
 ```
 
 All the fields, with the allowed values: `src/reelforge/config.py`.
+
+### What a page type switches
+
+`[page] type` names a Page Type Preset of the Engine, and the preset switches what gets produced:
+
+| | educational |
+| --- | --- |
+| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts |
+| default model | `spiegazione` (the explainer) |
+| default post type | `explainer`, with the default model |
+| default formats | reel, carousel |
+| critiques | copywriter, substance, find-meme, director, reel-critic |
+| copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` |
+| main metric | saves |
+
+The page types the engine accepts are its presets; another type stops every command with one
+line naming the accepted ones. Without `page.formats` the preset's formats apply; with it, it
+wins. `init` takes its default formats, post type and model from the preset, and
+`reelforge init --help` lists the page types with their description. `reelforge info --json`
+gives the resolved preset as `page.preset`: the skills read what to run from there.
 
 The `[providers]` table chooses one Provider per kind of work. Without the table, or without one
 of its kinds, the kind takes the default shown above, so a project that never wrote it keeps
@@ -195,8 +218,8 @@ error and the folders searched, the `python_path` ones first.
 ## From init to the first post
 
 `reelforge init` writes `reelforge.toml` and a brand pack skeleton in the current folder from
-answers given as flags or as a JSON file (`--answers <file>`): content language, page type,
-formats, name and mark, tokens and fonts, presenter yes or no, post types and their source of
+answers given as flags or as a JSON file (`--answers <file>`): content language, page type
+(its preset gives the default formats and post type), formats, name and mark, tokens and fonts, presenter yes or no, post types and their source of
 facts, voice, and the Provider of each kind of work (`providers`, or `--speech`,
 `--transcription`, `--images`, `--renderer`). The `init` skill of the plugin asks these questions
 one at a time and calls it. On a project that already has a `reelforge.toml` (here or above)
@@ -342,7 +365,14 @@ brand pack) the skill stops and shows its one line.
   "states": {"drafts": {"name": "drafts", "path": "/home/me/my-page/content/drafts"},
              "approved": {"name": "approved", "path": "/home/me/my-page/content/approved"},
              "published": {"name": "published", "path": "/home/me/my-page/content/published"}},
-  "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"]},
+  "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"],
+           "preset": {"description": "One subject explained per post: …",
+                      "model": "spiegazione", "post_type": "explainer",
+                      "formats": ["reel", "carousel"],
+                      "critiques": ["copywriter", "substance", "find-meme", "director",
+                                    "reel-critic"],
+                      "copy_rules": ["The hook asks a question or sets a contrast, …", "…"],
+                      "metric": "saves"}},
   "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
   "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
                 "images": "codex", "renderer": "hyperframes"},
