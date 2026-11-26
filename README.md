@@ -74,13 +74,16 @@ them under `"providers"` (`{"speech": "elevenlabs", …}`): the skills read them
 reelforge provider set speech openai-compatible
 ```
 
-It rewrites only the line of that kind in `[providers]`, so the rest of `reelforge.toml` stays as
-it is, comments included; without the table, or without the kind in it, it adds them. It checks
+It changes the line of that kind in `[providers]` or adds it (without the table, it adds the
+table too), and leaves the rest of `reelforge.toml` byte-identical, comments included. It checks
 the new file the way every command reads it before writing, and on any stop the file is
 unchanged: an unknown kind or name stops with the accepted ones; a Provider that needs settings
 the project does not have (today `images = "openai-compatible"` without
 `[images.openai-compatible]`) stops with the table and the keys to add, since no other command
-could load the project without them. The Provider a kind already has changes nothing. A new
+could load the project without them; `providers` written inline (`providers = {…}`) or as dotted
+keys stops too: edit it by hand, or write it as a `[providers]` table. A kind whose line already
+names that Provider changes nothing; a kind left out of the table gets its line even when the
+Provider is its default. A new
 Speech Provider also prints the section the brand pack voice file needs (`[elevenlabs]` or
 `[openai-compatible]`, see `speech_voice` below).
 
@@ -182,7 +185,10 @@ init always writes the whole `[providers]` table, every kind with its default un
 unknown kind or name stops with the same line `reelforge.toml` loading gives. With
 `--images openai-compatible` it also takes the settings of that Image Provider (`images_settings`,
 or `--images-url`, `--images-model`, `--images-key-env` and the optional `--images-size`) and
-writes `[images.openai-compatible]`; without the required ones it stops naming them.
+writes `[images.openai-compatible]`; without the required ones it stops naming them, and a
+setting that is empty or not a string stops naming the key. A `--images` flag that chooses
+another Image Provider than the answers file drops the file's `images_settings`, which belong to
+the file's choice.
 All the answers: the docstring of `src/reelforge/init.py`.
 
 ```sh

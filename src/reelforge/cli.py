@@ -9,10 +9,11 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     info [--json]           # the resolved project: root, folders, states, page, post types,
                             # brand pack and the [knowledge] files, for people or for skills
     provider                # each kind of work with its Provider and the ones the engine knows
-    provider set <kind> <name>  # changes the Provider of a kind in [providers] of reelforge.toml,
-                            # only that line; stops, writing nothing, on an unknown kind or name
-                            # or on settings the new Provider needs and the project lacks; a new
-                            # Speech Provider says which section the voice file needs
+    provider set <kind> <name>  # changes the Provider of a kind in [providers] of reelforge.toml:
+                            # changes the line of that kind or adds it, and leaves the rest of
+                            # the file byte-identical; stops, writing nothing, on an unknown kind
+                            # or name or on settings the new Provider needs and the project lacks;
+                            # a new Speech Provider says which section the voice file needs
     facts <type> <id>       # facts.json of the post from the source of its type (post_types of
                             # reelforge.toml), among the drafts or in the folder of its state
     sync                    # the preview of the models, with all the blocks: the example of each

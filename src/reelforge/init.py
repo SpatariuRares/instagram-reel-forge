@@ -25,8 +25,9 @@ person, a skill and a test.
                     a kind not answered takes its default. Flags: --speech, --transcription,
                     --images, --renderer
     images_settings {url, model, key_env, size}: the settings of images = "openai-compatible",
-                    size optional; only for it. Flags: --images-url, --images-model,
-                    --images-key-env, --images-size
+                    size optional; only for it; each a non-empty string. Flags: --images-url,
+                    --images-model, --images-key-env, --images-size. A --images flag that
+                    chooses another Image Provider than the file drops the file's settings
 
 init always writes the whole [providers] table, every kind in the engine's order, and the
 [images.<name>] section of an Image Provider with settings. The to-do list names the section the
@@ -49,12 +50,25 @@ import re
 import shutil
 import sys
 import tempfile
-from dataclasses import MISSING, fields
+from dataclasses import fields
 from pathlib import Path
 
 from . import brand, brand_texts, config
 from .brand import FONT_ROLES, KNOWLEDGE
-from .config import FILE, FORMATS, IMAGE_SETTINGS, PAGE_TYPES, PROVIDERS, ConfigError
+from .config import (
+    FILE,
+    FORMATS,
+    IMAGE_SETTINGS,
+    KIND_TERMS,
+    PAGE_TYPES,
+    PROVIDER_SETTINGS,
+    PROVIDERS,
+    ConfigError,
+    described,
+    provider_table,
+    setting_problems,
+    voice_file_section,
+)
 from .language import LANGUAGES
 from .texts import HASHTAG
 
@@ -196,7 +210,7 @@ def parse(argv: list[str]) -> dict:
     for key in STATES:
         parser.add_argument(f"--{key}")
     for kind in PROVIDERS:
-        parser.add_argument(f"--{kind}", help=f"the {kind} Provider")
+        parser.add_argument(f"--{kind}", help=f"the {KIND_TERMS[kind]}")
     for key in IMAGE_KEYS:
         parser.add_argument(f"--images-{key.replace('_', '-')}")
     try:
@@ -252,7 +266,12 @@ def parse(argv: list[str]) -> dict:
             answers.setdefault("states", {})[key] = value
     for kind in PROVIDERS:
         if value := getattr(flags, kind):
-            answers.setdefault("providers", {})[kind] = value
+            chosen = answers.setdefault("providers", {})
+            # The settings in the file belong to the Provider the file chose: a flag that
+            # chooses another one drops them, as it wins over the file.
+            if kind in PROVIDER_SETTINGS and chosen.get(kind, value) != value:
+                answers.pop(f"{kind}_settings", None)
+            chosen[kind] = value
     for key in IMAGE_KEYS:
         if value := getattr(flags, f"images_{key}"):
             answers.setdefault("images_settings", {})[key] = value
@@ -360,8 +379,7 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
         ),
     }
     voice = (
-        f"for the voice of the reels, write the [{providers['speech']}] section of the voice "
-        "file, the speech_voice key of [knowledge] in brand.toml (for example "
+        f"for the voice of the reels: {voice_file_section(providers['speech'])} (for example "
         f"{_knowledge_path(folders['brand'], 'speech_voice')}; template: "
         "skills/voice/speech-voice.toml of the plugin)"
     )
@@ -402,15 +420,16 @@ def _post_types(declared: object) -> dict[str, dict]:
 def _providers(chosen: dict) -> dict[str, str]:
     """The Provider of every kind of work, in the order of the engine: the chosen one, else the
     default. A wrong kind or name stops with the line reelforge.toml loading gives."""
-    for kind, name in chosen.items():
-        if problem := config.provider_problem(kind, name):
-            raise InitError(problem)
-    return {kind: chosen.get(kind, names[0]) for kind, names in PROVIDERS.items()}
+    try:
+        return provider_table(chosen)
+    except ConfigError as error:
+        raise InitError(str(error)) from None
 
 
 def _image_settings(name: str, given: object) -> dict[str, str]:
     """The settings of the Image Provider `name` for its section [images.<name>], each required
-    one given; none for a Provider without settings (IMAGE_SETTINGS)."""
+    one given and each given one a non-empty string, as reelforge.toml loading checks them; none
+    for a Provider without settings (IMAGE_SETTINGS)."""
     settings = IMAGE_SETTINGS.get(name)
     if settings is None:
         if given is not None:
@@ -423,21 +442,17 @@ def _image_settings(name: str, given: object) -> dict[str, str]:
     given = {} if given is None else given
     if not isinstance(given, dict) or set(given) - set(keys):
         raise InitError(f"images_settings is a table with {', '.join(keys)}")
-    if missing := [
-        f"{key.name} ({key.metadata['what']})"
-        for key in fields(settings)
-        if key.default is MISSING and key.name not in given
-    ]:
+    absent, wrong = setting_problems(settings, given)
+    if absent:
         raise InitError(
             f"images is {name}, whose settings (images_settings, or the --images-<setting> flags) "
-            f"lack {_listed(missing)}"
+            f"lack {described(absent)}"
         )
-    return {key: given[key] for key in keys if key in given}
-
-
-def _listed(items: list[str]) -> str:
-    """«a», «a and b», «a, b and c»."""
-    return " and ".join([", ".join(items[:-1]), items[-1]] if len(items) > 1 else items)
+    if wrong:
+        raise InitError(
+            f"images_settings.{wrong[0].name} ({wrong[0].metadata['what']}) is a non-empty string"
+        )
+    return {key: given[key] for key in keys if given.get(key) is not None}
 
 
 def _config_toml(

@@ -57,7 +57,7 @@ on stdout (facts.py checks them). Without a source the post starts with empty fa
 
 import shlex
 import tomllib
-from dataclasses import MISSING, dataclass, field, fields
+from dataclasses import MISSING, Field, dataclass, field, fields
 from functools import cache
 from pathlib import Path
 
@@ -86,6 +86,41 @@ PROVIDERS = {
     "images": ("codex", "openai-compatible"),
     "renderer": ("hyperframes",),
 }
+# How each kind of work is named to a person: the Provider of the kind, as GLOSSARY.md calls it.
+KIND_TERMS = {
+    "speech": "Speech Provider",
+    "transcription": "Transcription Provider",
+    "images": "Image Provider",
+    "renderer": "Renderer",
+}
+# The required settings of each Speech Provider in its section of the brand pack voice file, with
+# what each one is: the required fields of the adapters of the voice skill
+# (skills/voice/scripts/speech_providers.py), which the engine does not import; a test keeps
+# them the same, one entry per name of PROVIDERS["speech"].
+VOICE_SECTIONS = {
+    "elevenlabs": {"voice_id": "the id of the voice at ElevenLabs (My Voices, or the API)"},
+    "openai-compatible": {
+        "url": "the address of the server, without /v1",
+        "voice": "the name of the voice on the server",
+        "model": "the Speech Model of the server",
+    },
+}
+
+
+def joined(items: list[str]) -> str:
+    """«a», «a and b», «a, b and c»: the lines that name several keys."""
+    return " and ".join([", ".join(items[:-1]), items[-1]] if len(items) > 1 else items)
+
+
+def voice_file_section(name: str) -> str:
+    """The section the brand pack voice file needs for the Speech Provider `name`, with its
+    required keys: one sentence for the to-do of `reelforge init` and the reminder of
+    `reelforge provider set`."""
+    keys = [f"{key} ({what})" for key, what in VOICE_SECTIONS[name].items()]
+    return (
+        "the brand pack voice file, the speech_voice key of [knowledge] in brand.toml, needs the "
+        f"section [{name}] with {joined(keys)}"
+    )
 
 
 @dataclass(frozen=True)
@@ -110,6 +145,38 @@ class ImageSettings:
 # The Image Providers that have settings, by name: the dataclass of their section
 # [images.<name>]. The others (codex) have none.
 IMAGE_SETTINGS = {"openai-compatible": ImageSettings}
+# The Providers that have settings in reelforge.toml, by kind and then by name: the dataclass of
+# their section [<kind>.<name>]. A kind not here has none.
+PROVIDER_SETTINGS = {"images": IMAGE_SETTINGS}
+
+
+def required_settings(settings: type) -> list[Field]:
+    """The settings of the dataclass `settings` a section must have: those without a default."""
+    return [key for key in fields(settings) if key.default is MISSING]
+
+
+def setting_problems(settings: type, section: dict) -> tuple[list[Field], list[Field]]:
+    """What the engine refuses in `section`, the values of the settings of the dataclass
+    `settings`, in its order: the required settings absent, and the settings present whose value
+    is not a non-empty string. The same check for reelforge.toml, `reelforge init` and
+    `reelforge provider set`."""
+    absent = [key for key in required_settings(settings) if section.get(key.name) is None]
+    wrong = [
+        key
+        for key in fields(settings)
+        if section.get(key.name) is not None and not _filled(section[key.name])
+    ]
+    return absent, wrong
+
+
+def described(keys: list[Field]) -> str:
+    """The settings `keys`, each with what it is: «url (the address of the server…) and …»."""
+    return joined([f"{key.name} ({key.metadata['what']})" for key in keys])
+
+
+def _filled(value: object) -> bool:
+    """A setting the engine accepts: a non-empty string."""
+    return isinstance(value, str) and bool(value.strip())
 
 
 @dataclass(frozen=True)
@@ -142,9 +209,7 @@ class Config:
     # The versioned copy of the example projects (reference.py), if the project keeps one.
     reference: Path | None = None
     # The Provider of each kind of work, by kind: every kind of PROVIDERS, in that order.
-    providers: dict[str, str] = field(
-        default_factory=lambda: {kind: names[0] for kind, names in PROVIDERS.items()}
-    )
+    providers: dict[str, str] = field(default_factory=lambda: provider_table({}))
     # The settings of the Image Provider, only when it is openai-compatible.
     image_settings: ImageSettings | None = None
 
@@ -174,8 +239,9 @@ def load(start: Path | None = None) -> Config:
     return parse(file, content)
 
 
-def toml(file: Path, content: str) -> dict:
-    """The tables of `content`, the text of `file`; not TOML, a ConfigError that says so."""
+def parsed_tables(file: Path, content: str) -> dict:
+    """The TOML tables of `content`, the text of `file`, parsed; not TOML, a ConfigError that
+    says so."""
     try:
         return tomllib.loads(content)
     except tomllib.TOMLDecodeError as error:
@@ -186,7 +252,7 @@ def parse(file: Path, content: str) -> Config:
     """The configuration written in `content` as if it were the text of `file`: how the engine
     reads reelforge.toml, also for a text not written yet (`reelforge provider set` checks the
     new one before writing it)."""
-    data = toml(file, content)
+    data = parsed_tables(file, content)
 
     def text(table: str, key: str, meaning: str) -> str:
         return _text(file, data.get(table), table, key, meaning)
@@ -260,24 +326,24 @@ def _image_settings(file: Path, table: object, name: str) -> ImageSettings | Non
         return None
     where = f"images.{name}"
     section = table.get(name) if isinstance(table, dict) else None
-    required = [key.name for key in fields(settings) if key.default is MISSING]
     if not isinstance(section, dict):
+        required = joined([key.name for key in required_settings(settings)])
         raise ConfigError(
-            f"{file}: {where} is missing (the settings of the Image Provider chosen in "
-            f"providers.images), a table with {', '.join(required[:-1])} and {required[-1]}"
+            f"{file}: {where} is missing (the settings of the {KIND_TERMS['images']} chosen in "
+            f"providers.images), a table with {required}"
         )
-    values = {}
+    absent, wrong = setting_problems(settings, section)
     for key in fields(settings):
         what = key.metadata["what"]
-        if key.name in required:
-            values[key.name] = _text(file, section, where, key.name, what)
-        elif (value := section.get(key.name)) is not None:
-            if not isinstance(value, str) or not value.strip():
-                raise ConfigError(
-                    f"{file}: {where}.{key.name} ({what}), if present, is a non-empty string"
-                )
-            values[key.name] = value
-    return settings(**values)
+        if key in absent or (key in wrong and key.default is MISSING):
+            raise ConfigError(f"{file}: {where}.{key.name} is missing ({what}), a non-empty string")
+        if key in wrong:
+            raise ConfigError(
+                f"{file}: {where}.{key.name} ({what}), if present, is a non-empty string"
+            )
+    return settings(
+        **{key.name: section[key.name] for key in fields(settings) if key.name in section}
+    )
 
 
 def provider_problem(kind: str, name: str) -> str | None:
@@ -290,6 +356,16 @@ def provider_problem(kind: str, name: str) -> str | None:
     return None
 
 
+def provider_table(chosen: dict) -> dict[str, str]:
+    """The Provider of every kind of work, in the order of PROVIDERS: the one `chosen` gives,
+    else the default, the first name the engine knows. A wrong kind or name raises ConfigError
+    with the line of provider_problem."""
+    for kind, name in chosen.items():
+        if problem := provider_problem(kind, name):
+            raise ConfigError(problem)
+    return {kind: chosen.get(kind, names[0]) for kind, names in PROVIDERS.items()}
+
+
 def _providers(file: Path, table: object) -> dict[str, str]:
     """The Provider of each kind of work: the one of [providers], else the default."""
     if not isinstance(table, dict):
@@ -297,10 +373,10 @@ def _providers(file: Path, table: object) -> dict[str, str]:
             f"{file}: providers is a table of Providers by kind: the kinds are "
             f"{', '.join(PROVIDERS)}"
         )
-    for kind, name in table.items():
-        if problem := provider_problem(kind, name):
-            raise ConfigError(f"{file}: {problem}")
-    return {kind: table.get(kind, names[0]) for kind, names in PROVIDERS.items()}
+    try:
+        return provider_table(table)
+    except ConfigError as error:
+        raise ConfigError(f"{file}: {error}") from None
 
 
 def _post_types(file: Path, table: object) -> dict[str, PostType]:

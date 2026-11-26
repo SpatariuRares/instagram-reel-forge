@@ -84,7 +84,7 @@ project** (for example in `$TMPDIR`), with the keys of `reelforge init` (the doc
 ```
 
 `providers` holds the answered kinds; init writes every kind, the default for the others.
-`images_settings` only with `"images": "openai-compatible"`.
+`images_settings` only with `"images": "openai-compatible"`, each value a non-empty string.
 
 With the example brand pack, the file has only `language`, `page_type`, `formats`, `name`,
 `post_types`, `providers` (and `images_settings`) and

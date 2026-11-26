@@ -349,12 +349,72 @@ class ProvidersTest(Project):
                 done = self.reelforge("init", "--language", "en", "--name", "X", *argv, cwd=root)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertIn(
-                    f"- for the voice of the reels, write the [{section}] section of the voice "
-                    "file, the speech_voice key of [knowledge] in brand.toml (for example "
-                    "brand/knowledge/speech-voice.toml; template: skills/voice/speech-voice.toml "
-                    "of the plugin)\n",
+                    f"- for the voice of the reels: {config.voice_file_section(section)} (for "
+                    "example brand/knowledge/speech-voice.toml; template: "
+                    "skills/voice/speech-voice.toml of the plugin)\n",
                     done.stdout,
                 )
+                self.assertIn(
+                    "the brand pack voice file, the speech_voice key of [knowledge] in "
+                    f"brand.toml, needs the section [{section}] with ",
+                    done.stdout,
+                )
+
+    def test_the_provider_flags_name_the_kinds_by_their_glossary_terms(self) -> None:
+        done = self.reelforge("init", "--help")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        help_text = " ".join(done.stdout.split())
+        for term in ("Speech Provider", "Transcription Provider", "Image Provider", "Renderer"):
+            with self.subTest(term=term):
+                self.assertIn(f"the {term}", help_text)
+        for raw in ("the speech Provider", "the images Provider", "the renderer Provider"):
+            with self.subTest(raw=raw):
+                self.assertNotIn(raw, help_text)
+
+    def test_an_images_flag_drops_the_settings_of_the_file_choice(self) -> None:
+        answers = self.write_answers(
+            {
+                "language": "en",
+                "name": "X",
+                "providers": {"images": "openai-compatible"},
+                "images_settings": {
+                    "url": "http://localhost:1",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_API_KEY",
+                },
+            }
+        )
+        done = self.reelforge("init", "--answers", str(answers), "--images", "codex")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(written["providers"]["images"], "codex")
+        self.assertNotIn("images", written)
+        self.assertIsNone(config.load(self.root).image_settings)
+
+    def test_an_empty_or_non_string_image_setting_stops_in_init(self) -> None:
+        cases = {
+            "empty": ("", "url", "the address of the server, without /v1"),
+            "number": (5, "model", "the image model of the server"),
+            "optional": (" ", "size", "the size of the images, like 1024x1024"),
+        }
+        for case, (value, key, what) in cases.items():
+            with self.subTest(case=case):
+                settings = {"url": "http://x", "model": "m", "key_env": "K"} | {key: value}
+                answers = self.write_answers(
+                    {
+                        "language": "en",
+                        "name": "X",
+                        "providers": {"images": "openai-compatible"},
+                        "images_settings": settings,
+                    }
+                )
+                done = self.reelforge("init", "--answers", str(answers))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(
+                    done.stderr,
+                    f"reelforge init: images_settings.{key} ({what}) is a non-empty string\n",
+                )
+                self.assertEqual(files(self.root), {})
 
     def test_image_settings_for_a_provider_without_settings_stop_and_write_nothing(self) -> None:
         done = self.reelforge(

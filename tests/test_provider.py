@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from reelforge import cli, provider
+from reelforge import cli, config, provider
 from reelforge.config import PROVIDERS, load
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -166,21 +166,45 @@ class SetTest(ProviderTest):
         self.assertEqual(self.file.read_bytes(), before)
 
     def test_the_provider_a_kind_already_has_changes_nothing(self) -> None:
-        # Written in the table, or the default of a kind the table leaves out.
-        for kind, name in (("speech", "elevenlabs"), ("renderer", "hyperframes")):
-            with self.subTest(kind=kind):
-                before = self.write(PROJECT + TABLE)
+        before = self.write(PROJECT + TABLE)
+        self.assertEqual(
+            self.provider("set", "speech", "elevenlabs"),
+            f"{self.file}: providers.speech is already «elevenlabs»: nothing changed\n",
+        )
+        self.assertEqual(self.file.read_bytes(), before)
+
+    def test_a_missing_kind_set_to_its_default_is_added(self) -> None:
+        # Absent from [providers] the kind takes its default; setting it writes the line.
+        before = self.write(PROJECT + TABLE)
+        self.assertEqual(
+            self.provider("set", "renderer", "hyperframes"),
+            f"{self.file}: providers.renderer is now «hyperframes»\n",
+        )
+        self.assertEqual(
+            self.file.read_bytes(),
+            before.replace(b'images = "codex"\n', b'images = "codex"\nrenderer = "hyperframes"\n'),
+        )
+        # Without the table, the table is added.
+        before = self.write(PROJECT)
+        self.provider("set", "speech", "elevenlabs")
+        self.assertEqual(self.file.read_bytes(), before + b'\n[providers]\nspeech = "elevenlabs"\n')
+
+    def test_providers_written_inline_or_as_dotted_keys_stop_and_write_nothing(self) -> None:
+        for written in ('providers = { images = "codex" }\n', 'providers.images = "codex"\n'):
+            with self.subTest(written=written):
+                before = self.write(written + PROJECT)
                 self.assertEqual(
-                    self.provider("set", kind, name),
-                    f"{self.file}: providers.{kind} is already «{name}»: nothing changed\n",
+                    self.stopped("set", "speech", "openai-compatible"),
+                    f"{self.file}: providers is not written as a [providers] table: edit it by "
+                    "hand, or write it as a [providers] table; nothing changed",
                 )
                 self.assertEqual(self.file.read_bytes(), before)
 
     def test_a_change_the_engine_could_not_read_stops_and_writes_nothing(self) -> None:
-        # An inline table is not a [providers] header: the added table would be a second one.
-        before = self.write('providers = { images = "codex" }\n' + PROJECT)
+        # The rest of the file is wrong: the new text would not load either.
+        before = self.write(PROJECT.replace('language = "en"', 'language = "xx"') + TABLE)
         stop = self.stopped("set", "speech", "openai-compatible")
-        self.assertTrue(stop.startswith(f"{self.file}: not valid TOML"), stop)
+        self.assertTrue(stop.startswith(f"{self.file}: page.language is «xx»"), stop)
         self.assertTrue(
             stop.endswith(" (with providers.speech = «openai-compatible»; nothing changed)"), stop
         )
@@ -237,17 +261,23 @@ class SpeechTest(ProviderTest):
         self.assertEqual(
             self.provider("set", "speech", "openai-compatible"),
             f"{self.file}: providers.speech is now «openai-compatible»\n"
-            "the brand pack voice file (speech_voice in [knowledge]) needs the section "
-            "[openai-compatible], if it does not have it yet, with url (the address of the "
-            "server, without /v1), voice (the name of the voice on the server) and model (the "
-            "Speech Model of the server)\n",
+            "the brand pack voice file, the speech_voice key of [knowledge] in brand.toml, needs "
+            "the section [openai-compatible] with url (the address of the server, without /v1), "
+            "voice (the name of the voice on the server) and model (the Speech Model of the "
+            "server)\n",
         )
         self.assertEqual(
             self.provider("set", "speech", "elevenlabs").splitlines()[1],
-            "the brand pack voice file (speech_voice in [knowledge]) needs the section "
-            "[elevenlabs], if it does not have it yet, with voice_id (the id of the voice at "
-            "ElevenLabs (My Voices, or the API))",
+            "the brand pack voice file, the speech_voice key of [knowledge] in brand.toml, needs "
+            "the section [elevenlabs] with voice_id (the id of the voice at ElevenLabs (My "
+            "Voices, or the API))",
         )
+
+    def test_every_speech_provider_has_a_voice_file_section(self) -> None:
+        self.assertEqual(set(config.VOICE_SECTIONS), set(PROVIDERS["speech"]))
+        for name in PROVIDERS["speech"]:
+            with self.subTest(provider=name):
+                self.assertIn(f"[{name}]", config.voice_file_section(name))
 
     def test_the_sections_are_the_required_settings_of_the_voice_skill(self) -> None:
         sys.path.insert(0, str(ROOT / "skills" / "voice" / "scripts"))
@@ -257,7 +287,7 @@ class SpeechTest(ProviderTest):
         for name, adapter in adapters.items():
             with self.subTest(provider=name):
                 self.assertEqual(
-                    provider.VOICE_SECTIONS[name],
+                    config.VOICE_SECTIONS[name],
                     {
                         key.name: key.metadata["what"]
                         for key in dataclasses.fields(adapter)
@@ -266,7 +296,25 @@ class SpeechTest(ProviderTest):
                 )
 
 
-class HelpTest(unittest.TestCase):
+class HelpTest(ProviderTest):
+    def test_help_prints_the_usage_and_exits_0(self) -> None:
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                printed = io.StringIO()
+                with contextlib.redirect_stdout(printed), self.assertRaises(SystemExit) as stop:
+                    cli.main(["provider", flag])
+                self.assertIn(stop.exception.code, (0, None))
+                self.assertIn("usage: reelforge provider [set <kind> <name>]", printed.getvalue())
+
+    def test_the_help_says_set_changes_the_line_or_adds_it(self) -> None:
+        for name, text in (("cli", cli.USAGE), ("provider", provider.__doc__)):
+            with self.subTest(text=name):
+                flat = " ".join(text.split()).replace("# ", "")
+                self.assertNotIn("only that line", flat)
+                self.assertNotIn("rewrites only the value", flat)
+                self.assertIn("changes the line of that kind or adds it", flat)
+                self.assertIn("byte-identical", flat)
+
     def test_the_help_and_the_readme_describe_the_command(self) -> None:
         readme = (ROOT / "README.md").read_text()
         for line in ("provider ", "provider set <kind> <name>"):
