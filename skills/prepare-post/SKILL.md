@@ -18,7 +18,11 @@ Run `reelforge info --json` from the project. If it fails (no `reelforge.toml`, 
 pack), show its one line and stop; a missing configuration is the `init` skill's job. If
 `reelforge` is not on PATH, say to install it at the plugin's version and stop. From the JSON keep
 `root`, `folders` (`content`, `renders`, `examples`, `brand`), `states`, `page.language`,
-`page.formats`, `post_types`, `brand.presenter` and `knowledge`.
+`page.formats`, `page.preset`, `post_types`, `brand.presenter` and `knowledge`.
+
+`page.preset` is the Page Type Preset, already merged with the brand pack's overrides: never merge
+or guess it yourself. Its `critiques` decide which critiques this flow runs (next section), and its
+`copy_rules` and `metric` are read by the critics themselves.
 
 Read the knowledge files that exist, and say in one line which of these are declared but missing
 (`exists: false`) or not declared, then go on with the generic method:
@@ -49,15 +53,27 @@ rewritten where it is. Not found, it is a new draft: its type is `$1`, or the on
 A test post (a case for a check, a model or a text to try) lives in `folders.examples`, never with
 the real posts: every command then takes `--example`.
 
+## The critiques of the page type
+
+`page.preset.critiques` lists the critiques of this page, and the flow runs those and no other:
+in the critiques of the texts (step 3), on the design (step 4), on the reel (step 7) and in a
+one-piece redo (section 9). A critique the list does not name is skipped at every step, its
+verdict is not asked for and not shown; say once, in one line, which critiques the page type
+skips. Each step below says what to do with a critique when the list names it.
+
+A name in the list that no step below describes (a critique the brand pack adds) is a skill of
+that name: run it on the post with the critiques of the texts, and show its verdict at the
+approval with the others.
+
 ## The whole flow, always
 
 Design first, generate after. After the texts and before any image or render, the user approves
 the **design** scene by scene (step 4). The critique after the render is a check, not the way to
 design. **Every new render redoes the whole flow**, also for an approved post and also when little
-changed (a text, an image, a block): design with `director`, `copywriter` and `substance` on the
-texts, images, render, `reel-critic` and `director` on the reel, the user's approval. Never a bare
-`reelforge render` followed by "shall I approve it?". The only exception is the one-piece redo the
-user asks for (section 9).
+changed (a text, an image, a block): the listed critiques of the texts, the design (with
+`director` when listed), images, render, the listed critiques of the reel, the user's approval.
+Never a bare `reelforge render` followed by "shall I approve it?". The only exception is the
+one-piece redo the user asks for (section 9).
 
 When a project tool launches this skill on its own (a studio panel, a script) and gives you its
 instructions, every wait for the user below becomes the kind of stop those instructions describe;
@@ -78,28 +94,31 @@ hook does not convince it, an alternative. Read the `copy.json` it returns yours
 
 ## 3. The critiques of the texts
 
-Launch together, without waiting for the user to ask:
+Launch together, without waiting for the user to ask, every critique of the texts that
+`page.preset.critiques` lists:
 
-- the `copywriter` skill on the post. If it says to rewrite, apply the rewrite it picks (or a
-  better one that passes its tests) and run it again. At most two rounds: if the hook stays under
-  7, show the user its alternatives and let them choose.
+- the `copywriter` skill on the post, which also applies the copy rules of the page type. If it
+  says to rewrite, apply the rewrite it picks (or a better one that passes its tests) and run it
+  again. At most two rounds: if the hook stays under 7, show the user its alternatives and let
+  them choose.
 - the `substance` skill, which judges whether the text is true, precise, logical and useful.
   Apply its corrections; if it says to rethink the post, show the user the angle it proposes and
   let them choose.
-- the `find-meme` skill, when the cover can carry a meme (an explainer, above all) and has no
-  approved one yet. Its three proposals go into the design, with their blank templates in
-  `<drafts>/references/`. If the critiques change the hook, run it again on the new hook.
+- the `find-meme` skill, when the cover can carry a meme (the post's model takes an image block as
+  its first slide) and has no approved one yet. Its three proposals go into the design, with
+  their blank templates in `<drafts>/references/`. If the critiques change the hook, run it again
+  on the new hook.
 
-The two critics write their verdicts in `<renders>/<id>/critique/` (`copy.md`, `substance.md`).
+The critics write their verdicts in `<renders>/<id>/critique/` (`copy.md`, `substance.md`).
 
 After every change to `copy.json` the plugin hook runs `reelforge check`: fix what it lists.
 
 ## 4. The design
 
 Write the design in `<renders>/<id>/plan.md`, scene by scene: the block, what is seen, how
-long it lasts, which images it needs. A meme goes on the cover, full width. With a cover that can
-take a meme, the design also holds the choice of the cover: the three proposals of `find-meme`
-with their empty templates (send the images to the user), or the cover art of the brand pack.
+long it lasts, which images it needs. A meme goes on the cover, full width. When `find-meme` ran,
+the design also holds the choice of the cover: its three proposals with their empty templates
+(send the images to the user), or the cover art of the brand pack.
 
 With a presenter (`brand.presenter` true), **she is animated and inside the animation**: in every
 scene the design says where she stands in the world of the reel, at the scale of the objects,
@@ -107,8 +126,9 @@ what she does in the scene (walks, points inside the image, holds what appears) 
 style touches her; never standing still in a corner in front of the scene, changing pose. The
 poses she needs to move (a two-frame walk, a gesture on the beat) are listed with the images.
 
-Then run the `director` skill on the design (`director plan <id>`: it reads that same
-`plan.md`) and put its proposals in `plan.md`, next to the scenes they touch. Show the design in chat and **wait for the yes**.
+When the preset lists `director`, run the `director` skill on the design (`director plan <id>`:
+it reads that same `plan.md`) and put its proposals in `plan.md`, next to the scenes they touch.
+Show the design in chat and **wait for the yes**.
 
 ## 5. Images and voice
 
@@ -157,12 +177,13 @@ HyperFrames is `npx --yes hyperframes@<version>`, with the version the scripts o
 ## 7. The review
 
 Look at the snapshots yourself first: readable text, nothing cut, the colours of the brand. Then
-launch together the `reel-critic` skill (verdict in `<renders>/<id>/critique/critique.md`) and
+launch together the critiques of the reel that `page.preset.critiques` lists: `reel-critic`
+(verdict in `<renders>/<id>/critique/critique.md`, naming the page's main metric) and
 `director reel <id>` (proposals in `<renders>/<id>/direction/direction.md`). If the critic says to
 redo, fix (the text or the model, as it says) and render again until it passes.
 
-Then show the user the files, the caption, the verdicts of the three critiques (`copywriter`,
-`substance`, `reel-critic`) and the proposals of the director, and **wait for the approval**. The
+Then show the user the files, the caption, the verdicts of the critiques that ran and the
+proposals of the director, if it ran, and **wait for the approval**. The
 director's proposals on a model are applied only after the user's yes; record the answer, yes or
 no and why, in the `direction_decisions` file (the `director` reads it and never writes it), so
 that it does not propose again what is decided. With a `presenter_character` file, a new trait of
@@ -192,9 +213,10 @@ nothing else.
   whole flow.
 - **The design only if the shape changes**: show only the scenes or slides that change; a render
   with today's texts (after a block changed, for example) skips it. The caption has no design.
-- **Only the critiques of that piece**: `copywriter` on the changed fields (and `substance` if a
-  fact or a claim changes); `reel-critic` and `director` only for the reel. No `find-meme` and no
-  new images unless the request asks for them.
+- **Only the critiques of that piece**, and among them only those `page.preset.critiques`
+  lists: `copywriter` on the changed fields (and `substance` if a fact or a claim changes);
+  `reel-critic` and `director` only for the reel. No `find-meme` and no new images unless the
+  request asks for them.
 - **Render only the piece**: `reelforge render <id> reel|carousel|caption` (the caption without
   HyperFrames). The other files of the previous render stay.
 - At the approval, show the redone piece and what changed; then step 8.
