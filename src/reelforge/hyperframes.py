@@ -70,13 +70,38 @@ class HyperFrames:
         write_reel(project, post, plan)
 
     def check(self, project: Path, label: str) -> None:
-        check(project, label)
+        """The HyperFrames check, and the cut texts it reports only as warnings."""
+        done = subprocess.run(
+            hyperframes_command(project, "check", "--json"),
+            cwd=project,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if done.returncode != 0:
+            sys.exit(f"{label}: the HyperFrames check fails (.hyperframes/artifacts/checks/)")
+        problems = layout_problems(json.loads(done.stdout))
+        if problems:
+            sys.exit(f"{label}: something goes out of its box\n" + "\n".join(problems))
 
     def video(self, project: Path, target: Path) -> None:
         hyperframes(project, "render", "--output", str(target))
 
     def slides(self, project: Path, plan: CarouselPlan) -> list[Path]:
-        return slides(project, plan)
+        """The slides of the carousel as JPEG, in their order: each is captured halfway through
+        its seconds in the Scene Plan, then turned into a JPEG next to its capture."""
+        snapshots = project / ".hyperframes/slides"
+        times = ",".join(f"{slide.start + slide.seconds / 2:g}" for slide in plan.slides)
+        hyperframes(project, "snapshot", "--at", times, "--no-end", "--output", str(snapshots))
+        images = []
+        for png in sorted(snapshots.glob("frame-*.png")):
+            image = png.with_suffix(".jpg")
+            subprocess.run(
+                ["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)],
+                check=True,
+            )
+            images.append(image)
+        return images
 
     def block_problem(self, block: Block) -> str | None:
         """An <audio> in a template of the block, the layout before the sounds were data of
@@ -337,36 +362,3 @@ def layout_problems(report: dict) -> list[str]:
         for finding in report.get("layout", {}).get("findings", [])
         if finding["severity"] in ("warning", "error")
     ]
-
-
-def check(project: Path, label: str) -> None:
-    """The HyperFrames check, and the cut texts it reports only as warnings."""
-    done = subprocess.run(
-        hyperframes_command(project, "check", "--json"),
-        cwd=project,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        sys.exit(f"{label}: the HyperFrames check fails (.hyperframes/artifacts/checks/)")
-    problems = layout_problems(json.loads(done.stdout))
-    if problems:
-        sys.exit(f"{label}: something goes out of its box\n" + "\n".join(problems))
-
-
-def slides(project: Path, plan: CarouselPlan) -> list[Path]:
-    """The slides of the carousel as JPEG, in their order: each is captured halfway through its
-    seconds in the Scene Plan, then turned into a JPEG next to its capture."""
-    snapshots = project / ".hyperframes/slides"
-    times = ",".join(f"{slide.start + slide.seconds / 2:g}" for slide in plan.slides)
-    hyperframes(project, "snapshot", "--at", times, "--no-end", "--output", str(snapshots))
-    images = []
-    for png in sorted(snapshots.glob("frame-*.png")):
-        image = png.with_suffix(".jpg")
-        subprocess.run(
-            ["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)],
-            check=True,
-        )
-        images.append(image)
-    return images

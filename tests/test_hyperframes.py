@@ -78,7 +78,7 @@ class PinnedVersionTest(unittest.TestCase):
     def test_the_check_runs_the_pinned_version(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = self.project(tmp, (hyperframes.pages("reel") / "package.json").read_text())
-            runs = self.commands(lambda: hyperframes.check(project, "x/reel"))
+            runs = self.commands(lambda: hyperframes.HyperFrames().check(project, "x/reel"))
         self.assertEqual(runs, [["npx", "--yes", "hyperframes@0.8.204", "check", "--json"]])
 
     def test_render_and_snapshot_run_the_pinned_version(self) -> None:
@@ -98,7 +98,7 @@ class PinnedVersionTest(unittest.TestCase):
                     mock.patch.object(hyperframes.subprocess, "run", lambda *a, **k: self.fail(a)),
                     self.assertRaises(SystemExit) as stop,
                 ):
-                    hyperframes.check(project, "x/reel")
+                    hyperframes.HyperFrames().check(project, "x/reel")
                 self.assertIn("hyperframes@<version>", str(stop.exception))
                 self.assertIn("package.json", str(stop.exception))
 

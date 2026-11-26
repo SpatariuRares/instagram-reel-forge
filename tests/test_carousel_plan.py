@@ -31,10 +31,3 @@ class CarouselPlanTest(unittest.TestCase):
             [(0, 1), (1, 1), (2, 1), (3, 1)],
         )
         self.assertEqual(plan.seconds, 4)
-
-    def test_the_theme_is_the_one_the_slide_picks_or_the_fixed_one_of_its_block(self) -> None:
-        # The cover and the closing have no fixed background: their block's own stays (None).
-        plan = compose.carousel_plan(SLIDES)
-        self.assertEqual([slide.theme for slide in plan.slides], [None, "nero", "nero", None])
-        plan = compose.carousel_plan([{"kind": "chi", "theme": "lime"}, {"kind": "chi"}])
-        self.assertEqual([slide.theme for slide in plan.slides], ["lime", "chiaro"])

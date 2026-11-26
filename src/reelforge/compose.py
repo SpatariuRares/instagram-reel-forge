@@ -26,13 +26,11 @@ SLIDE_SECONDS = 1
 
 @dataclass(frozen=True)
 class CarouselSlide:
-    """A slide of the carousel in its Scene Plan: the slide of the post, its block, its
-    background (the one the slide picks or the fixed one of the block; None keeps the block's
-    own), its number «n/N» and when it starts and how long it lasts, in seconds."""
+    """A slide of the carousel in its Scene Plan: the slide of the post, its block, its number
+    «n/N» and when it starts and how long it lasts, in seconds."""
 
     slide: dict
     block: str
-    theme: str | None
     number: int
     start: int
     seconds: int = SLIDE_SECONDS
@@ -57,13 +55,7 @@ def carousel_plan(slides: list[dict]) -> CarouselPlan:
     """The slides of the carousel in their order, one per second, each numbered of the total."""
     return CarouselPlan(
         tuple(
-            CarouselSlide(
-                slide,
-                slide["kind"],
-                slide.get("theme") or CATALOG[slide["kind"]].theme,
-                number,
-                start=(number - 1) * SLIDE_SECONDS,
-            )
+            CarouselSlide(slide, slide["kind"], number, start=(number - 1) * SLIDE_SECONDS)
             for number, slide in enumerate(slides, start=1)
         )
     )

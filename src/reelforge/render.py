@@ -56,7 +56,7 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
     spoken = voiceover.found(cf, content, len(scenes))
     # Without a presenter in the brand pack the blocks remove her (presenter.staged).
     presenter = brand.current().presenter
-    drawer = renderer.current()
+    project_renderer = renderer.current()
     for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, scenes)):
         project = out / cf / format
         project.mkdir(parents=True, exist_ok=True)
@@ -85,11 +85,11 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
             for image in post["images"]:
                 shutil.copy(image, illustrations / image.name)
         if format == CAROUSEL:
-            drawer.carousel(project, post, compose.carousel_plan(slides))
+            project_renderer.carousel(project, post, compose.carousel_plan(slides))
         else:
             voiceover.place(project, spoken)
             plan = compose.reel_plan(post, slides, spoken)
-            drawer.reel(project, post, plan)
+            project_renderer.reel(project, post, plan)
             music(project, cf, math.ceil(plan.seconds))
         print(project)
 
