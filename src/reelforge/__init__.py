@@ -21,6 +21,7 @@ rest is internal (tests/test_engine.py).
     models     the models: the explainer and those of the brand pack, sequences of blocks
     rules      the rules of the models (order, how many slides, neighbouring backgrounds, reel
                length)
+    checks     project-declared check commands run by `reelforge check` after the engine rules
     compose    the Scene Plans of a post, as data: slides, scenes, timing, cuts, sounds
     renderer   the Renderer of the project (`providers.renderer`), which gets the Scene Plans
     hyperframes  the HyperFrames Renderer: pages, check, MP4 and slides of the projects

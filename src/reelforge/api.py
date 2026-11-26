@@ -47,7 +47,8 @@ The command line (cli.py), which the project extends with its own commands
     ready()              reads configuration and brand pack, or stops the command with a line
     options(argv)        the arguments and the folders (--example, --content=, --out=)
     run(args, content, renders)  an engine command; False if it is not one
-    checked(name, content)       `check`: the rules of the post, and the line to print
+    checked(name, content)       `check`: the rules of the post and [checks] (exit 3 if extra
+                                 checks could not run); returns the line to print
 
 Deprecated names: they still work, with a DeprecationWarning that names the replacement, and go
 away in 0.4.0

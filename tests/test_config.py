@@ -664,3 +664,52 @@ class ImageSettingsInfoTest(CommandTest):
         done = self.info("--json")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["provider_settings"], {})
+
+
+class ChecksConfigTest(ProjectTest):
+    """Project-declared check commands: the optional [checks] table in reelforge.toml."""
+
+    def test_without_checks_or_with_empty_checks_none_are_declared(self) -> None:
+        self.write_config()
+        self.assertEqual(load(self.inside).checks, ())
+        for section in ("[checks]\n", "[checks]\ncommands = []\n"):
+            with self.subTest(section=section):
+                self.write_config(VALID + "\n" + section)
+                self.assertEqual(load(self.inside).checks, ())
+
+    def test_declared_commands_keep_their_order(self) -> None:
+        self.write_config(
+            VALID
+            + '\n[checks]\ncommands = [["python3", "check.py"], '
+            + '["python3", "other.py", "--strict"]]\n'
+        )
+        self.assertEqual(
+            load(self.inside).checks,
+            (("python3", "check.py"), ("python3", "other.py", "--strict")),
+        )
+
+    def test_malformed_checks_are_refused_with_the_key(self) -> None:
+        wrong = {
+            "checks": 'checks = [["python3", "check.py"]]\n\n' + VALID,
+            "checks.command": VALID + '\n[checks]\ncommand = [["python3", "check.py"]]\n',
+            "checks.commands": VALID + '\n[checks]\ncommands = "python3 check.py"\n',
+            "checks.commands[0]": VALID + '\n[checks]\ncommands = ["python3", "check.py"]\n',
+        }
+        for key, toml in wrong.items():
+            with self.subTest(key=key):
+                self.write_config(toml)
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertIn(key, str(error.exception))
+        bad_commands = (
+            "[[]]",
+            '[["python3", ""]]',
+            '[["python3", "   "]]',
+            '[["python3", 3]]',
+        )
+        for bad_command in bad_commands:
+            with self.subTest(commands=bad_command):
+                self.write_config(VALID + f"\n[checks]\ncommands = {bad_command}\n")
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertIn("checks.commands[0]", str(error.exception))
