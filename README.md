@@ -15,7 +15,7 @@ engine as a dependency at a tag.
 
 | Level | Where | What it says |
 | --- | --- | --- |
-| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel and carousel), the explainer model («spiegazione»), the text rules, composition, render and checks, the fixed texts of each content language |
+| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel and carousel), the explainer model («spiegazione») and the promotional one («promo»), the text rules, composition, render and checks, the fixed texts of each content language |
 | **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
 
@@ -70,15 +70,22 @@ All the fields, with the allowed values: `src/reelforge/config.py`.
 
 `[page] type` names a Page Type Preset of the Engine, and the preset switches what gets produced:
 
-| | educational |
-| --- | --- |
-| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts |
-| default model | `spiegazione` (the explainer) |
-| default post type | `explainer`, with the default model |
-| default formats | reel, carousel |
-| critiques | copywriter, substance, find-meme, director, reel-critic |
-| copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` |
-| main metric | saves |
+| | educational | promotional |
+| --- | --- | --- |
+| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts | one offer per post: the hook opens on it, a checked proof holds it up, a call to action closes it |
+| default model | `spiegazione` (the explainer) | `promo` (offer, proof, CTA) |
+| default post type | `explainer`, with the default model | `promo`, with the default model |
+| default formats | reel, carousel | reel, carousel |
+| critiques | copywriter, substance, find-meme, director, reel-critic | copywriter, substance (claims must be checked), director, reel-critic |
+| copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` | a CTA is required in the caption; the proof's figures and sources are in `facts.json` |
+| main metric | saves | profile visits / clicks |
+
+The `promo` model is built like the explainer: its `copy.json` has `"format": "promo"`, `name`,
+`hook`, `emoji`, `caption`, `reel_seconds` and three slides in place of `slides`, `offer`,
+`proof` and `cta`, each a point (or an image) with the rules of the explainer's slides, so the
+figures and the source of the proof must be among the research facts. The post is the cover, the
+offer, the proof, the call to action and the closing block of the brand pack, in the carousel and
+in the reel. `spiegazione` and `promo` are reserved: a brand pack model cannot take either name.
 
 The page types the engine accepts are its presets; another type stops every command with one
 line naming the accepted ones. Without `page.formats` the preset's formats apply; with it, it
