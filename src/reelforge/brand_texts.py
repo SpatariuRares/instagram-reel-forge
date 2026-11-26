@@ -11,8 +11,9 @@ other tables of the file (identity, style, presenter) are read by other modules.
     voice = "voice.md"                # voice and tone, relative to the brand pack, read by skills
     rules = ["package.module"]        # optional: the extra rules of the brand pack
 
-The extension point is `rules`: Python modules importable by the project (on its module path),
-each with one or both of these functions, called in order:
+The extension point is `rules`: Python modules importable by the project (on its module path, or in
+a folder of `python_path` in reelforge.toml), each with one or both of these functions, called in
+order:
 
     def hashtags(facts: dict, hashtags: list[str]) -> list[str]
         # the hashtags of the post, given its facts (facts.json) and those so far

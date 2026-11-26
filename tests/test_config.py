@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import paths
-from reelforge.config import ConfigError, joined, load
+from reelforge.config import ConfigError, add_python_path, joined, load
 
 # The root of the repo, with the reelforge.toml of the test project, and its brand pack.
 ROOT = Path(__file__).resolve().parent.parent
@@ -169,6 +169,55 @@ class LoadTest(ProjectTest):
         self.assertIn("reelforge.toml", str(error.exception))
 
 
+class PythonPathTest(ProjectTest):
+    """python_path: the folders of the brand pack modules, relative to the config, only those
+    listed."""
+
+    def write_config(self, text: str = VALID, python_path: str | None = None) -> None:
+        line = f"python_path = {python_path}\n\n" if python_path is not None else ""
+        super().write_config(line + text)
+
+    def test_without_python_path_no_folder_is_added(self) -> None:
+        self.write_config()
+        self.assertEqual(load(self.inside).python_path, ())
+
+    def test_the_folders_are_relative_to_the_config_in_the_order_given(self) -> None:
+        for name in ("social", "lib"):
+            (self.root / name).mkdir()
+        self.write_config(python_path='["social", "lib"]')
+        self.assertEqual(load(self.inside).python_path, (self.root / "social", self.root / "lib"))
+
+    def test_a_malformed_python_path_is_refused_with_its_name(self) -> None:
+        for value in ('"social"', '[""]', "[3]", '["social", " "]'):
+            with self.subTest(value=value):
+                (self.root / "social").mkdir(exist_ok=True)
+                self.write_config(python_path=value)
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertIn("python_path", str(error.exception))
+
+    def test_a_missing_folder_is_refused_with_the_key_and_the_folder(self) -> None:
+        (self.root / "social").mkdir()
+        self.write_config(python_path='["social", "nowhere"]')
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        self.assertIn("python_path", str(error.exception))
+        self.assertIn("nowhere", str(error.exception))
+        self.assertIn(str(self.root / "nowhere"), str(error.exception))
+
+    def test_the_folders_go_in_front_of_sys_path_in_their_order(self) -> None:
+        for name in ("social", "lib"):
+            (self.root / name).mkdir()
+        self.write_config(python_path='["social", "lib"]')
+        before = list(sys.path)
+        self.enterContext(mock.patch.object(sys, "path", list(before)))
+        add_python_path(load(self.inside))
+        self.assertEqual(sys.path, [str(self.root / "social"), str(self.root / "lib"), *before])
+        # Twice is like once: a folder already on sys.path is not added again.
+        add_python_path(load(self.inside))
+        self.assertEqual(sys.path, [str(self.root / "social"), str(self.root / "lib"), *before])
+
+
 class ProjectConfigTest(unittest.TestCase):
     """The configuration of the test project, at the root of the repo, gives its folders."""
 
@@ -203,8 +252,8 @@ class ProjectConfigTest(unittest.TestCase):
         self.assertEqual(paths.STATES, ("bozze", "approvati", "pubblicati"))
 
 
-class CommandTest(ProjectTest):
-    """`reelforge` run from a subfolder of a temporary project."""
+class CommandProject(ProjectTest):
+    """`reelforge` run from a subfolder of a temporary project: the helpers, without tests."""
 
     def write_config(self, text: str = VALID) -> None:
         """The configuration with the brand pack of the temporary project: the test one, with
@@ -244,6 +293,10 @@ class CommandTest(ProjectTest):
 
     def add_post(self, folder: Path) -> None:
         shutil.copytree(EXPLAINER, folder)
+
+
+class CommandTest(CommandProject):
+    """`reelforge` run from a subfolder of a temporary project."""
 
     def test_a_post_is_read_from_the_declared_state_and_filled_in_the_declared_renders(
         self,
@@ -299,6 +352,69 @@ class CommandTest(ProjectTest):
         self.assertIn("folders.renders", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
         self.assertEqual(files(self.root), before)
+
+
+# A brand pack package outside the engine and outside the brand pack folder, like auxio.cover: the
+# cover art and a rule that refuses a word in the caption.
+FAKE_MODULES = {
+    "__init__.py": "",
+    "cover.py": "def art(project, post, cf, content):\n    pass\n",
+    "rules.py": (
+        "def caption_problems(caption, facts):\n"
+        '    return ["fakepack.rules: no «vietato»"] if "vietato" in caption else []\n'
+    ),
+}
+
+
+def write_fake_modules(folder: Path) -> None:
+    """The package `fakepack` in `folder`, with the modules of FAKE_MODULES."""
+    package = folder / "fakepack"
+    package.mkdir(parents=True)
+    for name, code in FAKE_MODULES.items():
+        (package / name).write_text(code)
+
+
+def name_fake_modules(pack: Path) -> None:
+    """The brand.toml of `pack` names fakepack for [cover] art and [texts] rules ([texts] is its
+    last table)."""
+    toml = pack / "brand.toml"
+    toml.write_text(
+        toml.read_text() + 'rules = ["fakepack.rules"]\n\n[cover]\nart = "fakepack.cover"\n'
+    )
+
+
+class BrandPackModulesTest(CommandProject):
+    """The modules the brand pack names, in a folder of the project listed in python_path: the
+    engine imports them without being installed with them."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        write_fake_modules(self.root / "social")
+        self.add_post(self.root / "posts" / "to-review" / "trial")
+
+    def write_config(self, text: str = VALID) -> None:
+        super().write_config(text)
+        name_fake_modules(self.root / "pack")
+
+    def test_with_python_path_the_modules_load_and_the_checks_run(self) -> None:
+        self.write_config('python_path = ["social"]\n\n' + VALID)
+        done = self.build("check", "trial")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        copy = self.root / "posts" / "to-review" / "trial" / "copy.json"
+        text = json.loads(copy.read_text())
+        copy.write_text(json.dumps(text | {"caption": "Un post vietato."}, ensure_ascii=False))
+        done = self.build("check", "trial")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("fakepack.rules: no «vietato»", done.stderr)
+
+    def test_without_python_path_the_module_cannot_be_imported(self) -> None:
+        self.write_config()
+        done = self.build("check", "trial")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(
+            "cover.art is «fakepack.cover», a module that cannot be imported", done.stderr
+        )
+        self.assertNotIn("Traceback", done.stderr)
 
 
 POST_TYPES = """

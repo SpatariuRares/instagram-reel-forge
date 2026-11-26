@@ -4,6 +4,8 @@ the state folders are called, the page type, the content language and the format
 produced. Folders are relative to the file. The engine reads its folders only from here: if the
 file or a field is missing it stops with `ConfigError`, never with a guessed value.
 
+    python_path = ["social"]      # optional: the folders of the brand pack modules
+
     [folders]
     content = "social/content"    # texts and facts of the posts, one folder per state
     renders = "social/out"        # HyperFrames projects and renders, regenerable
@@ -37,6 +39,12 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     key_env = "IMAGES_API_KEY"     # the name of the variable with the key, never the key
     size = "1024x1024"             # optional: without it the server picks
 
+`python_path` lists the folders where the Python modules the brand pack names live (`[cover] art`
+and `[texts] rules` of brand.toml): they go in front of `sys.path`, in the order given, before the
+brand pack is loaded, so a plain `uv tool install` of the engine imports them. Only the folders
+listed: the brand pack folder is not added on its own. A folder that does not exist stops with
+`ConfigError`; without `python_path` the modules must be importable by the interpreter already.
+
 The post types and the Providers are the only optional tables. Without post types no type is
 declared and `reelforge facts` says so. Without [providers], or without one of its kinds, the
 kind takes its default, the values above; an unknown kind or name stops with the accepted ones.
@@ -56,6 +64,7 @@ on stdout (facts.py checks them). Without a source the post starts with empty fa
 """
 
 import shlex
+import sys
 import tomllib
 from dataclasses import MISSING, Field, dataclass, field, fields
 from functools import cache
@@ -212,6 +221,8 @@ class Config:
     providers: dict[str, str] = field(default_factory=lambda: provider_table({}))
     # The settings of the Image Provider, only when it is openai-compatible.
     image_settings: ImageSettings | None = None
+    # The folders of the brand pack modules, in front of sys.path in this order (python_path).
+    python_path: tuple[Path, ...] = ()
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -308,7 +319,34 @@ def parse(file: Path, content: str) -> Config:
         reference=file.parent / reference if reference is not None else None,
         providers=providers,
         image_settings=_image_settings(file, data.get("images"), providers["images"]),
+        python_path=_python_path(file, data.get("python_path")),
     )
+
+
+def _python_path(file: Path, value: object) -> tuple[Path, ...]:
+    """The folders of python_path, relative to the config, each one existing; none without it."""
+    if value is None:
+        return ()
+    if not isinstance(value, list) or any(
+        not isinstance(name, str) or not name.strip() for name in value
+    ):
+        raise ConfigError(
+            f"{file}: python_path (the folders of the brand pack modules), if present, is a list "
+            "of folders relative to the config, non-empty strings"
+        )
+    for name in value:
+        if not (file.parent / name).is_dir():
+            raise ConfigError(
+                f"{file}: python_path has «{name}», a folder that does not exist "
+                f"({file.parent / name})"
+            )
+    return tuple(file.parent / name for name in value)
+
+
+def add_python_path(config: Config) -> None:
+    """Puts the folders of python_path in front of sys.path, in their order, before the brand
+    pack is loaded; a folder already on sys.path stays where it is."""
+    sys.path[:0] = [str(folder) for folder in config.python_path if str(folder) not in sys.path]
 
 
 def _text(file: Path, section: object, where: str, key: str, meaning: str) -> str:
@@ -411,5 +449,8 @@ def _post_types(file: Path, table: object) -> dict[str, PostType]:
 
 @cache
 def project() -> Config:
-    """The configuration of the project of the current folder, read once per process."""
-    return load()
+    """The configuration of the project of the current folder, read once per process, with its
+    python_path in front of sys.path: every command reads it before the brand pack."""
+    config = load()
+    add_python_path(config)
+    return config

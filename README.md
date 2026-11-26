@@ -25,6 +25,8 @@ that file. If the file or a field is missing, the command stops with one line an
 ### The configuration
 
 ```toml
+python_path = ["social"]        # optional: the folders of the brand pack modules
+
 [folders]
 content = "social/content"      # copy.json and facts.json of the posts, one folder per state
 renders = "social/out"          # HyperFrames projects and renders, regenerable
@@ -168,6 +170,25 @@ each stops every command with one line that names the file and what to change.
 All the fields: `src/reelforge/brand.py` and `src/reelforge/brand_texts.py`. A minimal brand pack
 is the test one, in `tests/fixture/brand/`; a documented one, with real fonts and no presenter,
 is in [`examples/brand/`](examples/README.md).
+
+### Brand pack modules
+
+A brand pack can name Python modules of its own: `[cover] art` (a module with `art()`) and
+`[texts] rules` (modules with `hashtags()` or `caption_problems()`). The engine imports them, so
+they must be importable by the interpreter that runs `reelforge`. With a plain `uv tool install`
+of the engine they are not: list their folders in `python_path` of `reelforge.toml`, relative to
+the project root.
+
+```toml
+python_path = ["social"]        # social/auxio/cover.py is the module auxio.cover
+```
+
+The folders go in front of the module path, in the order given, before the brand pack is loaded,
+for every command and for the plugin hook, with no editable install and nothing on PATH. Only the
+folders listed are added: the brand pack folder is not added on its own. A `python_path` that is
+not a list of folders, or a folder that does not exist, stops every command with one line that
+names it. Without `python_path` the modules must already be importable (installed next to the
+engine), or the command stops with "a module that cannot be imported".
 
 ## From init to the first post
 
