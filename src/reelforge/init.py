@@ -42,7 +42,7 @@ from pathlib import Path
 
 from . import brand, brand_texts, config
 from .brand import FONT_ROLES, KNOWLEDGE
-from .config import FILE, FORMATS, PAGE_TYPES, ConfigError
+from .config import FILE, FORMATS, PAGE_TYPES, PROVIDERS, ConfigError
 from .language import LANGUAGES
 from .texts import HASHTAG
 
@@ -181,6 +181,8 @@ def parse(argv: list[str]) -> dict:
         parser.add_argument(f"--{key}-folder")
     for key in STATES:
         parser.add_argument(f"--{key}")
+    for kind in PROVIDERS:
+        parser.add_argument(f"--{kind}", help=f"the {kind} Provider")
     try:
         flags, rest = parser.parse_known_args(argv)
     except argparse.ArgumentError as error:
@@ -188,7 +190,7 @@ def parse(argv: list[str]) -> dict:
     if rest:
         raise InitError(f"unknown arguments: {' '.join(rest)}")
     answers = _answers_file(flags.answers) if flags.answers else {}
-    for table in ("colors", "fonts", "folders", "states", "post_types"):
+    for table in ("colors", "fonts", "folders", "states", "post_types", "providers"):
         if not isinstance(answers.get(table, {}), dict):
             raise InitError(f"{table} in the answers file is a JSON object")
     if not isinstance(answers.get("fonts", {}).get("display", {}), dict) or not isinstance(
@@ -224,6 +226,9 @@ def parse(argv: list[str]) -> dict:
     for key in STATES:
         if value := getattr(flags, key):
             answers.setdefault("states", {})[key] = value
+    for kind in PROVIDERS:
+        if value := getattr(flags, kind):
+            answers.setdefault("providers", {})[kind] = value
     if flags.post_type or flags.facts_command:
         types = answers.setdefault("post_types", {})
         for declared in flags.post_type:
@@ -294,6 +299,7 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
         "post_types",
         "folders",
         "states",
+        "providers",
         *BRAND_ANSWERS,
     }
     if unknown:
@@ -318,8 +324,9 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
     ):
         raise InitError(f"formats is a list without repeats among {', '.join(FORMATS)}")
     post_types = _post_types(answers.get("post_types", POST_TYPES))
+    providers = _providers(answers.get("providers", {}))
     files = {
-        FILE: _config_toml(folders, states, page_type, language, formats, post_types),
+        FILE: _config_toml(folders, states, page_type, language, formats, post_types, providers),
     }
     if answers.get("brand_from"):
         copied, pack, todo = _copied_brand(root, answers, folders["brand"])
@@ -355,6 +362,15 @@ def _post_types(declared: object) -> dict[str, dict]:
     }
 
 
+def _providers(chosen: dict) -> dict[str, str]:
+    """The Provider of every kind of work, in the order of the engine: the chosen one, else the
+    default. A wrong kind or name stops with the line reelforge.toml loading gives."""
+    for kind, name in chosen.items():
+        if problem := config.provider_problem(kind, name):
+            raise InitError(problem)
+    return {kind: chosen.get(kind, names[0]) for kind, names in PROVIDERS.items()}
+
+
 def _config_toml(
     folders: dict[str, str],
     states: dict[str, str],
@@ -362,6 +378,7 @@ def _config_toml(
     language: str,
     formats: list[str],
     post_types: dict[str, dict],
+    providers: dict[str, str],
 ) -> str:
     lines = [
         "# The configuration of the project, written by `reelforge init`. Fields and allowed",
@@ -382,6 +399,7 @@ def _config_toml(
         lines += ["", f"[post_types.{name}]", f"model = {_q(post_type['model'])}"]
         if "facts_command" in post_type:
             lines.append(f"facts_command = {_q(post_type['facts_command'])}")
+    lines += ["", "[providers]", *(f"{kind} = {_q(name)}" for kind, name in providers.items())]
     return "\n".join(lines) + "\n"
 
 

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -44,6 +45,14 @@ class Project(unittest.TestCase):
             check=False,
             timeout=120,
         )
+
+    def write_answers(self, answers: dict) -> Path:
+        # Outside the project, which must stay empty when an answer is wrong.
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        file = folder / "answers.json"
+        file.write_text(json.dumps(answers))
+        return file
 
     def fill(self, post: str) -> subprocess.CompletedProcess:
         """`reelforge fill <post>` without music."""
@@ -153,14 +162,6 @@ class AnswersTest(Project):
         "states": {"drafts": "bozze"},
     }
 
-    def write_answers(self, answers: dict) -> Path:
-        # Outside the project, which must stay empty when an answer is wrong.
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, folder)
-        file = folder / "answers.json"
-        file.write_text(json.dumps(answers))
-        return file
-
     def test_the_answers_make_a_project_the_engine_reads(self) -> None:
         done = self.reelforge("init", "--answers", str(self.write_answers(self.ANSWERS)))
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -219,6 +220,78 @@ class AnswersTest(Project):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("brand/voice.md", done.stderr)
         self.assertEqual(files(self.root), {Path("brand/voice.md"): b"mine"})
+
+
+class ProvidersTest(Project):
+    DEFAULTS = {
+        "speech": "elevenlabs",
+        "transcription": "openai-compatible",
+        "images": "codex",
+        "renderer": "hyperframes",
+    }
+
+    def written_providers(self) -> dict:
+        return tomllib.loads((self.root / "reelforge.toml").read_text())["providers"]
+
+    def test_without_provider_answers_every_kind_takes_its_default(self) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.written_providers(), self.DEFAULTS)
+        self.assertEqual(list(self.written_providers()), list(self.DEFAULTS))
+        self.assertEqual(config.load(self.root).providers, self.DEFAULTS)
+
+    def test_the_answers_file_chooses_the_providers(self) -> None:
+        answers = self.write_answers(
+            {"language": "en", "name": "X", "providers": {"speech": "openai-compatible"}}
+        )
+        done = self.reelforge("init", "--answers", str(answers))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.written_providers(), self.DEFAULTS | {"speech": "openai-compatible"})
+        self.assertEqual(config.load(self.root).providers["speech"], "openai-compatible")
+
+    def test_a_provider_flag_wins_over_the_answers_file(self) -> None:
+        answers = self.write_answers(
+            {"language": "en", "name": "X", "providers": {"speech": "openai-compatible"}}
+        )
+        done = self.reelforge(
+            "init",
+            "--answers",
+            str(answers),
+            "--speech",
+            "elevenlabs",
+            "--transcription",
+            "openai-compatible",
+            "--images",
+            "codex",
+            "--renderer",
+            "hyperframes",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.written_providers(), self.DEFAULTS)
+
+    def test_an_unknown_kind_or_name_stops_with_the_accepted_ones_and_writes_nothing(self) -> None:
+        cases = {
+            "kind in the file": (
+                ["--answers", str(self.write_answers({"providers": {"music": "suno"}}))],
+                "providers.music is not a kind of Provider: the kinds are speech, transcription, "
+                "images, renderer",
+            ),
+            "name in the file": (
+                ["--answers", str(self.write_answers({"providers": {"speech": "google"}}))],
+                "providers.speech is «google», but the engine knows only elevenlabs, "
+                "openai-compatible",
+            ),
+            "name in a flag": (
+                ["--renderer", "remotion"],
+                "providers.renderer is «remotion», but the engine knows only hyperframes",
+            ),
+        }
+        for case, (argv, reason) in cases.items():
+            with self.subTest(case=case):
+                done = self.reelforge("init", "--language", "en", "--name", "X", *argv)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(done.stderr, f"reelforge init: {reason}\n")
+                self.assertEqual(files(self.root), {})
 
 
 class ConfiguredTest(Project):
@@ -298,7 +371,8 @@ class InfoTest(Project):
             },
         )
         settings = self.root / "reelforge.toml"
-        settings.write_text(settings.read_text() + '\n[providers]\nspeech = "openai-compatible"\n')
+        speech = 'speech = "elevenlabs"'
+        settings.write_text(settings.read_text().replace(speech, 'speech = "openai-compatible"'))
         done = self.reelforge("info", "--json")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["providers"]["speech"], "openai-compatible")
@@ -308,7 +382,9 @@ class InfoTest(Project):
         self.assertIn("provider speech: openai-compatible", done.stdout)
         self.assertIn("provider renderer: hyperframes", done.stdout)
         # A name the engine does not know stops the command with one line.
-        settings.write_text(settings.read_text().replace('"openai-compatible"', '"google"'))
+        settings.write_text(
+            settings.read_text().replace('speech = "openai-compatible"', 'speech = "google"')
+        )
         done = self.reelforge("info", "--json")
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(done.stdout, "")
