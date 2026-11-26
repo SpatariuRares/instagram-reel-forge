@@ -66,8 +66,8 @@ class HookTest(unittest.TestCase):
         self.elsewhere = scratch / "altrove"
         self.elsewhere.mkdir()
 
-    def write_config(self, content: str) -> None:
-        (self.root / "reelforge.toml").write_text(CONFIG.format(content=content))
+    def write_config(self, content: str, extra: str = "") -> None:
+        (self.root / "reelforge.toml").write_text(CONFIG.format(content=content) + extra)
 
     def add_post(self, folder: Path, caption: str | None = None) -> Path:
         """The explainer post in `folder`; with `caption`, that caption in copy.json."""
@@ -219,6 +219,55 @@ class HookTest(unittest.TestCase):
         self.assertIn("reelforge command is not on PATH", done.stderr)
         repository = "git+https://github.com/SpatariuRares/instagram-reel-forge"
         self.assertIn(f"uv tool install {repository}@v{version}", done.stderr)
+
+    def test_passing_declared_check_stays_silent(self) -> None:
+        script = self.root / "ok_check.py"
+        script.write_text(f"import sys\nassert sys.argv[1] == {POST!r}\n")
+        commands = json.dumps([[sys.executable, "ok_check.py"]])
+        self.write_config("testi", f"\n[checks]\ncommands = {commands}\n")
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        self.assertSilent(self.hook(copy))
+
+    def test_failing_declared_check_blocks_with_its_output(self) -> None:
+        script = self.root / "calendar_check.py"
+        script.write_text(
+            "import sys\nprint('calendar slot conflict', file=sys.stderr)\nsys.exit(1)\n"
+        )
+        commands = json.dumps([[sys.executable, "calendar_check.py"]])
+        self.write_config("testi", f"\n[checks]\ncommands = {commands}\n")
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(done.stdout, "")
+        self.assertIn(f"{POST}: {copy} breaks the content rules", done.stderr)
+        self.assertIn("calendar slot conflict", done.stderr)
+
+    def test_broken_post_skips_declared_checks_in_hook(self) -> None:
+        marker = self.root / "ran.txt"
+        script = self.root / "never_run.py"
+        script.write_text(f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran')\n")
+        commands = json.dumps([[sys.executable, "never_run.py"]])
+        self.write_config("testi", f"\n[checks]\ncommands = {commands}\n")
+        copy = self.broken(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("more than 2200", done.stderr)
+        self.assertFalse(marker.exists())
+
+    def test_multiple_failing_declared_checks_all_run_and_block(self) -> None:
+        (self.root / "fail_one.py").write_text(
+            "import sys\nprint('first check failed')\nsys.exit(1)\n"
+        )
+        (self.root / "fail_two.py").write_text(
+            "import sys\nprint('second check failed', file=sys.stderr)\nsys.exit(1)\n"
+        )
+        commands = json.dumps([[sys.executable, "fail_one.py"], [sys.executable, "fail_two.py"]])
+        self.write_config("testi", f"\n[checks]\ncommands = {commands}\n")
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("first check failed", done.stderr)
+        self.assertIn("second check failed", done.stderr)
 
     def test_the_script_is_executable(self) -> None:
         self.assertTrue(os.access(HOOK, os.X_OK))

@@ -59,9 +59,18 @@ url = "http://localhost:8080"   # the address of the server, without /v1
 model = "gpt-image-1"
 key_env = "IMAGES_API_KEY"      # the name of the variable with the key, never the key
 size = "1024x1024"              # optional: without it the server picks
+
+[checks]                        # optional: project check commands run by `reelforge check`
+commands = [["python3", "check.py"]]
 ```
 
 All the fields, with the allowed values: `src/reelforge/config.py`.
+
+The optional `[checks]` table declares project-specific check commands (`commands`, a list of
+non-empty string lists). After the engine rules pass, `reelforge check <post>` runs every
+command in order from the project root without a shell, with `<post>` appended. If any command
+exits non-zero, all declared commands still run, their failures are reported, and `reelforge check`
+fails (and the plugin hook blocks with exit 2).
 
 The `[providers]` table chooses one Provider per kind of work. Without the table, or without one
 of its kinds, the kind takes the default shown above, so a project that never wrote it keeps
@@ -318,8 +327,9 @@ The plugin calls the `reelforge` on PATH. After a Write or Edit of a post's `cop
 for content kept in another repository, from the session folder) and runs `reelforge check
 <post>` only when the file is in a post folder of `folders.content` or `folders.examples`
 (`<folder>/<post>/` or `<folder>/<state>/<post>/`, with the state names of `[states]`; examples
-get `--example`). Broken rules go back to the writer, agents included (exit 2, on stderr);
-anything else is silent. Without `reelforge` on PATH the hook says how to install it. The logic is
+get `--example`). `reelforge check` also runs any commands declared in `[checks]` of
+`reelforge.toml`. Broken rules go back to the writer, agents included (exit 2, on stderr); anything
+else is silent. Without `reelforge` on PATH the hook says how to install it. The logic is
 `reelforge hook-check` (`src/reelforge/hook.py`), which reads the hook payload on stdin.
 
 ## For skills

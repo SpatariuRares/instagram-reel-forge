@@ -20,7 +20,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # model in <renders>/preview/<model>/
     reference               # rewrites folders.reference, the copy of the example projects the
                             # reference test compares them with
-    check <name>            # only the rules on copy.json and facts.json, without composing
+    check <name>            # the rules on copy.json and facts.json, without composing, then any
+                            # project checks declared in [checks] of reelforge.toml
     fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
     render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg and
                             # caption.txt; audio at the social level, stops if the reel is slow
@@ -60,6 +61,7 @@ from pathlib import Path
 from . import (
     blocks,
     brand,
+    checks,
     hook,
     images,
     info,
@@ -126,9 +128,14 @@ def options(argv: list[str]) -> tuple[list[str], Path, Path]:
 
 
 def checked(cf: str, content: Path) -> str:
-    """`check`: the rules on copy.json and facts.json of the post, without composing the projects;
-    stops with the reason if they do not hold, otherwise the line to print."""
+    """`check`: the rules on copy.json and facts.json of the post, without composing the projects,
+    followed by any project check commands in [checks]; stops with the reason if any fail."""
     composed(cf, content)
+    config = project()
+    if config.checks:
+        failures = checks.run(config.checks, cf, config.root)
+        if failures:
+            sys.exit(f"{cf}: project checks failed:\n" + "\n".join(failures))
     return f"{cf}: the rules hold"
 
 
