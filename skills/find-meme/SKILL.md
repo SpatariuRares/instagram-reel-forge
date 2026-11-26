@@ -1,6 +1,6 @@
 ---
 name: find-meme
-description: Recommend the meme for the cover of a reelforge post, above all an explainer - three known formats in which the post's tension becomes the joke, with the page's presenter (if it has one) in place of the protagonist, the lettering and the blank template to redraw. Runs on its own in the post flow for every explainer, next to the critiques of the texts; use it also when someone asks for a meme for a post.
+description: Recommend the meme for the cover of a reelforge post, above all an explainer - three known formats in which the post's tension becomes the joke, with the page's presenter (if it has one) in place of the protagonist, the lettering and the blank template to redraw. Runs on its own in the post flow, next to the critiques of the texts, when the page type's critiques list it; use it also when someone asks for a meme for a post.
 argument-hint: "<post id>"
 context: fork
 ---
@@ -20,6 +20,10 @@ the post type's usual cover.
 
 Run `reelforge info --json`. If it fails, stop and show its one line. From the JSON:
 
+- `page.preset.critiques`: the critiques of the page type. In the post flow this skill runs only
+  when `page.preset.critiques` lists `find-meme`; when it does not, say that the page type takes
+  no meme cover and stop. Asked directly for a meme on such a page, do the steps and mark the
+  proposals as ideas;
 - `states`: the post is in `<state path>/<post id>/`;
 - `page.language`: the language of the lettering and the title;
 - `brand.presenter` and `brand.file`: with a presenter, its `[presenter]` table (`folder`

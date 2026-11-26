@@ -1,6 +1,6 @@
 ---
 name: reel-critic
-description: Critique a rendered reel the way someone scrolling the feed sees it (hook, rhythm, still stretches, text under the Instagram interface) and give a verdict with the fixes, in the texts or in the model. Use after rendering a reel, before showing it for approval, or when asked for an opinion on a reel or on a reel model.
+description: Critique a rendered reel the way someone scrolling the feed sees it (hook, rhythm, still stretches, text under the Instagram interface) and give a verdict with the fixes, in the texts or in the model, naming the page's main metric. Use after rendering a reel, before showing it for approval, or when asked for an opinion on a reel or on a reel model.
 argument-hint: "[post name | path to a reel.mp4]"
 context: fork
 model: sonnet
@@ -21,7 +21,7 @@ count does not see.
 Run `reelforge info --json` from the project. If it fails (no `reelforge.toml`, a broken brand
 pack), stop and show its one line: without the configuration there is no reel to find. From the
 JSON you use `folders` (`renders`, `examples`, `brand`), `states`, `page.language`,
-`brand.presenter` and these `knowledge` keys, all optional:
+`page.preset.metric`, `brand.presenter` and these `knowledge` keys, all optional:
 
 | Key | What it gives the critique | Without it |
 | --- | --- | --- |
@@ -30,6 +30,12 @@ JSON you use `folders` (`renders`, `examples`, `brand`), `states`, `page.languag
 
 A key with `"exists": false` is a file the project declared but has not written: say so in one
 line and go on without it.
+
+`page.preset.metric` is the main metric of the page type (with the brand pack's override): what
+the page wants from a reel that held the thumb, for example saves, shares or visits to the
+profile. The verdict names it and says, in one line, what in this reel earns it and what loses
+it; the fixes that serve it come first among those of equal weight. It never changes the
+thresholds.
 
 ## 1. Find the reel
 
@@ -137,6 +143,8 @@ A problem that comes back identical in two reels with the same block belongs to 
 # Critique: <name> — To redo | Publishable
 
 Duration <s> · still <s> (<%>) · longest without beats <s> · audio <dB or none>
+
+Main metric: <page.preset.metric> — <what in this reel earns it and what loses it>
 
 | Rule | Result | Proof |
 |---|---|---|
