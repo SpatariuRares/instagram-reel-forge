@@ -7,14 +7,18 @@ import sys
 from pathlib import Path
 
 from .models import EXPLAINER, all_models, model_of
+from .models import meme as meme_slides
 from .paths import post_folder
-from .rules import caption_problems, explainer_problems
+from .rules import caption_problems, explainer_problems, meme_problems
 from .texts import hook_text
 
 # An explainer (`"format": "explainer"`) is not about a company: facts.json has only the research
 # (`research`), the model is «spiegazione» (models.py), and copy.json has the rest, with the
 # sources in the caption.
 EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
+# A meme (`"format": "meme"`) has no facts either: the setup, the punchline (the hook) and the
+# picture that carries them, in copy.json, the model «meme» (models.py).
+MEME_FIELDS = ("name", "setup", "hook", "image", "caption")
 
 
 def first_scene(copy: dict | None) -> float:
@@ -55,6 +59,21 @@ def explainer(cf: str, saved: Path, copy: dict) -> dict:
     if problems:
         sys.exit(f"the slides of {copy['name']} do not work:\n" + "\n".join(problems))
     return copy | {"research": research, "hook_text": hook_text(copy["hook"]), "images": images}
+
+
+def meme(cf: str, saved: Path, copy: dict) -> dict:
+    """A meme, from its folder `saved`: everything is in copy.json, the picture next to it."""
+    missing = [field for field in MEME_FIELDS if not copy.get(field)]
+    if missing:
+        sys.exit(f"copy.json of {cf} without {', '.join(missing)}")
+    [slide] = meme_slides(copy)
+    problems = meme_problems(slide) + caption_problems(copy["caption"])
+    image = saved / str(copy["image"])
+    if not problems and not image.is_file():
+        problems.append(f"{image.name} is not in {saved}")
+    if problems:
+        sys.exit(f"the meme {copy['name']} does not work:\n" + "\n".join(problems))
+    return copy | {"hook_text": hook_text(copy["hook"]), "images": [image]}
 
 
 __all__ = ["EXPLAINER"]

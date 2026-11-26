@@ -647,6 +647,34 @@ class PageTypeTest(Project):
                 self.assertEqual(written["page"]["formats"], ["reel", "carousel"])
                 self.assertEqual(written["post_types"], {"explainer": {"model": "spiegazione"}})
 
+    def test_init_writes_the_meme_formats_and_post_type_and_info_gives_the_meme_preset(
+        self,
+    ) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X", "--page-type", "meme")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(written["page"]["type"], "meme")
+        self.assertEqual(written["page"]["formats"], ["image", "reel"])
+        self.assertEqual(written["post_types"], {"meme": {"model": "meme"}})
+        # The meme preset, as the spec of the page types gives it: no substance, there are no
+        # facts; the hook is the punchline and the caption is short.
+        preset = self.info()["page"]["preset"]
+        self.assertEqual(
+            {key: preset[key] for key in self.EDUCATIONAL},
+            {
+                "model": "meme",
+                "post_type": "meme",
+                "formats": ["image", "reel"],
+                "critiques": ["copywriter", "find-meme", "director", "reel-critic"],
+                "metric": "shares",
+            },
+        )
+        rules = " ".join(preset["copy_rules"]).lower()
+        self.assertIn("punchline", rules)
+        self.assertIn("short", rules)
+        self.assertTrue(preset["description"])
+        self.assertNotIn("\n", preset["description"])
+
     def test_an_unknown_page_type_stops_with_one_line_naming_the_accepted_ones(self) -> None:
         self.assertEqual(self.init_example().returncode, 0)
         settings = self.root / "reelforge.toml"
@@ -656,14 +684,15 @@ class PageTypeTest(Project):
         self.assertEqual(done.stdout, "")
         self.assertEqual(
             done.stderr,
-            f"{settings}: page.type is «news», but the engine can only make educational\n",
+            f"{settings}: page.type is «news», but the engine can only make educational, meme\n",
         )
 
     def test_init_refuses_an_unknown_page_type_and_writes_nothing(self) -> None:
         done = self.reelforge("init", "--language", "en", "--name", "X", "--page-type", "news")
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(
-            done.stderr, "reelforge init: page_type is «news», but the engine makes educational\n"
+            done.stderr,
+            "reelforge init: page_type is «news», but the engine makes educational, meme\n",
         )
         self.assertEqual(files(self.root), {})
 

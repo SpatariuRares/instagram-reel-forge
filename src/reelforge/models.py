@@ -1,10 +1,10 @@
 """The models: how a post becomes a sequence of blocks of the catalog
 (reelforge/blocks/ and the brand pack blocks), in the carousel and in the reel. The engine has the
-explainer model (`"format": "explainer"` in copy.json), «spiegazione»; the others come with the
-brand pack, one per file with `MODEL` in the `[models]` folder of brand.toml, and a post
-without `format` uses its default model. A model picks the blocks and their options (the
-background, the side of the presenter) and composes the post from texts and facts: how the blocks
-are made is up to the blocks."""
+explainer model (`"format": "explainer"` in copy.json), «spiegazione», and the meme model
+(`"format": "meme"`), «meme»; the others come with the brand pack, one per file with `MODEL` in
+the `[models]` folder of brand.toml, and a post without `format` uses its default model. A model
+picks the blocks and their options (the background, the side of the presenter) and composes the
+post from texts and facts: how the blocks are made is up to the blocks."""
 
 import importlib.util
 import re
@@ -21,6 +21,7 @@ from . import brand
 from .texts import hook_text
 
 EXPLAINER = "explainer"
+MEME_FORMAT = "meme"
 # The block of a slide of an explainer that does not pick one (`kind`).
 POINT = "punto"
 # The backgrounds of the slides of an explainer, in turn, and the side of the presenter,
@@ -101,6 +102,31 @@ SPIEGAZIONE = Model(
 )
 
 
+def meme(post: dict) -> list[dict]:
+    """The slide of a meme: one image (`immagine`), the picture of copy.json with the setup on the
+    line above it; the punchline is the hook, in the lettering of the picture."""
+    return [{"kind": "immagine", "image": post.get("image", ""), "title": post.get("setup", "")}]
+
+
+def _meme(cf: str, folder: Path, copy: dict) -> dict:
+    # The meme rules read this module: imported only when needed.
+    from .content import meme
+
+    return meme(cf, folder, copy)
+
+
+def _meme_reel(post: dict) -> list[dict]:
+    """The reel of a meme: the image, then the closing block of the brand pack, if it has one."""
+    closing = brand.current().closing
+    return [*meme(post), *([{"kind": closing}] if closing else [])]
+
+
+# The image post is the meme alone: the carousel is one slide, without the closing.
+MEME = Model(name="meme", carousel=meme, reel=_meme_reel, compose=_meme, kinds=("immagine",))
+# The engine models: a brand pack model cannot take their names.
+ENGINE_MODELS = (SPIEGAZIONE, MEME)
+
+
 @cache
 def _pack_models(folder: Path) -> tuple[Model, ...]:
     """The models of the `folder` of a brand pack, one per file with `MODEL`, read once per
@@ -122,23 +148,26 @@ def _pack_models(folder: Path) -> tuple[Model, ...]:
             ) from None
         if not isinstance(getattr(module, "MODEL", None), Model):
             raise brand.BrandError(f"{file}: a brand pack model has MODEL, a Model")
-        if module.MODEL.name == SPIEGAZIONE.name:
-            raise brand.BrandError(f"{file}: «{SPIEGAZIONE.name}» is already the engine model")
+        if module.MODEL.name in (model.name for model in ENGINE_MODELS):
+            raise brand.BrandError(f"{file}: «{module.MODEL.name}» is already the engine model")
         found.append(module.MODEL)
     return tuple(found)
 
 
 def all_models() -> tuple[Model, ...]:
-    """The models of the project: those of the brand pack, then the explainer."""
+    """The models of the project: those of the brand pack, then the explainer. The meme is not
+    among them yet: it has no example post in reelforge/examples/ for the preview."""
     folder = brand.current().models
     return (*(_pack_models(folder) if folder else ()), SPIEGAZIONE)
 
 
 def model_of(post: dict) -> Model:
-    """The model of a post, from copy.json (even uncomposed): the explainer or the default model
-    of the brand pack (`[models].default` of brand.toml)."""
+    """The model of a post, from copy.json (even uncomposed): the explainer, the meme or the
+    default model of the brand pack (`[models].default` of brand.toml)."""
     if post.get("format") == EXPLAINER:
         return SPIEGAZIONE
+    if post.get("format") == MEME_FORMAT:
+        return MEME
     default = brand.current().default_model
     for model in all_models():
         if model.name == default:
