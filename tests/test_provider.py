@@ -6,7 +6,6 @@ byte-identical; on any stop the file is unchanged."""
 import contextlib
 import dataclasses
 import importlib
-import io
 import sys
 import tempfile
 import unittest
@@ -14,6 +13,8 @@ from pathlib import Path
 
 from reelforge import cli, config, provider
 from reelforge.config import PROVIDERS, load
+
+from .examples import run_cli
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -69,17 +70,22 @@ class ProviderTest(unittest.TestCase):
         self.file.write_bytes(text.encode())
         return self.file.read_bytes()
 
+    def run_provider(self, *argv: str) -> tuple[str, object]:
+        """What the command prints and its exit code, run from inside the project."""
+        with contextlib.chdir(self.inside):
+            return run_cli("provider", *argv)
+
     def provider(self, *argv: str) -> str:
-        """What the command prints; a stop raises SystemExit with its message."""
-        printed = io.StringIO()
-        with contextlib.chdir(self.inside), contextlib.redirect_stdout(printed):
-            cli.main(["provider", *argv])
-        return printed.getvalue()
+        """What the command prints; a stop fails the test."""
+        printed, code = self.run_provider(*argv)
+        self.assertEqual(code, 0)
+        return printed
 
     def stopped(self, *argv: str) -> str:
-        with self.assertRaises(SystemExit) as stop:
-            self.provider(*argv)
-        return str(stop.exception.code)
+        """The message the command stops with."""
+        _, code = self.run_provider(*argv)
+        self.assertNotIn(code, (0, None))
+        return str(code)
 
 
 class ListTest(ProviderTest):
@@ -300,11 +306,9 @@ class HelpTest(ProviderTest):
     def test_help_prints_the_usage_and_exits_0(self) -> None:
         for flag in ("--help", "-h"):
             with self.subTest(flag=flag):
-                printed = io.StringIO()
-                with contextlib.redirect_stdout(printed), self.assertRaises(SystemExit) as stop:
-                    cli.main(["provider", flag])
-                self.assertIn(stop.exception.code, (0, None))
-                self.assertIn("usage: reelforge provider [set <kind> <name>]", printed.getvalue())
+                printed, code = self.run_provider(flag)
+                self.assertEqual(code, 0)
+                self.assertIn("usage: reelforge provider [set <kind> <name>]", printed)
 
     def test_the_help_says_set_changes_the_line_or_adds_it(self) -> None:
         for name, text in (("cli", cli.USAGE), ("provider", provider.__doc__)):

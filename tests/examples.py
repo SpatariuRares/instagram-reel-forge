@@ -1,10 +1,15 @@
-"""A made-up company and explainer, a fake brand pack and its modules, for the engine tests."""
+"""A made-up company and explainer, a fake brand pack and its modules, for the engine tests; and
+the command line run in a folder of a test."""
 
+import contextlib
+import io
 import json
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from reelforge import cli, config
 
 FACTS = [{"url": "https://www.dati.example/stock-option", "fact": "Le aziende sono 1.200 nel 2026"}]
 FIGURE = {
@@ -137,3 +142,23 @@ def importable(test: unittest.TestCase, folder: Path, module: str, code: str | N
     rest = [entry for entry in sys.path if entry != str(folder)]
     test.enterContext(mock.patch.object(sys, "path", [str(folder), *rest]))
     test.addCleanup(sys.modules.pop, module, None)
+
+
+def work_in(test: unittest.TestCase, folder: Path) -> None:
+    """`folder` the current folder while `test` runs, with the configuration read again from it
+    (config.project reads it once per process) and forgotten afterwards."""
+    test.enterContext(contextlib.chdir(folder))
+    config.project.cache_clear()
+    test.addCleanup(config.project.cache_clear)
+
+
+def run_cli(*argv: str) -> tuple[str, object]:
+    """What `reelforge <argv>` prints and its exit code: 0 when it ends without stopping, the
+    message when it stops with one."""
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        try:
+            cli.main(list(argv))
+        except SystemExit as stop:
+            return printed.getvalue(), stop.code
+    return printed.getvalue(), 0

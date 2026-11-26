@@ -18,6 +18,8 @@ from unittest import mock
 
 from reelforge import config, images
 
+from .examples import work_in
+
 # The fake codex: answers `login status` with FAKE_LOGIN, and for `exec` records the arguments and
 # whether stdin is closed (/dev/null) in FAKE_LOG, then writes the requested image into the folder
 # of -C, except with FAKE_REFUSE, when it answers like Codex with its quota used up.
@@ -75,8 +77,7 @@ class FakeCodexTest(unittest.TestCase):
         self.root = (self.tmp / "project").resolve()
         self.root.mkdir()
         self.write_project()
-        self.enterContext(contextlib.chdir(self.root))
-        self.addCleanup(config.project.cache_clear)
+        work_in(self, self.root)
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
         codex = bin_dir / "codex"
