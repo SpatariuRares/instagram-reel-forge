@@ -30,7 +30,7 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
    `--page-type`, each with its one-line description [educational]. Its Page Type Preset fills
    the defaults of the next questions.
 3. **Formats** usually produced, among `reel`, `carousel`, `image` [the formats of the page
-   type's preset: `reel`, `carousel` for `educational`].
+   type's preset: `reel`, `carousel` for `educational`; `image`, `reel` for `meme`].
 4. **Brand pack**: build their own, or start from the example brand pack that ships with this
    plugin (`examples/brand/` at the plugin root, two folders above this skill)? The example has no
    presenter, its own fonts and colours; only the name can change. With the example, skip
@@ -48,7 +48,8 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
     backend, offer the example source that reads a local file:
     `python3 <plugin root>/examples/facts/from_file.py <file.json>` (format in
     `examples/README.md`). Default: the post type of the page type's preset, with its model
-    (`explainer` with `spiegazione` for `educational`), without a source. A type without a model
+    (`explainer` with `spiegazione` for `educational`, `meme` with `meme` for `meme`), without a
+    source. A type without a model
     takes the preset's.
 11. **Voice**: a few sentences on voice and tone, who the page talks to and how.
 12. **Speech Provider**, the service that speaks the reels: `elevenlabs` or `openai-compatible`
