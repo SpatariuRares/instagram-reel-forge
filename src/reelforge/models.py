@@ -1,10 +1,11 @@
 """The models: how a post becomes a sequence of blocks of the catalog
 (reelforge/blocks/ and the brand pack blocks), in the carousel and in the reel. The engine has the
-explainer model (`"format": "explainer"` in copy.json), «spiegazione», and the meme model
-(`"format": "meme"`), «meme»; the others come with the brand pack, one per file with `MODEL` in
-the `[models]` folder of brand.toml, and a post without `format` uses its default model. A model
-picks the blocks and their options (the background, the side of the presenter) and composes the
-post from texts and facts: how the blocks are made is up to the blocks."""
+explainer model (`"format": "explainer"` in copy.json), «spiegazione», the meme model
+(`"format": "meme"`), «meme», and the model of the promotional page (`"format": "promo"`),
+«promo»; the others come with the brand pack, one per file with `MODEL` in the `[models]` folder
+of brand.toml, and a post without `format` uses its default model. A model picks the blocks and
+their options (the background, the side of the presenter) and composes the post from texts and
+facts: how the blocks are made is up to the blocks."""
 
 import importlib.util
 import re
@@ -21,7 +22,8 @@ from . import brand
 from .texts import hook_text
 
 EXPLAINER = "explainer"
-MEME_FORMAT = "meme"
+# The parts of a promotional post in copy.json, in their order: each one a slide.
+PROMO_PARTS = ("offer", "proof", "cta")
 # The block of a slide of an explainer that does not pick one (`kind`).
 POINT = "punto"
 # The backgrounds of the slides of an explainer, in turn, and the side of the presenter,
@@ -123,8 +125,32 @@ def _meme_reel(post: dict) -> list[dict]:
 
 # The image post is the meme alone: the carousel is one slide, without the closing.
 MEME = Model(name="meme", carousel=meme, reel=_meme_reel, compose=_meme, kinds=("immagine",))
-# The engine models: a brand pack model cannot take their names.
-ENGINE_MODELS = (SPIEGAZIONE, MEME)
+
+
+def promoted(post: dict) -> list[dict]:
+    """The slides of a promotional post: those of an explainer (explained) whose slides are the
+    offer, the proof and the call to action of copy.json, in that order; a part still missing
+    from an uncomposed copy.json is left out."""
+    return explained(post | {"slides": [post[part] for part in PROMO_PARTS if part in post]})
+
+
+def _promo(cf: str, folder: Path, copy: dict) -> dict:
+    # The promotional rules read this module: imported only when needed.
+    from .content import promo
+
+    return promo(cf, folder, copy)
+
+
+PROMO = Model(
+    name="promo",
+    carousel=promoted,
+    reel=promoted,
+    compose=_promo,
+    kinds=SPIEGAZIONE.kinds,
+    music_after_cuts=True,
+)
+# The engine models, by the `format` of copy.json that picks them: their names are reserved.
+ENGINE = {EXPLAINER: SPIEGAZIONE, MEME.name: MEME, PROMO.name: PROMO}
 
 
 @cache
@@ -148,26 +174,25 @@ def _pack_models(folder: Path) -> tuple[Model, ...]:
             ) from None
         if not isinstance(getattr(module, "MODEL", None), Model):
             raise brand.BrandError(f"{file}: a brand pack model has MODEL, a Model")
-        if module.MODEL.name in (model.name for model in ENGINE_MODELS):
-            raise brand.BrandError(f"{file}: «{module.MODEL.name}» is already the engine model")
+        if module.MODEL.name in {model.name for model in ENGINE.values()}:
+            raise brand.BrandError(f"{file}: «{module.MODEL.name}» is already an engine model")
         found.append(module.MODEL)
     return tuple(found)
 
 
 def all_models() -> tuple[Model, ...]:
-    """The models of the project: those of the brand pack, then the explainer. The meme is not
-    among them yet: it has no example post in reelforge/examples/ for the preview."""
+    """The models of the project: those of the brand pack, then the explainer. «meme» and «promo»
+    have no example post in reelforge/examples/ yet, so the preview and the reference leave them
+    out; the first scene of «promo» is the explainer's cover."""
     folder = brand.current().models
     return (*(_pack_models(folder) if folder else ()), SPIEGAZIONE)
 
 
 def model_of(post: dict) -> Model:
-    """The model of a post, from copy.json (even uncomposed): the explainer, the meme or the
-    default model of the brand pack (`[models].default` of brand.toml)."""
-    if post.get("format") == EXPLAINER:
-        return SPIEGAZIONE
-    if post.get("format") == MEME_FORMAT:
-        return MEME
+    """The model of a post, from copy.json (even uncomposed): the engine model of its `format`
+    (ENGINE) or the default model of the brand pack (`[models].default` of brand.toml)."""
+    if post.get("format") in ENGINE:
+        return ENGINE[post["format"]]
     default = brand.current().default_model
     for model in all_models():
         if model.name == default:
