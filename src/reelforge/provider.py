@@ -37,9 +37,6 @@ def main(argv: list[str]) -> None:
         match argv:
             case []:
                 print(overview())
-            case ["--help" | "-h"]:
-                print(USAGE)
-                sys.exit(0)
             case ["set", kind, name]:
                 print(set_provider(find(Path.cwd().resolve()), kind, name))
             case _:

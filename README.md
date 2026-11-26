@@ -237,6 +237,7 @@ brand pack instead of the skeleton, and the example source of facts reads them f
 ```sh
 uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.2.0
 reelforge                     # the list of the commands
+reelforge --help              # the same list, exit 0, from any folder (also <command> --help)
 reelforge init [answers…]     # a new project here, from the answers (see above)
 reelforge info [--json]       # the resolved project, for people or for skills
 reelforge provider            # each kind of work with its Provider and the known ones

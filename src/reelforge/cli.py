@@ -41,6 +41,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
                             # the PostToolUse payload on stdin; exit 2 with the broken rules
+    --help, -h              # this list, from any folder; `<command> --help` too, except init
+                            # and provider, which have their own
 
 With `--example` texts and renders all live in <examples>/<name>/, never with the real posts;
 with `--content=<dir>` and `--out=<dir>` the chosen content and renders in place of the project's.
@@ -50,6 +52,7 @@ The names of the first release still work as aliases: riferimento (reference), l
 illustrazioni), espressioni (expressions), render parts carosello and didascalia, and --esempio.
 """
 
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -77,6 +80,11 @@ from .reference import write as write_reference
 from .render import CAPTION, PARTS, prepare, preview, render
 
 USAGE = __doc__
+# The help options, as the first argument or right after the command: the help of the command
+# line or of the command, before any configuration is read. Further on they are arguments.
+HELP = ("--help", "-h")
+# The commands the command list names, the first word of each of its lines: those whose help it is.
+COMMANDS = set(re.findall(r"^ {4}(\w[\w-]*)", USAGE, re.MULTILINE))
 # The engine options: the trial post and the chosen folders; `--esempio` is the older spelling.
 EXAMPLE = ("--example", "--esempio")
 FOLDERS = ("--content=", "--out=")
@@ -192,6 +200,10 @@ def main(argv: list[str] | None = None) -> None:
     if argv[:1] == ["init"]:
         init.main(argv[1:])
         return
+    # The help, as the command or its first option, needs no project.
+    if any(arg in HELP for arg in argv[:2]):
+        print_help(ALIASES.get(argv[0], argv[0]))
+        return
     # provider reads and changes only reelforge.toml: it runs without the brand pack, so a wrong
     # Provider choice can be put right with it.
     if argv[:1] == ["provider"]:
@@ -200,6 +212,18 @@ def main(argv: list[str] | None = None) -> None:
     ready()
     args, content, out = options(argv)
     if not run(args, content, out):
+        sys.exit(USAGE)
+
+
+def print_help(command: str) -> None:
+    """The help of `command` (or of the command line, for a help option): provider has its own,
+    the command list is that of the engine commands; it needs no project. An unknown command stops
+    with the command list, as it does without the help."""
+    if command == "provider":
+        print(provider.USAGE)
+    elif command in HELP or command in COMMANDS:
+        print(USAGE)
+    else:
         sys.exit(USAGE)
 
 
