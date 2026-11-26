@@ -44,11 +44,39 @@ Path(args[args.index("-C") + 1], "image.png").write_bytes(b"\\x89PNG fake")
 """
 
 
+# A project with no [providers]: its Image Provider is the default, codex.
+PROJECT = """
+[folders]
+content = "content"
+renders = "out"
+examples = "examples"
+brand = "brand"
+
+[states]
+drafts = "drafts"
+approved = "approved"
+published = "published"
+
+[page]
+type = "educational"
+language = "en"
+formats = ["image"]
+"""
+
+
 class FakeCodexTest(unittest.TestCase):
-    """A temporary folder with the fake `codex` on the PATH, a reference image and `out`."""
+    """A temporary folder with the fake `codex` on the PATH, a reference image, `out` and a
+    project, the current folder, whose reelforge.toml is PROJECT followed by `providers`."""
+
+    providers = ""
 
     def setUp(self) -> None:
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = (self.tmp / "project").resolve()
+        self.root.mkdir()
+        self.write_project()
+        self.enterContext(contextlib.chdir(self.root))
+        self.addCleanup(config.project.cache_clear)
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
         codex = bin_dir / "codex"
@@ -64,12 +92,17 @@ class FakeCodexTest(unittest.TestCase):
             "FAKE_LOGIN": "Logged in using ChatGPT",
         }
 
+    def write_project(self, extra: str = "") -> None:
+        (self.root / "reelforge.toml").write_text(PROJECT + self.providers + extra)
+        # The configuration is read once per process: read it again, from this file.
+        config.project.cache_clear()
+
     def calls(self) -> list[dict]:
         return json.loads(self.log.read_text()) if self.log.exists() else []
 
 
 class GenerateTest(FakeCodexTest):
-    """The default Image Provider, codex, the one of the test project."""
+    """The default Image Provider, codex, in a project that chooses none."""
 
     def generate(self, **environment: str) -> Path:
         with mock.patch.dict(os.environ, self.environment | environment):
@@ -87,6 +120,13 @@ class GenerateTest(FakeCodexTest):
         self.assertEqual(args[args.index("-i") + 1], str(self.reference))
         prompt = next(arg for arg in args if "Una forbice" in arg)
         self.assertIn("image.png", prompt)
+
+    def test_codex_is_the_one_the_project_chooses(self) -> None:
+        self.write_project('\n[providers]\nimages = "codex"\n')
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("no image API")):
+            image = self.generate()
+        self.assertEqual(image.read_bytes(), b"\x89PNG fake")
+        self.assertEqual(len(self.calls()), 1)
 
     def test_a_login_with_an_api_key_stops_before_spending(self) -> None:
         with self.assertRaises(SystemExit) as stop:
@@ -122,24 +162,8 @@ class GenerateTest(FakeCodexTest):
         self.assertFalse((self.out / "forbici.png").exists())
 
 
-# A project that chose the openai-compatible Image Provider, with its settings.
-PROJECT = """
-[folders]
-content = "content"
-renders = "out"
-examples = "examples"
-brand = "brand"
-
-[states]
-drafts = "drafts"
-approved = "approved"
-published = "published"
-
-[page]
-type = "educational"
-language = "en"
-formats = ["image"]
-
+# The openai-compatible Image Provider chosen, with its settings.
+OPENAI_COMPATIBLE = """
 [providers]
 images = "openai-compatible"
 
@@ -163,23 +187,15 @@ class OpenAICompatibleTest(FakeCodexTest):
     """The openai-compatible Image Provider, chosen in the reelforge.toml of a temporary project,
     with `urllib.request.urlopen` faked and the fake `codex` still on the PATH."""
 
+    providers = OPENAI_COMPATIBLE
+
     def setUp(self) -> None:
         super().setUp()
-        self.root = (self.tmp / "project").resolve()
-        self.root.mkdir()
-        self.write_project()
-        self.enterContext(contextlib.chdir(self.root))
-        # The configuration is read once per process: the project of this test, then the next.
-        config.project.cache_clear()
-        self.addCleanup(config.project.cache_clear)
         self.environment["IMAGES_TEST_KEY"] = "sk-test"
         self.requests: list = []
         self.answer: object = json.dumps({"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
         # The files the server links in its answer, by address: their bytes or how they fail.
         self.files: dict[str, object] = {}
-
-    def write_project(self, extra: str = "") -> None:
-        (self.root / "reelforge.toml").write_text(PROJECT + extra)
 
     def urlopen(self, request, timeout):
         self.requests.append(request)
@@ -239,7 +255,6 @@ class OpenAICompatibleTest(FakeCodexTest):
 
     def test_without_references_it_asks_for_a_generation_with_the_size(self) -> None:
         self.write_project('size = "1024x1536"\n')
-        config.project.cache_clear()
         image = self.generate([])
         self.assertEqual(image.read_bytes(), PNG)
         [request] = self.requests
@@ -297,7 +312,6 @@ class OpenAICompatibleTest(FakeCodexTest):
         (main / ".env.local").write_text("IMAGES_TEST_KEY=sk-from-the-main-checkout\n")
         self.root = worktree.resolve()
         self.write_project()
-        config.project.cache_clear()
         with contextlib.chdir(self.root):
             self.generate(IMAGES_TEST_KEY="")
         self.assertEqual(
