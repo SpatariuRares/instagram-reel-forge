@@ -19,9 +19,9 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     published = "published"
 
     [page]
-    type = "educational"
+    type = "educational"          # a Page Type Preset of reelforge/page_types/
     language = "en"               # the language of the posts, a code of reelforge/language.py
-    formats = ["reel", "carousel", "image"]
+    formats = ["reel", "carousel", "image"]  # optional: without, those of the preset
 
     [post_types.startup]           # optional: the post types, with their default model
     model = "startup"
@@ -54,6 +54,11 @@ codex has none.
 Among the folders only `reference` is optional, the reference of the example projects
 (reference.py): without it, `reelforge reference` says it is missing.
 
+`page.type` is one of the Page Type Presets the engine ships (reelforge/page_types/): loading
+the configuration resolves it into `Config.preset`, what the page type switches (the default model,
+formats, post type, critiques, copy rules and main metric). Without `page.formats` the preset's
+formats apply; with it, it wins.
+
 `page.language` is required: the engine writes some fixed texts into the posts (the swipe hint,
 the label of a source, default tags) and picks them in that language (language.py). There is no
 default, so a project never gets posts in a language it did not choose.
@@ -70,11 +75,11 @@ from dataclasses import MISSING, Field, dataclass, field, fields
 from functools import cache
 from pathlib import Path
 
+from . import page_types
 from .language import LANGUAGES
+from .page_types import Preset
 
 FILE = "reelforge.toml"
-# The page types the engine can make: for now only the educational page.
-PAGE_TYPES = ("educational",)
 # The formats: the reel, the carousel and the single image.
 FORMATS = ("reel", "carousel", "image")
 FOLDERS = {
@@ -223,6 +228,8 @@ class Config:
     image_settings: ImageSettings | None = None
     # The folders of the brand pack modules, in front of sys.path in this order (python_path).
     python_path: tuple[Path, ...] = ()
+    # The Page Type Preset of page_type, resolved (page_types/).
+    preset: Preset | None = None
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -284,19 +291,20 @@ def parse(file: Path, content: str) -> Config:
             raise ConfigError(f"{file}: states.{key} is «{name}», like a state before it")
         seen.add(name)
     page_type = text("page", "type", "the page type")
-    if page_type not in PAGE_TYPES:
+    if page_type not in page_types.names():
         raise ConfigError(
             f"{file}: page.type is «{page_type}», but the engine can only make "
-            f"{', '.join(PAGE_TYPES)}"
+            f"{', '.join(page_types.names())}"
         )
+    preset = page_types.resolved(page_type)
     language = text("page", "language", "the language of the posts")
     if language not in LANGUAGES:
         raise ConfigError(
             f"{file}: page.language is «{language}», but the engine knows only "
             f"{', '.join(LANGUAGES)} (reelforge/language.py)"
         )
-    page = data.get("page")
-    formats = page.get("formats") if isinstance(page, dict) else None
+    # Without page.formats, those of the preset.
+    formats = data["page"].get("formats", list(preset.formats))
     if (
         not isinstance(formats, list)
         or not formats
@@ -304,8 +312,8 @@ def parse(file: Path, content: str) -> Config:
         or len(set(formats)) != len(formats)
     ):
         raise ConfigError(
-            f"{file}: page.formats (the formats usually produced) is a list without repeats "
-            f"among {', '.join(FORMATS)}"
+            f"{file}: page.formats (the formats usually produced), if present, is a list without "
+            f"repeats among {', '.join(FORMATS)}"
         )
     providers = _providers(file, data.get("providers", {}))
     return Config(
@@ -320,6 +328,7 @@ def parse(file: Path, content: str) -> Config:
         providers=providers,
         image_settings=_image_settings(file, data.get("images"), providers["images"]),
         python_path=_python_path(file, data.get("python_path")),
+        preset=preset,
     )
 
 

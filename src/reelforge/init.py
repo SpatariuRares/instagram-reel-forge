@@ -5,15 +5,18 @@ questions, one at a time, and calls it with the answers, as flags or as a JSON f
 person, a skill and a test.
 
     language        the content language of the posts (`page.language`), required
-    page_type       the page type, "educational" (the only one for now)
-    formats         the formats usually produced, among reel, carousel and image
+    page_type       the page type, one of the Page Type Presets (reelforge/page_types/),
+                    "educational" without; its preset gives the default formats and post type
+    formats         the formats usually produced, among reel, carousel and image; without,
+                    those of the preset
     name            the brand name, required unless brand_from gives it
     mark            an SVG with its viewBox; without, a placeholder to replace
     tokens          a CSS file of the tokens; without, a skeleton from `colors`
     colors          {background, text, accent, brand}: the colours of the skeleton tokens
     fonts           {display: {family, file, weight}, body: {…}}: the two woff2 fonts
     presenter       true: a [presenter] table and its folder, with the poses to draw
-    post_types      {name: {model, facts_command}}: the post types and their source of facts
+    post_types      {name: {model, facts_command}}: the post types and their source of facts;
+                    without, the post type of the preset; without a model, that of the preset
     hashtags        the fixed hashtags of every caption; without, one from the name
     closing         the line before the hashtags; without, a default in the content language
     emoji           whether the captions have emoji (true without)
@@ -53,14 +56,13 @@ import tempfile
 from dataclasses import fields
 from pathlib import Path
 
-from . import brand, brand_texts, config
+from . import brand, brand_texts, config, page_types
 from .brand import FONT_ROLES, KNOWLEDGE
 from .config import (
     FILE,
     FORMATS,
     IMAGE_SETTINGS,
     KIND_TERMS,
-    PAGE_TYPES,
     PROVIDER_SETTINGS,
     PROVIDERS,
     ConfigError,
@@ -74,8 +76,6 @@ from .texts import HASHTAG
 
 FOLDERS = {"content": "content", "renders": "out", "examples": "examples", "brand": "brand"}
 STATES = {"drafts": "drafts", "approved": "approved", "published": "published"}
-# The post type of a new project without answers: the engine explainer, with no source.
-POST_TYPES = {"explainer": {"model": "spiegazione"}}
 # The closing line of the captions without an answer, by content language.
 CLOSING = {"en": "Follow for the next one.", "it": "Seguici per non perderti il prossimo."}
 COLORS = {"background": "#f7f4ee", "text": "#1d1b18", "accent": "#e0a526"}
@@ -191,8 +191,13 @@ def parse(argv: list[str]) -> dict:
     """The answers of the flags over those of `--answers`, in the shape of the JSON file."""
     parser = argparse.ArgumentParser(prog="reelforge init", exit_on_error=False, allow_abbrev=False)
     parser.add_argument("--answers")
-    for name in ("language", "page-type", "name", "mark", "tokens", "closing", "voice"):
+    for name in ("language", "name", "mark", "tokens", "closing", "voice"):
         parser.add_argument(f"--{name}")
+    # The shipped page types, each with the description of its preset: what init offers.
+    types = " ".join(
+        f"{name}: {preset.description}" for name, preset in page_types.presets().items()
+    )
+    parser.add_argument("--page-type", help=f"the page type [{page_types.DEFAULT}]. {types}")
     parser.add_argument("--brand-from")
     parser.add_argument("--formats", help="comma-separated")
     parser.add_argument("--hashtags", help="separated by commas or spaces")
@@ -279,12 +284,15 @@ def parse(argv: list[str]) -> dict:
         types = answers.setdefault("post_types", {})
         for declared in flags.post_type:
             name, _, model = declared.partition("=")
-            types.setdefault(name, {})["model"] = model or "spiegazione"
+            # Without a model, the post type takes that of the preset (plan).
+            types.setdefault(name, {})
+            if model:
+                types[name]["model"] = model
         for declared in flags.facts_command:
             name, sign, command = declared.partition("=")
             if not sign or not command.strip():
                 raise InitError(f"--facts-command is name=command, not «{declared}»")
-            types.setdefault(name, {"model": "spiegazione"})["facts_command"] = command
+            types.setdefault(name, {})["facts_command"] = command
     return answers
 
 
@@ -359,10 +367,13 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
             f"language is the content language of the posts, one of {', '.join(LANGUAGES)}"
             + (f", not «{language}»" if language else "")
         )
-    page_type = answers.get("page_type", PAGE_TYPES[0])
-    if page_type not in PAGE_TYPES:
-        raise InitError(f"page_type is «{page_type}», but the engine makes {', '.join(PAGE_TYPES)}")
-    formats = answers.get("formats", list(FORMATS))
+    page_type = answers.get("page_type", page_types.DEFAULT)
+    if page_type not in page_types.names():
+        raise InitError(
+            f"page_type is «{page_type}», but the engine makes {', '.join(page_types.names())}"
+        )
+    preset = page_types.resolved(page_type)
+    formats = answers.get("formats", list(preset.formats))
     if (
         not isinstance(formats, list)
         or not formats
@@ -370,7 +381,9 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
         or len(set(formats)) != len(formats)
     ):
         raise InitError(f"formats is a list without repeats among {', '.join(FORMATS)}")
-    post_types = _post_types(answers.get("post_types", POST_TYPES))
+    post_types = _post_types(
+        answers.get("post_types", {preset.post_type: {"model": preset.model}}), preset.model
+    )
     providers = _providers(answers.get("providers", {}))
     image_settings = _image_settings(providers["images"], answers.get("images_settings"))
     files = {
@@ -402,7 +415,8 @@ def _names(answers: dict, key: str, defaults: dict[str, str]) -> dict[str, str]:
     return names
 
 
-def _post_types(declared: object) -> dict[str, dict]:
+def _post_types(declared: object, model: str) -> dict[str, dict]:
+    """The declared post types, each without a model with `model`, the one of the preset."""
     if not isinstance(declared, dict) or not declared:
         raise InitError("post_types is a table of post types, {name: {model, facts_command}}")
     for name, post_type in declared.items():
@@ -411,7 +425,7 @@ def _post_types(declared: object) -> dict[str, dict]:
         if not isinstance(post_type, dict) or set(post_type) - {"model", "facts_command"}:
             raise InitError(f"post_types.{name} is a table with model and facts_command")
     return {
-        name: {"model": post_type.get("model") or "spiegazione"}
+        name: {"model": post_type.get("model") or model}
         | ({"facts_command": post_type["facts_command"]} if post_type.get("facts_command") else {})
         for name, post_type in declared.items()
     }
