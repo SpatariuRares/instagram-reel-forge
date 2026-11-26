@@ -9,13 +9,15 @@ from reelforge.blocks import CATALOG, Sound
 
 from .models import model_of
 from .rules import WIPE
-from .voiceover import Voiceover
+from .voiceover import ASSET, Voiceover
 
 # The sounds of the reel format: the music (the engine picks it from the brand pack tracks, as
-# long as the reel), lower under a Voiceover, and the whoosh of each cut.
+# long as the reel), lower under a Voiceover, the whoosh of each cut and the Voiceover, from the
+# start of the reel at full volume.
 MUSIC = Sound("bgm", "assets/music.mp3", 0, 0.8, fade_in=0.2, fade_out=1.2)
 UNDER_VOICEOVER = 0.3
 WHOOSH = Sound("whoosh", "assets/sfx/whoosh-short.mp3", 0.57, 0.8)
+VOICEOVER = Sound("voiceover", ASSET, 0, 1)
 
 
 # How long a slide of the carousel lasts: one second each.
@@ -92,13 +94,13 @@ class ReelCut:
 @dataclass(frozen=True)
 class ReelPlan:
     """The Scene Plan of the reel: its scenes in order, the cuts between them, the music, the
-    Voiceover if it has one, how long it lasts and whether the music mixes after the whooshes of
-    the cuts (the model says it) instead of before them."""
+    sound of the Voiceover if it has one, how long it lasts and whether the music mixes after the
+    whooshes of the cuts (the model says it) instead of before them."""
 
     scenes: tuple[ReelScene, ...]
     cuts: tuple[ReelCut, ...]
     music: Sound
-    voiceover: Voiceover | None
+    voiceover: Sound | None
     seconds: float
     music_after_cuts: bool = False
 
@@ -111,7 +113,8 @@ def reel_plan(post: dict, scenes: list[dict], voiceover: Voiceover | None = None
     scenes). The sounds of each block at their offset from the start of its scene, or where the
     block moves them for the length of the scene. A cut at the start of each scene after the
     first, its wipe centred on the change, its colour in turn and its whoosh with the wipe; the
-    music as long as the reel, lower under a Voiceover, mixed where the model of the post says."""
+    music as long as the reel, lower under a Voiceover, mixed where the model of the post says;
+    the Voiceover as long as voice.wav, in hundredths of a second."""
     voiced_ends = voiceover.scene_ends() if voiceover else ()
     planned, at = [], 0
     for n, scene in enumerate(scenes):
@@ -132,5 +135,6 @@ def reel_plan(post: dict, scenes: list[dict], voiceover: Voiceover | None = None
         cuts.append(ReelCut(start, "accent" if n % 2 == 0 else "action", whoosh))
     volume = UNDER_VOICEOVER if voiceover else MUSIC.volume
     music = replace(MUSIC, seconds=at, volume=volume)
+    spoken = replace(VOICEOVER, seconds=round(voiceover.seconds, 2)) if voiceover else None
     after_cuts = model_of(post).music_after_cuts
-    return ReelPlan(tuple(planned), tuple(cuts), music, voiceover, at, after_cuts)
+    return ReelPlan(tuple(planned), tuple(cuts), music, spoken, at, after_cuts)

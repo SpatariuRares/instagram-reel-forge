@@ -51,7 +51,11 @@ class ReelPlanTest(unittest.TestCase):
         self.assertEqual([scene.start for scene in reel.scenes], [0, 2.5, 6.25, 9.8])
         self.assertEqual([scene.seconds for scene in reel.scenes], [2.5, 3.75, 3.55, 3])
         self.assertEqual(reel.seconds, 12.8)
-        self.assertIs(reel.voiceover, VOICEOVER)
+
+    def test_the_voiceover_is_a_sound_of_the_plan_from_the_start_at_full_volume(self) -> None:
+        # Like the music and the whooshes: its file in the project, its length in hundredths.
+        long = Voiceover(Path("voice.wav"), 9.8049, (0, 2.5, 6.25))
+        self.assertEqual(plan(long).voiceover, Sound("voiceover", "assets/voice.wav", 9.8, 1))
         self.assertIsNone(plan().voiceover)
 
     def test_a_cut_starts_half_a_wipe_before_each_scene_after_the_first(self) -> None:

@@ -22,7 +22,6 @@ from .compose import CarouselPlan, CarouselSlide, ReelPlan
 from .language import localized
 from .paths import FORMATS
 from .presenter import staged
-from .voiceover import ASSET
 
 # The HyperFrames files of a format, copied into the project; the writer makes the page.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
@@ -149,8 +148,7 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
             *(int(n) for n in TRACK.findall("".join([page, *parts]))),
             *(c.track for c in clips),
         ]
-        seconds = round(plan.voiceover.seconds, 2)
-        clips.append(Clip(Sound("voiceover", ASSET, seconds, 1), 1 + max(tracks)))
+        clips.append(Clip(plan.voiceover, 1 + max(tracks)))
     clips.sort(key=lambda c: c.track)
     # The music keeps the indentation it had in the page, so the projects do not change.
     audio = [("      " if c is music else "") + clip(c) for c in clips]
