@@ -170,7 +170,7 @@ def render(
     if REEL in parts:
         render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel")
     if CAROUSEL in parts:
-        slides(folder)
+        slides(folder, compose.carousel_plan(model_of(post).carousel(post)))
     if CAPTION in parts:
         (folder / "caption.txt").write_text(post["caption"] + "\n")
 
@@ -207,13 +207,12 @@ def render_reel(project: Path, target: Path, label: str) -> None:
         sys.exit(f"{label}: too slow (reelforge/motion.py)\n" + "\n".join(slow))
 
 
-def slides(folder: Path) -> None:
-    """The slides of the carousel as JPEG, in place of the previous ones."""
+def slides(folder: Path, plan: compose.CarouselPlan) -> None:
+    """The slides of the carousel as JPEG, in place of the previous ones: each is captured
+    halfway through its seconds in the Scene Plan."""
     carousel = folder / CAROUSEL
-    # One slide per second: each is captured halfway.
-    seconds = int(compose.ROOT_DURATION.search((carousel / "index.html").read_text())[2])
     snapshots = carousel / ".hyperframes/slides"
-    times = ",".join(f"{n + 0.5}" for n in range(seconds))
+    times = ",".join(f"{slide.start + slide.seconds / 2:g}" for slide in plan.slides)
     hyperframes(carousel, "snapshot", "--at", times, "--no-end", "--output", str(snapshots))
     clear_slides(folder)
     for number, png in enumerate(sorted(snapshots.glob("frame-*.png")), start=1):
