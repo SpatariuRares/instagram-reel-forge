@@ -104,20 +104,21 @@ def generate(prompt: str, references: Sequence[Path], name: str, out: Path) -> P
     if not NAME.fullmatch(name):
         sys.exit(f"«{name}»: the name is lowercase, with digits and dashes (scissors, eu-inc-1)")
     project = config.project()
-    image = ADAPTERS[project.providers["images"]](project).draw(prompt, references, name)
+    adapter, settings = ADAPTERS[project.providers["images"]], project.image_settings
+    drawer = adapter() if settings is None else adapter(settings, project.root)
+    image = drawer.draw(prompt, references, name)
     out.mkdir(parents=True, exist_ok=True)
     target = out / f"{name}.png"
     target.write_bytes(image)
     return target
 
 
-@dataclass(frozen=True)
 class Adapter(ABC):
-    """An Image Provider: its name, the one of `providers.images`, and how it draws one image for
-    the `project`."""
+    """An Image Provider: its name, the one of `providers.images`, and how it draws one image. A
+    provider with settings (config.IMAGE_SETTINGS) is made with them and the project root, where
+    the .env files of its key are; one without, with nothing."""
 
     name: ClassVar[str]
-    project: config.Config
 
     @abstractmethod
     def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
@@ -164,27 +165,36 @@ class Codex(Adapter):
             return drawn.read_bytes()
 
 
+@dataclass(frozen=True)
 class OpenAICompatible(Adapter):
     """A server with the OpenAI images API: an edit of the reference images
     (`POST <url>/v1/images/edits`, multipart), or without them a new image
-    (`POST <url>/v1/images/generations`, JSON), with the settings of [images.openai-compatible]."""
+    (`POST <url>/v1/images/generations`, JSON), with the settings of [images.openai-compatible]
+    and its key from the .env files of the project `root`."""
 
-    name = "openai-compatible"
-    EDITS, GENERATIONS = "/v1/images/edits", "/v1/images/generations"
+    name: ClassVar[str] = "openai-compatible"
+    edits: ClassVar[str] = "/v1/images/edits"  # the path of the edits API
+    generations: ClassVar[str] = "/v1/images/generations"  # the path of the generations API
+    settings: config.ImageSettings
+    root: Path
+
+    def where(self, endpoint: str) -> str:
+        """The provider and the path of its API, at the start of every message about a request."""
+        return f"{self.name} {endpoint}"
 
     def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
         """Asks for no answer format, which the gpt-image models refuse: the image comes back in
         base64 (`b64_json`, always with gpt-image) or as a link (`url`, the default of dall-e),
         downloaded without the key. Stops if the key is nowhere, if the server or the link
         answers with an error, or if the answer has no image."""
-        settings = self.project.image_settings
-        endpoint = self.EDITS if references else self.GENERATIONS
-        where = f"{self.name} {endpoint}"
-        key = secret(settings.key_env, self.project.root)
+        settings = self.settings
+        endpoint = self.edits if references else self.generations
+        where = self.where(endpoint)
+        key = secret(settings.key_env, self.root)
         if key is None:
             sys.exit(
                 f"{where}: {settings.key_env} is missing from the environment and from the .env "
-                f"files of {self.project.root}"
+                f"files of {self.root}"
             )
         fields = {"model": settings.model, "prompt": prompt, "n": 1}
         if settings.size:
