@@ -323,7 +323,8 @@ is skipped where `npx`, `ffmpeg` or `ffprobe` are missing, like the CI; alone,
 `uv run python -m unittest tests.test_e2e`. The other tests run on the test project of this repo
 (`reelforge.toml` at the root, in Italian, with the brand pack of `tests/fixture/brand/`);
 `tests/test_language.py` composes the same examples in English. The reference test compares the
-example projects with the copy in `tests/riferimento/`: after an intended change of the assembly,
+example projects with the copy in `tests/riferimento/hyperframes/`, the folder of the Renderer
+that made them: after an intended change of the assembly,
 `uv run reelforge reference` rewrites it, to reread in the diff.
 
 `tests/test_english.py` keeps the engine in English: it fails if a comment or docstring of `src/`

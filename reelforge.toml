@@ -10,8 +10,9 @@ content = "tests/fixture/content"
 renders = "out"
 examples = "prove"
 brand = "tests/fixture/brand"
-# The reference of the example projects, which tests/test_reference.py compares them with.
-reference = "tests/riferimento"
+# The reference of the example projects, in the folder of the Renderer, which
+# tests/test_reference.py compares them with.
+reference = "tests/riferimento/hyperframes"
 
 [states]
 drafts = "bozze"

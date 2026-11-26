@@ -182,7 +182,7 @@ class ProjectConfigTest(unittest.TestCase):
                 ROOT / "out",
                 ROOT / "prove",
                 BRAND,
-                ROOT / "tests/riferimento",
+                ROOT / "tests/riferimento/hyperframes",
             ),
         )
         self.assertEqual(config.states, ("bozze", "approvati", "pubblicati"))
@@ -197,7 +197,7 @@ class ProjectConfigTest(unittest.TestCase):
                 ROOT / "tests/fixture/content",
                 ROOT / "out",
                 ROOT / "prove",
-                ROOT / "tests/riferimento",
+                ROOT / "tests/riferimento/hyperframes",
             ),
         )
         self.assertEqual(paths.STATES, ("bozze", "approvati", "pubblicati"))
