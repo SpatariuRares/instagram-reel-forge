@@ -9,6 +9,7 @@ files written by the test. No network, no HyperFrames, no music."""
 import io
 import json
 import shutil
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -449,6 +450,40 @@ class LoadTest(unittest.TestCase):
                 with self.assertRaises(BrandError) as error:
                     brand.load(self.folder, self.root)
                 self.assertIn(field, str(error.exception))
+
+    def art_error(self, module: str, code: str | None = None) -> str:
+        """The error of a cover.art that names `module`, with the folder «moduli» (where the
+        module is, with `code`, if given) in front of sys.path, as python_path puts it."""
+        modules = self.root / "moduli"
+        modules.mkdir(exist_ok=True)
+        if code is not None:
+            (modules / f"{module}.py").write_text(code)
+        self.enterContext(mock.patch.object(sys, "path", [str(modules), *sys.path]))
+        self.addCleanup(sys.modules.pop, module, None)
+        (self.folder / "brand.toml").write_text(FAKE_TOML + f'[cover]\nart = "{module}"\n')
+        with self.assertRaises(BrandError) as error:
+            brand.load(self.folder, self.root)
+        return str(error.exception)
+
+    def test_a_cover_art_module_that_cannot_be_imported_names_the_folders_searched(self) -> None:
+        message = self.art_error("modulo_che_non_esiste")
+        self.assertIn(
+            "cover.art is «modulo_che_non_esiste», a module that cannot be imported (No module "
+            f"named 'modulo_che_non_esiste'); folders searched: {self.root / 'moduli'}, ",
+            message,
+        )
+        self.assertIn(f", {sys.path[-1]}; ", message)
+        self.assertIn(
+            "a module of the project goes in a folder listed in python_path of reelforge.toml",
+            message,
+        )
+
+    def test_an_error_raised_inside_the_cover_art_module_still_shows(self) -> None:
+        message = self.art_error("copertina_rotta", "import dipendenza_che_manca\n")
+        self.assertIn("cover.art is «copertina_rotta», a module that cannot be imported", message)
+        self.assertIn("No module named 'dipendenza_che_manca'", message)
+        with self.assertRaisesRegex(RuntimeError, "la copertina si rompe"):
+            self.art_error("copertina_guasta", 'raise RuntimeError("la copertina si rompe")\n')
 
     def test_a_presenter_role_must_be_one_of_its_poses(self) -> None:
         presenter = textwrap.dedent(

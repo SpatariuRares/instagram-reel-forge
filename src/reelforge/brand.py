@@ -312,9 +312,7 @@ def _art(file: Path, name: str | None) -> Callable | None:
     try:
         module = importlib.import_module(name)
     except ImportError as error:
-        raise BrandError(f"{file}: cover.art is «{name}», a module that cannot be imported") from (
-            error
-        )
+        raise BrandError(f"{file}: cover.art is {config.unimportable(name, error)}") from error
     if not callable(getattr(module, "art", None)):
         raise BrandError(f"{file}: cover.art is «{name}», a module without art()")
     return module.art

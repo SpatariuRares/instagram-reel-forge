@@ -73,6 +73,12 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("one question at a time", body)
         self.assertIn("reelforge init --answers", body)
 
+    def test_the_init_skill_says_when_a_project_needs_python_path(self) -> None:
+        skill = (ROOT / "skills" / "init" / "SKILL.md").read_text()
+        self.assertIn("python_path", skill)
+        self.assertIn("[cover] art", skill)
+        self.assertIn("[texts] rules", skill)
+
 
 def source(name: str) -> str:
     """The text of a skill (its SKILL.md and the files next to it) or of an agent."""

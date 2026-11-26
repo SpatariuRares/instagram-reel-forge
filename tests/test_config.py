@@ -416,6 +416,20 @@ class BrandPackModulesTest(CommandProject):
         )
         self.assertNotIn("Traceback", done.stderr)
 
+    def test_a_module_still_missing_names_the_python_path_folders_first(self) -> None:
+        (self.root / "lib").mkdir()
+        self.write_config('python_path = ["social", "lib"]\n\n' + VALID)
+        (self.root / "social" / "fakepack" / "cover.py").unlink()
+        done = self.build("check", "trial")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(
+            "cover.art is «fakepack.cover», a module that cannot be imported (No module named "
+            f"'fakepack.cover'); folders searched: {self.root / 'social'}, {self.root / 'lib'}, ",
+            done.stderr,
+        )
+        self.assertIn("a folder listed in python_path of reelforge.toml", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
 
 POST_TYPES = """
 [post_types.story]

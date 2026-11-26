@@ -349,6 +349,17 @@ def add_python_path(config: Config) -> None:
     sys.path[:0] = [str(folder) for folder in config.python_path if str(folder) not in sys.path]
 
 
+def unimportable(name: str, error: ImportError) -> str:
+    """The brand pack module `name` that `error` kept from importing, for the error of the key that
+    names it ([cover] art, [texts] rules): the original error, the folders searched (sys.path,
+    the python_path ones first) and where a module of the project goes."""
+    return (
+        f"«{name}», a module that cannot be imported ({error}); folders searched: "
+        f"{', '.join(sys.path)}; a module of the project goes in a folder listed in python_path of "
+        "reelforge.toml"
+    )
+
+
 def _text(file: Path, section: object, where: str, key: str, meaning: str) -> str:
     """The non-empty string `key` of the table `where` (`section`, if it is a table)."""
     value = section.get(key) if isinstance(section, dict) else None

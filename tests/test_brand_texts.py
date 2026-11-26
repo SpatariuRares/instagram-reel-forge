@@ -11,11 +11,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from reelforge import brand_texts, content, rules
+from reelforge import brand, brand_texts, content, rules
 from reelforge.brand_texts import BrandError
 from reelforge.texts import EMOJI
 
 from .examples import write_post
+from .test_brand import FAKE_TOML, write_fake_brand
 
 # The fake brand pack: a recipe page, nothing of the test brand pack.
 FAKE = """\
@@ -132,6 +133,29 @@ class LoadTest(unittest.TestCase):
 
     def test_a_rule_module_that_does_not_load_stops_with_its_name(self) -> None:
         self.assertIn("nessunmodulo", self.error(FAKE + 'rules = ["nessunmodulo"]\n'))
+
+    def test_a_rule_module_that_cannot_be_imported_reads_like_the_cover_art_one(self) -> None:
+        """The same message whichever key fails: the module, the original error, the folders
+        searched (python_path first) and the hint, for texts.rules as for cover.art."""
+        modules = self.tmp / "moduli"
+        modules.mkdir()
+        (modules / "regole_rotte.py").write_text("import dipendenza_che_manca\n")
+        self.enterContext(mock.patch.object(sys, "path", [str(modules), *sys.path]))
+        root = self.tmp / "progetto"
+        art = write_fake_brand(root)
+        for name in ("nessunmodulo", "regole_rotte"):
+            with self.subTest(name):
+                self.addCleanup(sys.modules.pop, name, None)
+                rules_error = self.error(FAKE + f'rules = ["{name}"]\n')
+                (art / "brand.toml").write_text(FAKE_TOML + f'[cover]\nart = "{name}"\n')
+                with self.assertRaises(brand.BrandError) as raised:
+                    brand.load(art, root)
+                art_error = str(raised.exception)
+                self.assertEqual(
+                    rules_error.partition(" texts.rules is ")[2],
+                    art_error.partition(" cover.art is ")[2],
+                )
+                self.assertIn(f"folders searched: {modules}, ", rules_error)
 
 
 if __name__ == "__main__":
