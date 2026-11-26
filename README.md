@@ -210,7 +210,13 @@ the `start` of each block, or starts that would give a scene of no length) or if
 more blocks than the reel scenes. Without the two files the reel is the same as before.
 
 A project that extends the command line with its own commands imports only the public API,
-`reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal.
+`reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal. The API names
+the Renderer, not HyperFrames: `check_render(project, label)` is the Renderer's check of a
+project, `render_reel(project, mp4, label)` its reel as MP4 with the loudness and motion checks.
+
+Deprecated, for the release notes: `reelforge.api.check_hyperframes` is now
+`reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
+`DeprecationWarning` that names the replacement.
 
 ## Claude Code plugin
 
@@ -340,7 +346,8 @@ is skipped where `npx`, `ffmpeg` or `ffprobe` are missing, like the CI; alone,
 `uv run python -m unittest tests.test_e2e`. The other tests run on the test project of this repo
 (`reelforge.toml` at the root, in Italian, with the brand pack of `tests/fixture/brand/`);
 `tests/test_language.py` composes the same examples in English. The reference test compares the
-example projects with the copy in `tests/riferimento/`: after an intended change of the assembly,
+example projects with the copy in `tests/riferimento/hyperframes/`, the folder of the Renderer
+that made them: after an intended change of the assembly,
 `uv run reelforge reference` rewrites it, to reread in the diff.
 
 `tests/test_english.py` keeps the engine in English: it fails if a comment or docstring of `src/`
