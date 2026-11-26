@@ -56,7 +56,7 @@ on stdout (facts.py checks them). Without a source the post starts with empty fa
 
 import shlex
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import MISSING, dataclass, field, fields
 from functools import cache
 from pathlib import Path
 
@@ -85,24 +85,30 @@ PROVIDERS = {
     "images": ("codex", "openai-compatible"),
     "renderer": ("hyperframes",),
 }
-# The settings of the openai-compatible Image Provider, the required ones with their meaning.
-IMAGE_SETTINGS = {
-    "url": "the address of the server, without /v1",
-    "model": "the image model of the server",
-    "key_env": "the name of the variable with the key",
-}
 
 
 @dataclass(frozen=True)
 class ImageSettings:
     """The settings of the openai-compatible Image Provider, [images.openai-compatible]: its
     server, its model, the name of the variable with its key (the key itself is never in the
-    file) and the size of the images, None to let the server pick."""
+    file) and the size of the images, None to let the server pick. Each one is a string; the
+    `what` of its metadata says what it is, for the line that says it is missing or wrong, and
+    the `label` how `reelforge info` names it, if not by its name. The ones without a default are
+    required."""
 
-    url: str
-    model: str
-    key_env: str
-    size: str | None = None
+    url: str = field(metadata={"what": "the address of the server, without /v1"})
+    model: str = field(metadata={"what": "the image model of the server"})
+    key_env: str = field(
+        metadata={"what": "the name of the variable with the key", "label": "key in"}
+    )
+    size: str | None = field(
+        default=None, metadata={"what": "the size of the images, like 1024x1024"}
+    )
+
+
+# The Image Providers that have settings, by name: the dataclass of their section
+# [images.<name>]. The others (codex) have none.
+IMAGE_SETTINGS = {"openai-compatible": ImageSettings}
 
 
 @dataclass(frozen=True)
@@ -168,11 +174,7 @@ def load(start: Path | None = None) -> Config:
         raise ConfigError(f"{file}: cannot be read ({error})") from error
 
     def text(table: str, key: str, meaning: str) -> str:
-        section = data.get(table)
-        value = section.get(key) if isinstance(section, dict) else None
-        if not isinstance(value, str) or not value.strip():
-            raise ConfigError(f"{file}: {table}.{key} is missing ({meaning}), a non-empty string")
-        return value
+        return _text(file, data.get(table), table, key, meaning)
 
     folders = {key: file.parent / text("folders", key, m) for key, m in FOLDERS.items()}
     reference = (data.get("folders") or {}).get("reference")
@@ -224,34 +226,43 @@ def load(start: Path | None = None) -> Config:
         post_types=_post_types(file, data.get("post_types", {})),
         reference=file.parent / reference if reference is not None else None,
         providers=providers,
-        image_settings=(
-            _image_settings(file, data.get("images"))
-            if providers["images"] == "openai-compatible"
-            else None
-        ),
+        image_settings=_image_settings(file, data.get("images"), providers["images"]),
     )
 
 
-def _image_settings(file: Path, table: object) -> ImageSettings:
-    """The settings of [images.openai-compatible], each required one present."""
-    where = "images.openai-compatible"
-    section = table.get("openai-compatible") if isinstance(table, dict) else None
+def _text(file: Path, section: object, where: str, key: str, meaning: str) -> str:
+    """The non-empty string `key` of the table `where` (`section`, if it is a table)."""
+    value = section.get(key) if isinstance(section, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{file}: {where}.{key} is missing ({meaning}), a non-empty string")
+    return value
+
+
+def _image_settings(file: Path, table: object, name: str) -> ImageSettings | None:
+    """The settings of the Image Provider `name` from its section [images.<name>], each required
+    one present; None if it has none (IMAGE_SETTINGS)."""
+    if (settings := IMAGE_SETTINGS.get(name)) is None:
+        return None
+    where = f"images.{name}"
+    section = table.get(name) if isinstance(table, dict) else None
+    required = [key.name for key in fields(settings) if key.default is MISSING]
     if not isinstance(section, dict):
         raise ConfigError(
             f"{file}: {where} is missing (the settings of the Image Provider chosen in "
-            "providers.images), a table with url, model and key_env"
+            f"providers.images), a table with {', '.join(required[:-1])} and {required[-1]}"
         )
-    for key, meaning in IMAGE_SETTINGS.items():
-        value = section.get(key)
-        if not isinstance(value, str) or not value.strip():
-            raise ConfigError(f"{file}: {where}.{key} is missing ({meaning}), a non-empty string")
-    size = section.get("size")
-    if size is not None and (not isinstance(size, str) or not size.strip()):
-        raise ConfigError(
-            f"{file}: {where}.size (the size of the images, like 1024x1024), if present, is a "
-            "non-empty string"
-        )
-    return ImageSettings(**{key: section[key] for key in IMAGE_SETTINGS}, size=size)
+    values = {}
+    for key in fields(settings):
+        what = key.metadata["what"]
+        if key.name in required:
+            values[key.name] = _text(file, section, where, key.name, what)
+        elif (value := section.get(key.name)) is not None:
+            if not isinstance(value, str) or not value.strip():
+                raise ConfigError(
+                    f"{file}: {where}.{key.name} ({what}), if present, is a non-empty string"
+                )
+            values[key.name] = value
+    return settings(**values)
 
 
 def _providers(file: Path, table: object) -> dict[str, str]:

@@ -33,12 +33,12 @@ broken configuration or brand pack stops the command with one line, like the oth
 
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from importlib import metadata
 from pathlib import Path
 
 from . import brand, brand_texts
-from .config import FILE, ConfigError, project
+from .config import FILE, IMAGE_SETTINGS, ConfigError, project
 
 INFO_VERSION = 1
 
@@ -126,8 +126,7 @@ def text(found: dict) -> str:
         ),
         *(f"provider {kind}: {name}" for kind, name in found["providers"].items()),
         *(
-            f"provider {kind} settings: url {settings['url']}, model {settings['model']}, key in "
-            f"{settings['key_env']}" + (f", size {settings['size']}" if settings["size"] else "")
+            f"provider {kind} settings: {_settings(found['providers'][kind], settings)}"
             for kind, settings in found["provider_settings"].items()
         ),
         f"brand pack: {found['brand']['name']}, {found['brand']['file']}"
@@ -135,6 +134,16 @@ def text(found: dict) -> str:
         *(f"knowledge {key}: {entry['path']}" for key, entry in found["knowledge"].items()),
     ]
     return "\n".join(lines)
+
+
+def _settings(name: str, settings: dict) -> str:
+    """The settings of the Image Provider `name` for people, in the order of its dataclass, each
+    by its label, the unset ones left out: the variable with the key by name, never its value."""
+    return ", ".join(
+        f"{key.metadata.get('label', key.name)} {settings[key.name]}"
+        for key in fields(IMAGE_SETTINGS[name])
+        if settings[key.name] is not None
+    )
 
 
 def main(as_json: bool) -> None:
