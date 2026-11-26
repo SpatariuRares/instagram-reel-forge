@@ -124,11 +124,21 @@ generic defaults:
      the engine repository: a change there is a new engine version, which the project then pins)
      or the brand pack's in `<folders.brand>/blocks/<block>/` (its measures in `__init__.py`, its
      templates in `hyperframes/`), or the engine's reel page
-     (`src/reelforge/formats/reel/hyperframes/`). Breaking change: a brand pack block with its
-     templates still next to `__init__.py` stops every command with one line; the move, from its
-     folder, is `mkdir hyperframes && git mv carousel.* reel.* hyperframes/`. List the approved posts (`states.approved.path`) whose reel
-     uses that block (their `<renders>/<post>/reel/index.html`): with a yes they are rendered
-     again, and those already scheduled replaced (`reel_taste` may say how).
+     (`src/reelforge/formats/reel/hyperframes/`). Breaking changes, each stopping every command
+     with one line: a brand pack block with its templates still next to `__init__.py` (the move,
+     from its folder, whatever templates it has, is below); a block with sounds and no
+     `hyperframes/reel.json` (write the track of each: `{"sounds": {"<id>": {"track": <n>}}}`);
+     a model passing `music_track=` or `cut_track=` (drop them, and write
+     `music_after_cuts=True` if the music was on a track above that of the cuts).
+
+     ```sh
+     mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+       -exec git mv {} hyperframes/ \;
+     ```
+
+     List the approved posts (`states.approved.path`) whose reel uses that block (their
+     `<renders>/<post>/reel/index.html`): with a yes they are rendered again, and those already
+     scheduled replaced (`reel_taste` may say how).
 5. **Write** the verdict in `direction/direction.md`, in the format below, in the user's language,
    and return it as the answer. Write only in the `direction/` folder: the user decides what to do.
 

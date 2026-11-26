@@ -117,9 +117,16 @@ For every problem say where the cause is, because it changes who has to be touch
   animations, positions, sizes). It holds for every reel that uses that block: list the approved
   posts (`states.approved.path`) whose reel uses it (their `<renders>/<post>/reel/index.html`), and
   say that those already scheduled would have to be replaced (`reel_taste` may say how). Breaking
-  change: a brand pack block with its templates still next to `__init__.py` stops every command
-  with one line; the move, from its folder, is
-  `mkdir hyperframes && git mv carousel.* reel.* hyperframes/`.
+  changes, each stopping every command with one line: a brand pack block with its templates still
+  next to `__init__.py` (the move, from its folder, whatever templates it has, is below); a block
+  with sounds and no `hyperframes/reel.json` (write the track of each:
+  `{"sounds": {"<id>": {"track": <n>}}}`); a model passing `music_track=` or `cut_track=` (drop
+  them, and write `music_after_cuts=True` if the music was on a track above that of the cuts).
+
+  ```sh
+  mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+    -exec git mv {} hyperframes/ \;
+  ```
 
 A problem that comes back identical in two reels with the same block belongs to the block
 ("model").

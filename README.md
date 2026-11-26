@@ -115,7 +115,8 @@ empty cover art. A brand pack block has the same contract as the engine ones: a 
 (`carousel.html`, `reel.html`, CSS and JS, and `reel.json` with the tracks of its sounds), with
 the brand slot `<!-- brand -->` (the older `<!-- marchio -->` still works); its sounds are
 `Sound(...)` items of `BLOCK.sounds`, never an `<audio>` in a template. A model is a Python file
-with `MODEL`.
+with `MODEL`; `music_after_cuts=True` mixes the music of its reel after the whooshes of the cuts,
+as the explainer does.
 
 ```text
 <folders.brand>/blocks/closing/
@@ -124,15 +125,29 @@ with `MODEL`.
     carousel.html  carousel.css  reel.html  reel.css  reel.js  reel.json
 ```
 
-**Breaking change:** the templates used to sit next to `__init__.py`. There is no fallback: a
-brand pack block with its templates in the old place stops every command with one line naming
-the block and the folder to move them into. The move, from the block's folder:
-`mkdir hyperframes && git mv carousel.* reel.* hyperframes/` (without `reel.*` for a block that
-is only in the carousel). The same one-line stop names a block
-whose `sounds` is still a function (list its `Sound(...)` items, with `offsets=` for the times
-that follow the scene) or whose template still has an `<audio>`. All the fields: `src/reelforge/brand.py` and `src/reelforge/brand_texts.py`. A minimal
-brand pack is the test one, in `tests/fixture/brand/`; a documented one, with real fonts and no
-presenter, is in [`examples/brand/`](examples/README.md).
+**Breaking changes** for brand packs written before the Renderer boundary. There is no fallback:
+each stops every command with one line that names the file and what to change.
+
+- The templates used to sit next to `__init__.py`. The move, from the block's folder, whatever
+  templates it has (a block only in the reel has no `carousel.*`):
+
+  ```sh
+  mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+    -exec git mv {} hyperframes/ \;
+  ```
+
+- A block whose `sounds` is still a function: list its `Sound(...)` items, with `offsets=` for
+  the times that follow the scene. A template with an `<audio>`: declare the sound in
+  `BLOCK.sounds` instead.
+- A block with sounds needs `hyperframes/reel.json` with the track of each sound:
+  `{"sounds": {"<id>": {"track": <n>}}}`.
+- A model no longer takes `music_track=` or `cut_track=` (they were HyperFrames tracks): drop
+  them, and write `music_after_cuts=True` if the music was on a track above that of the cuts (the
+  explainer's 4).
+
+All the fields: `src/reelforge/brand.py` and `src/reelforge/brand_texts.py`. A minimal brand pack
+is the test one, in `tests/fixture/brand/`; a documented one, with real fonts and no presenter,
+is in [`examples/brand/`](examples/README.md).
 
 ## From init to the first post
 
@@ -195,9 +210,9 @@ The command names of the first release still work as aliases: `riferimento` (ref
 
 The render with HyperFrames needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version
 that the scripts of the format's `package.json` pin (`hyperframes@<version>`), never the latest,
-and stops if the pin is missing. The reel goes to the social level (-15 LUFS, peak at most -1 dBTP) and the render
-stops if it stays off; a silent reel (no music in the brand pack and no voiceover, only the sound
-effects) is not brought to a level, only its peak is checked.
+and stops if the pin is missing. The reel goes to the social level (-15 LUFS, peak at most
+-1 dBTP) and the render stops if it stays off; a silent reel (no music in the brand pack and no
+voiceover, only the sound effects) is not brought to a level, only its peak is checked.
 
 A post with a voiceover (`voice.wav` and `timings.json` in `voices/` of its folder, written by the
 `voice` skill; `[files]` of `speech_voice` may rename them) gets a reel aligned on it: one block of
