@@ -41,6 +41,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
                             # the PostToolUse payload on stdin; exit 2 with the broken rules
+    --help, -h              # this list, from any folder; `<command> --help` too, except init
+                            # and provider, which have their own
 
 With `--example` texts and renders all live in <examples>/<name>/, never with the real posts;
 with `--content=<dir>` and `--out=<dir>` the chosen content and renders in place of the project's.
@@ -77,6 +79,8 @@ from .reference import write as write_reference
 from .render import CAPTION, PARTS, prepare, preview, render
 
 USAGE = __doc__
+# The help options: the command list, before any configuration is read.
+HELP = ("--help", "-h")
 # The engine options: the trial post and the chosen folders; `--esempio` is the older spelling.
 EXAMPLE = ("--example", "--esempio")
 FOLDERS = ("--content=", "--out=")
@@ -196,6 +200,10 @@ def main(argv: list[str] | None = None) -> None:
     # Provider choice can be put right with it.
     if argv[:1] == ["provider"]:
         provider.main(argv[1:])
+        return
+    # The command list is the help of each engine command: it needs no project.
+    if any(arg in HELP for arg in argv):
+        print(USAGE)
         return
     ready()
     args, content, out = options(argv)

@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import cli as engine
-from reelforge import images, loudness, outfit, states
+from reelforge import config, images, loudness, outfit, provider, states
 from reelforge.paths import CONTENT, EXAMPLES, OUT
 
 from .examples import write_post
@@ -180,6 +180,11 @@ class SplitCommandLineTest(unittest.TestCase):
             engine.main(["studio"])
         self.assertEqual(stop.exception.code, engine.USAGE)
 
+    def test_no_arguments_exit_1_with_the_command_list(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            engine.main([])
+        self.assertEqual(stop.exception.code, engine.USAGE)
+
     def test_an_unknown_option_stays_among_the_arguments_for_the_project(self) -> None:
         args, content, out = engine.options(["published", "--clean", "--example"])
         self.assertEqual((args, content, out), (["published", "--clean"], EXAMPLES, EXAMPLES))
@@ -252,3 +257,52 @@ class StateCommandTest(unittest.TestCase):
             stop.exception.code,
             "00000000001: moved to approvati/, but not saved (push: rejected): save it by hand",
         )
+
+
+class HelpTest(unittest.TestCase):
+    """`--help` and `-h` from a folder with no reelforge.toml: the command list and exit 0, while
+    the commands that need a project still stop on the missing configuration."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.enterContext(contextlib.chdir(Path(tmp.name).resolve()))
+        config.project.cache_clear()
+        self.addCleanup(config.project.cache_clear)
+
+    def command(self, *argv: str) -> tuple[str, object]:
+        """What the command prints and its exit code: 0 when it ends without stopping."""
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            try:
+                engine.main(list(argv))
+            except SystemExit as stop:
+                return printed.getvalue(), stop.code
+        return printed.getvalue(), 0
+
+    def test_help_prints_the_command_list_and_exits_0(self) -> None:
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                self.assertEqual(self.command(flag), (engine.USAGE + "\n", 0))
+
+    def test_the_help_of_an_engine_command_is_the_command_list(self) -> None:
+        for command in ("check", "render", "info", "fill", "facts", "approve"):
+            for flag in ("--help", "-h"):
+                with self.subTest(command=command, flag=flag):
+                    self.assertEqual(self.command(command, flag), (engine.USAGE + "\n", 0))
+
+    def test_init_and_provider_keep_their_own_help(self) -> None:
+        printed, code = self.command("init", "--help")
+        self.assertEqual(code, 0)
+        self.assertIn("usage:", printed)
+        self.assertNotEqual(printed, engine.USAGE + "\n")
+        self.assertEqual(self.command("provider", "--help"), (provider.USAGE + "\n", 0))
+
+    def test_a_command_outside_a_project_stops_on_the_missing_configuration(self) -> None:
+        printed, code = self.command("check", "00000000001")
+        self.assertTrue(str(code).startswith("reelforge.toml is missing"), code)
+        self.assertNotIn("\n", str(code))
+        self.assertEqual(printed, "")
+
+    def test_the_command_list_documents_help(self) -> None:
+        self.assertIn("--help", engine.USAGE)
