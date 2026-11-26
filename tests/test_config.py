@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import paths
-from reelforge.config import ConfigError, load
+from reelforge.config import ConfigError, joined, load
 
 # The root of the repo, with the reelforge.toml of the test project, and its brand pack.
 ROOT = Path(__file__).resolve().parent.parent
@@ -377,6 +377,15 @@ url = "http://localhost:8080"
 model = "gpt-image-1"
 key_env = "IMAGES_TEST_KEY"
 """
+
+
+class JoinedTest(unittest.TestCase):
+    """The «a, b and c» of the lines that name several keys."""
+
+    def test_one_two_and_more_items(self) -> None:
+        self.assertEqual(joined(["url"]), "url")
+        self.assertEqual(joined(["url", "model"]), "url and model")
+        self.assertEqual(joined(["url", "model", "key_env"]), "url, model and key_env")
 
 
 class ProvidersTest(ProjectTest):

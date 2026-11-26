@@ -67,6 +67,26 @@ working. An unknown kind or name stops every command with one line naming the ke
 accepted values. `reelforge info` prints the resolved Providers, and `reelforge info --json` has
 them under `"providers"` (`{"speech": "elevenlabs", …}`): the skills read them from there.
 
+`reelforge provider` prints each kind with its Provider and the ones the engine knows.
+`reelforge provider set <kind> <name>` changes one, without editing the file by hand:
+
+```sh
+reelforge provider set speech openai-compatible
+```
+
+It changes the line of that kind in `[providers]` or adds it (without the table, it adds the
+table too), and leaves the rest of `reelforge.toml` byte-identical, comments included. It checks
+the new file the way every command reads it before writing, and on any stop the file is
+unchanged: an unknown kind or name stops with the accepted ones; a Provider that needs settings
+the project does not have (today `images = "openai-compatible"` without
+`[images.openai-compatible]`) stops with the table and the keys to add, since no other command
+could load the project without them; `providers` written inline (`providers = {…}`) or as dotted
+keys stops too: edit it by hand, or write it as a `[providers]` table. A kind whose line already
+names that Provider changes nothing; a kind left out of the table gets its line even when the
+Provider is its default. A new
+Speech Provider also prints the section the brand pack voice file needs (`[elevenlabs]` or
+`[openai-compatible]`, see `speech_voice` below).
+
 The Image Provider draws the illustrations, the memes and the presenter sheets. `codex`, the
 default, runs Codex logged in with your ChatGPT account, so no image is paid for through an API.
 `openai-compatible` calls a server with the OpenAI images API: `POST <url>/v1/images/edits` with
@@ -154,10 +174,21 @@ is in [`examples/brand/`](examples/README.md).
 `reelforge init` writes `reelforge.toml` and a brand pack skeleton in the current folder from
 answers given as flags or as a JSON file (`--answers <file>`): content language, page type,
 formats, name and mark, tokens and fonts, presenter yes or no, post types and their source of
-facts, voice. The `init` skill of the plugin asks these questions one at a time and calls it. On a
-project that already has a `reelforge.toml` (here or above) init prints it and changes no file;
-if a file it would write exists, or an answer is wrong, it stops with the reason and writes
-nothing. What the answers did not give (fonts, logo, presenter poses) comes back as a to-do list.
+facts, voice, and the Provider of each kind of work (`providers`, or `--speech`,
+`--transcription`, `--images`, `--renderer`). The `init` skill of the plugin asks these questions
+one at a time and calls it. On a project that already has a `reelforge.toml` (here or above)
+init prints it and changes no file; if a file it would write exists, or an answer is wrong, it
+stops with the reason and writes nothing. What the answers did not give (fonts, logo, presenter
+poses, the section of the voice file for the chosen Speech Provider) comes back as a to-do list.
+
+init always writes the whole `[providers]` table, every kind with its default unless answered. An
+unknown kind or name stops with the same line `reelforge.toml` loading gives. With
+`--images openai-compatible` it also takes the settings of that Image Provider (`images_settings`,
+or `--images-url`, `--images-model`, `--images-key-env` and the optional `--images-size`) and
+writes `[images.openai-compatible]`; without the required ones it stops naming them, and a
+setting that is empty or not a string stops naming the key. A `--images` flag that chooses
+another Image Provider than the answers file drops the file's `images_settings`, which belong to
+the file's choice.
 All the answers: the docstring of `src/reelforge/init.py`.
 
 ```sh
@@ -185,6 +216,8 @@ uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.2.0
 reelforge                     # the list of the commands
 reelforge init [answers…]     # a new project here, from the answers (see above)
 reelforge info [--json]       # the resolved project, for people or for skills
+reelforge provider            # each kind of work with its Provider and the known ones
+reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # only the rules on copy.json and facts.json
 reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
 reelforge render <post>       # then reel.mp4, post-N.jpg and caption.txt

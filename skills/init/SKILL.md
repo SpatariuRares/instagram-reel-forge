@@ -46,6 +46,16 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
     `python3 <plugin root>/examples/facts/from_file.py <file.json>` (format in
     `examples/README.md`). Default: one type, `explainer`, without a source.
 11. **Voice**: a few sentences on voice and tone, who the page talks to and how.
+12. **Speech Provider**, the service that speaks the reels: `elevenlabs` or `openai-compatible`
+    [elevenlabs].
+13. **Image Provider**, the service that draws the illustrations: `codex` or `openai-compatible`
+    [codex]. With `openai-compatible`, ask its settings too: the server address without `/v1`
+    (`url`), the image model (`model`), the name of the variable that holds the key (`key_env`,
+    never the key itself), and the image size (`size`, optional) [the server picks].
+
+The other kinds have one Provider each: say so, do not ask. The Transcription Provider, which
+checks the takes of the voice, is `openai-compatible`; the Renderer, which makes the video and
+the slides, is `hyperframes`.
 
 Paths are relative to the project root or absolute; a file the user names must exist (check it
 before going on, and ask again if it does not).
@@ -67,12 +77,18 @@ project** (for example in `$TMPDIR`), with the keys of `reelforge init` (the doc
   "presenter": false,
   "hashtags": ["#plainmoney"],
   "post_types": {"explainer": {"model": "spiegazione", "facts_command": "python3 facts.py"}},
-  "voice": "Short sentences, second person."
+  "voice": "Short sentences, second person.",
+  "providers": {"speech": "elevenlabs", "images": "openai-compatible"},
+  "images_settings": {"url": "http://localhost:8080", "model": "gpt-image-1", "key_env": "IMAGES_API_KEY"}
 }
 ```
 
+`providers` holds the answered kinds; init writes every kind, the default for the others.
+`images_settings` only with `"images": "openai-compatible"`, each value a non-empty string.
+
 With the example brand pack, the file has only `language`, `page_type`, `formats`, `name`,
-`post_types` and `"brand_from": "<plugin root>/examples/brand"`.
+`post_types`, `providers` (and `images_settings`) and
+`"brand_from": "<plugin root>/examples/brand"`.
 
 Run `reelforge init --answers <file>` from the project root, then delete the answers file. If it
 stops with a reason, tell the user which answer is wrong, ask that question again and rerun:
@@ -80,7 +96,8 @@ init wrote nothing.
 
 ## 4. Show what is left
 
-Relay the `to do:` lines of init (fonts, logo, presenter poses, voice) and run
+Relay the `to do:` lines of init (fonts, logo, presenter poses, voice, the section of the voice
+file for the chosen Speech Provider) and run
 `reelforge info` to show the resolved project.
 
 The `[knowledge]` table of the new `brand.toml` lists, commented out, the optional knowledge keys

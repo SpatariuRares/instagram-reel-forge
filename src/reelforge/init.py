@@ -21,10 +21,22 @@ person, a skill and a test.
     brand_from      a brand pack folder to copy instead of the skeleton (name may still change)
     folders         {content, renders, examples, brand}: where they live, relative to the root
     states          {drafts, approved, published}: the names of the state folders
+    providers       {speech, transcription, images, renderer}: the Provider of each kind of work;
+                    a kind not answered takes its default. Flags: --speech, --transcription,
+                    --images, --renderer
+    images_settings {url, model, key_env, size}: the settings of images = "openai-compatible",
+                    size optional; only for it; each a non-empty string. Flags: --images-url,
+                    --images-model, --images-key-env, --images-size. A --images flag that
+                    chooses another Image Provider than the file drops the file's settings
+
+init always writes the whole [providers] table, every kind in the engine's order, and the
+[images.<name>] section of an Image Provider with settings. The to-do list names the section the
+brand pack voice file needs for the chosen Speech Provider.
 
 If a reelforge.toml already exists here or in a folder above, init prints it (and its brand.toml)
-and changes no file. If one of the files it would write already exists, or an answer is wrong, it
-stops with the reason and writes nothing. It writes the project into a temporary folder first and
+and changes no file. If one of the files it would write already exists, or an answer is wrong (an
+unknown Provider kind or name stops with the line reelforge.toml loading gives), it stops with the
+reason and writes nothing. It writes the project into a temporary folder first and
 loads it there with the engine's own readers, so what it writes is a project the engine reads.
 
 A brand pack copied with `brand_from` names its files from the project root, like any brand pack:
@@ -38,11 +50,25 @@ import re
 import shutil
 import sys
 import tempfile
+from dataclasses import fields
 from pathlib import Path
 
 from . import brand, brand_texts, config
 from .brand import FONT_ROLES, KNOWLEDGE
-from .config import FILE, FORMATS, PAGE_TYPES, ConfigError
+from .config import (
+    FILE,
+    FORMATS,
+    IMAGE_SETTINGS,
+    KIND_TERMS,
+    PAGE_TYPES,
+    PROVIDER_SETTINGS,
+    PROVIDERS,
+    ConfigError,
+    described,
+    provider_table,
+    setting_problems,
+    voice_file_section,
+)
 from .language import LANGUAGES
 from .texts import HASHTAG
 
@@ -67,6 +93,8 @@ ROLES = {
     "think": "think",
     "present": "present",
 }
+# The settings any Image Provider takes, the names of the images_settings answers.
+IMAGE_KEYS = tuple(dict.fromkeys(f.name for kind in IMAGE_SETTINGS.values() for f in fields(kind)))
 COLOR = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?")
 # The answers that belong to the brand pack: with brand_from, only the name may change.
 BRAND_ANSWERS = (
@@ -181,6 +209,10 @@ def parse(argv: list[str]) -> dict:
         parser.add_argument(f"--{key}-folder")
     for key in STATES:
         parser.add_argument(f"--{key}")
+    for kind in PROVIDERS:
+        parser.add_argument(f"--{kind}", help=f"the {KIND_TERMS[kind]}")
+    for key in IMAGE_KEYS:
+        parser.add_argument(f"--images-{key.replace('_', '-')}")
     try:
         flags, rest = parser.parse_known_args(argv)
     except argparse.ArgumentError as error:
@@ -188,7 +220,15 @@ def parse(argv: list[str]) -> dict:
     if rest:
         raise InitError(f"unknown arguments: {' '.join(rest)}")
     answers = _answers_file(flags.answers) if flags.answers else {}
-    for table in ("colors", "fonts", "folders", "states", "post_types"):
+    for table in (
+        "colors",
+        "fonts",
+        "folders",
+        "states",
+        "post_types",
+        "providers",
+        "images_settings",
+    ):
         if not isinstance(answers.get(table, {}), dict):
             raise InitError(f"{table} in the answers file is a JSON object")
     if not isinstance(answers.get("fonts", {}).get("display", {}), dict) or not isinstance(
@@ -224,6 +264,17 @@ def parse(argv: list[str]) -> dict:
     for key in STATES:
         if value := getattr(flags, key):
             answers.setdefault("states", {})[key] = value
+    for kind in PROVIDERS:
+        if value := getattr(flags, kind):
+            chosen = answers.setdefault("providers", {})
+            # The settings in the file belong to the Provider the file chose: a flag that
+            # chooses another one drops them, as it wins over the file.
+            if kind in PROVIDER_SETTINGS and chosen.get(kind, value) != value:
+                answers.pop(f"{kind}_settings", None)
+            chosen[kind] = value
+    for key in IMAGE_KEYS:
+        if value := getattr(flags, f"images_{key}"):
+            answers.setdefault("images_settings", {})[key] = value
     if flags.post_type or flags.facts_command:
         types = answers.setdefault("post_types", {})
         for declared in flags.post_type:
@@ -294,6 +345,8 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
         "post_types",
         "folders",
         "states",
+        "providers",
+        "images_settings",
         *BRAND_ANSWERS,
     }
     if unknown:
@@ -318,15 +371,24 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
     ):
         raise InitError(f"formats is a list without repeats among {', '.join(FORMATS)}")
     post_types = _post_types(answers.get("post_types", POST_TYPES))
+    providers = _providers(answers.get("providers", {}))
+    image_settings = _image_settings(providers["images"], answers.get("images_settings"))
     files = {
-        FILE: _config_toml(folders, states, page_type, language, formats, post_types),
+        FILE: _config_toml(
+            folders, states, page_type, language, formats, post_types, providers, image_settings
+        ),
     }
+    voice = (
+        f"for the voice of the reels: {voice_file_section(providers['speech'])} (for example "
+        f"{_knowledge_path(folders['brand'], 'speech_voice')}; template: "
+        "skills/voice/speech-voice.toml of the plugin)"
+    )
     if answers.get("brand_from"):
         copied, pack, todo = _copied_brand(root, answers, folders["brand"])
         files[f"{folders['brand']}/{brand.FILE}"] = pack
-        return files, copied, todo
+        return files, copied, [*todo, voice]
     pack_files, todo = _skeleton(root, answers, folders["brand"], language)
-    return files | pack_files, {}, todo
+    return files | pack_files, {}, [*todo, voice]
 
 
 def _names(answers: dict, key: str, defaults: dict[str, str]) -> dict[str, str]:
@@ -355,6 +417,44 @@ def _post_types(declared: object) -> dict[str, dict]:
     }
 
 
+def _providers(chosen: dict) -> dict[str, str]:
+    """The Provider of every kind of work, in the order of the engine: the chosen one, else the
+    default. A wrong kind or name stops with the line reelforge.toml loading gives."""
+    try:
+        return provider_table(chosen)
+    except ConfigError as error:
+        raise InitError(str(error)) from None
+
+
+def _image_settings(name: str, given: object) -> dict[str, str]:
+    """The settings of the Image Provider `name` for its section [images.<name>], each required
+    one given and each given one a non-empty string, as reelforge.toml loading checks them; none
+    for a Provider without settings (IMAGE_SETTINGS)."""
+    settings = IMAGE_SETTINGS.get(name)
+    if settings is None:
+        if given is not None:
+            raise InitError(
+                f"images_settings are the settings of {', '.join(IMAGE_SETTINGS)}, but images is "
+                f"{name}, which has none"
+            )
+        return {}
+    keys = [key.name for key in fields(settings)]
+    given = {} if given is None else given
+    if not isinstance(given, dict) or set(given) - set(keys):
+        raise InitError(f"images_settings is a table with {', '.join(keys)}")
+    absent, wrong = setting_problems(settings, given)
+    if absent:
+        raise InitError(
+            f"images is {name}, whose settings (images_settings, or the --images-<setting> flags) "
+            f"lack {described(absent)}"
+        )
+    if wrong:
+        raise InitError(
+            f"images_settings.{wrong[0].name} ({wrong[0].metadata['what']}) is a non-empty string"
+        )
+    return {key: given[key] for key in keys if given.get(key) is not None}
+
+
 def _config_toml(
     folders: dict[str, str],
     states: dict[str, str],
@@ -362,6 +462,8 @@ def _config_toml(
     language: str,
     formats: list[str],
     post_types: dict[str, dict],
+    providers: dict[str, str],
+    image_settings: dict[str, str],
 ) -> str:
     lines = [
         "# The configuration of the project, written by `reelforge init`. Fields and allowed",
@@ -382,6 +484,10 @@ def _config_toml(
         lines += ["", f"[post_types.{name}]", f"model = {_q(post_type['model'])}"]
         if "facts_command" in post_type:
             lines.append(f"facts_command = {_q(post_type['facts_command'])}")
+    lines += ["", "[providers]", *(f"{kind} = {_q(name)}" for kind, name in providers.items())]
+    if image_settings:
+        lines += ["", f"[images.{providers['images']}]"]
+        lines += [f"{key} = {_q(value)}" for key, value in image_settings.items()]
     return "\n".join(lines) + "\n"
 
 
