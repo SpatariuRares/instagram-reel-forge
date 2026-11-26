@@ -73,7 +73,7 @@ class MemeTest(unittest.TestCase):
             self.composed(copy)
         self.assertEqual(
             stop.exception.code,
-            "the meme Il lunedì does not work:\n"
+            "the slides of Il lunedì do not work:\n"
             "the image: «setup» over 5 words\n"
             "the image: «setup» over 20 characters, it does not fit a line",
         )

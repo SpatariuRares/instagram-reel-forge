@@ -1,4 +1,4 @@
-"""The engine «promo» model of the promotional page: a post with an offer, a proof and a call to
+"""The engine promo model of the promotional page: a post with an offer, a proof and a call to
 action, composed from copy.json and facts.json and turned into its Scene Plans, like the
 explainer."""
 

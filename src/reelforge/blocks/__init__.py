@@ -82,6 +82,13 @@ class Check:
     research: Mapping[str, str]
     photos: list[str] = field(default_factory=list)
     previous: Mapping | None = None
+    # How the messages name a field of the slide that copy.json calls otherwise: the title of the
+    # image of a meme is its setup ({"title": "setup"}).
+    names: Mapping[str, str] = field(default_factory=dict)
+
+    def name(self, field: str) -> str:
+        """The name of the slide's `field` in the messages: the one of copy.json."""
+        return self.names.get(field, field)
 
 
 @dataclass(frozen=True)

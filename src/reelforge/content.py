@@ -6,8 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from .models import EXPLAINER, PROMO_PARTS, all_models, model_of
-from .models import meme as meme_slides
+from .models import EXPLAINER, PROMO_PARTS, all_models, meme_slides, model_of
 from .paths import post_folder
 from .rules import caption_problems, explainer_problems, meme_problems
 from .texts import hook_text
@@ -88,16 +87,14 @@ def _with_slides(saved: Path, copy: dict, slides: list[dict]) -> dict:
 
 def meme(cf: str, saved: Path, copy: dict) -> dict:
     """A meme, from its folder `saved`: everything is in copy.json, the picture next to it."""
-    missing = [field for field in MEME_FIELDS if not copy.get(field)]
-    if missing:
-        sys.exit(f"copy.json of {cf} without {', '.join(missing)}")
+    _require(cf, copy, MEME_FIELDS)
     [slide] = meme_slides(copy)
     problems = meme_problems(slide) + caption_problems(copy["caption"])
     image = saved / str(copy["image"])
     if not problems and not image.is_file():
         problems.append(f"{image.name} is not in {saved}")
     if problems:
-        sys.exit(f"the meme {copy['name']} does not work:\n" + "\n".join(problems))
+        sys.exit(f"the slides of {copy['name']} do not work:\n" + "\n".join(problems))
     return copy | {"hook_text": hook_text(copy["hook"]), "images": [image]}
 
 
