@@ -131,6 +131,8 @@ __all__ = [
     "brand_texts",
     "by_source",
     "caption_problems",
+    # Deprecated (_DEPRECATED): listed so that `import *` still gets it, with its warning.
+    "check_hyperframes",  # noqa: F822 (from __getattr__)
     "check_render",
     "checked",
     "commit_and_push",

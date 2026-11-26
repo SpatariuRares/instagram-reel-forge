@@ -45,11 +45,17 @@ class RendererNamesTest(unittest.TestCase):
             "use reelforge.api.check_render",
         )
         self.assertEqual(Path(warned.filename).name, Path(__file__).name)
-        self.assertNotIn("check_hyperframes", api.__all__)
 
     def test_importing_the_old_name_warns_too(self) -> None:
         with self.assertWarns(DeprecationWarning) as warned:
             from reelforge.api import check_hyperframes  # noqa: F401, PLC0415
+        self.assertIn("reelforge.api.check_render", str(warned.warning))
+
+    def test_a_star_import_still_gets_the_old_name_with_its_warning(self) -> None:
+        names: dict = {}
+        with self.assertWarns(DeprecationWarning) as warned:
+            exec("from reelforge.api import *", names)  # noqa: S102
+        self.assertIs(names["check_hyperframes"], api.check_render)
         self.assertIn("reelforge.api.check_render", str(warned.warning))
 
     def test_an_unknown_name_is_still_an_attribute_error(self) -> None:
