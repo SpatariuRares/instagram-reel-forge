@@ -15,6 +15,7 @@ import tempfile
 import textwrap
 import tomllib
 import unittest
+from importlib import metadata
 from pathlib import Path
 
 from reelforge import brand, brand_texts, config
@@ -516,6 +517,69 @@ class InfoTest(Project):
             {
                 "voice": {"path": f"{root}/brand/voice.md", "exists": True},
                 "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
+            },
+        )
+
+    def test_apart_from_the_preset_an_educational_project_gives_the_info_of_before(self) -> None:
+        # The project init wrote before the Page Type Presets: the three formats.
+        self.assertEqual(self.init_example("--formats", "reel,carousel,image").returncode, 0)
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        found = json.loads(done.stdout)
+        del found["page"]["preset"]
+        root = str(self.root)
+        # Every field of `info --json` before the Page Type Presets, with its value.
+        self.assertEqual(
+            found,
+            {
+                "info_version": 1,
+                "engine": metadata.version("instagram-reel-forge"),
+                "root": root,
+                "config": f"{root}/reelforge.toml",
+                "folders": {
+                    "content": f"{root}/content",
+                    "renders": f"{root}/out",
+                    "examples": f"{root}/examples",
+                    "brand": f"{root}/brand",
+                    "reference": None,
+                },
+                "states": {
+                    "drafts": {"name": "drafts", "path": f"{root}/content/drafts"},
+                    "approved": {"name": "approved", "path": f"{root}/content/approved"},
+                    "published": {"name": "published", "path": f"{root}/content/published"},
+                },
+                "page": {
+                    "type": "educational",
+                    "language": "en",
+                    "formats": ["reel", "carousel", "image"],
+                },
+                "post_types": {
+                    "explainer": {
+                        "model": "spiegazione",
+                        "facts_command": [
+                            sys.executable,
+                            str(EXAMPLES / "facts/from_file.py"),
+                            str(EXAMPLES / "facts/facts.json"),
+                        ],
+                    }
+                },
+                "providers": {
+                    "speech": "elevenlabs",
+                    "transcription": "openai-compatible",
+                    "images": "codex",
+                    "renderer": "hyperframes",
+                },
+                "provider_settings": {},
+                "brand": {
+                    "name": "Plain Money",
+                    "file": f"{root}/brand/brand.toml",
+                    "voice": f"{root}/brand/voice.md",
+                    "presenter": False,
+                },
+                "knowledge": {
+                    "voice": {"path": f"{root}/brand/voice.md", "exists": True},
+                    "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
+                },
             },
         )
 
