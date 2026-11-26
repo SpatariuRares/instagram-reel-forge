@@ -6,6 +6,8 @@ field the preset does not have."""
 import json
 import tomllib
 
+from reelforge import brand, models
+from tests.examples import work_in
 from tests.test_init import Project
 
 
@@ -91,3 +93,25 @@ class PresetOverrideTest(Project):
             done.stderr,
             f"{self.brand_file}: preset is a table of the Page Type Preset fields to override\n",
         )
+
+
+class PresetModelTest(Project):
+    """The model of a post without `format`: the default model of the brand pack
+    (`[models].default`) when it has one, else the model of the resolved preset."""
+
+    def model_without_format(self) -> str:
+        work_in(self, self.root)
+        brand.current.cache_clear()
+        self.addCleanup(brand.current.cache_clear)
+        return models.model_of({"name": "A post"}).name
+
+    def test_without_a_brand_pack_default_a_post_takes_the_model_of_the_preset(self) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X", "--page-type", "meme")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.model_without_format(), "meme")
+
+    def test_an_overridden_preset_model_steers_a_post_without_format(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        pack = self.root / "brand/brand.toml"
+        pack.write_text(pack.read_text() + '\n[preset]\nmodel = "promo"\n')
+        self.assertEqual(self.model_without_format(), "promo")

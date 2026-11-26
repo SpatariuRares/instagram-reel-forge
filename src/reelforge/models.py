@@ -3,7 +3,8 @@
 explainer model (`"format": "explainer"` in copy.json), «spiegazione», the meme model
 (`"format": "meme"`), «meme», and the model of the promotional page (`"format": "promo"`),
 «promo»; the others come with the brand pack, one per file with `MODEL` in the `[models]` folder
-of brand.toml, and a post without `format` uses its default model. A model picks the blocks and
+of brand.toml. A post without `format` uses the default model of the brand pack or, without one,
+the model of the Page Type Preset (model_of). A model picks the blocks and
 their options (the background, the side of the presenter) and composes the post from texts and
 facts: how the blocks are made is up to the blocks."""
 
@@ -18,7 +19,7 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG
 
-from . import brand
+from . import brand, config
 from .texts import hook_text
 
 EXPLAINER = "explainer"
@@ -190,14 +191,15 @@ def all_models() -> tuple[Model, ...]:
 
 def model_of(post: dict) -> Model:
     """The model of a post, from copy.json (even uncomposed): the engine model of its `format`
-    (ENGINE) or the default model of the brand pack (`[models].default` of brand.toml)."""
+    (ENGINE); without, the default model of the brand pack (`[models].default` of brand.toml) or,
+    when it has none, the model of the Page Type Preset (`model`, which `[preset]` may override)."""
     if post.get("format") in ENGINE:
         return ENGINE[post["format"]]
-    default = brand.current().default_model
-    for model in all_models():
+    default = brand.current().default_model or config.project().preset.model
+    for model in (*all_models(), *ENGINE.values()):
         if model.name == default:
             return model
     sys.exit(
-        f"the brand pack lacks the model of a post without «format» ([models].default of "
-        f"brand.toml: «{default}»)"
+        f"the project lacks «{default}», the model of a post without «format» ([models].default "
+        "of brand.toml, else the model of the Page Type Preset)"
     )
