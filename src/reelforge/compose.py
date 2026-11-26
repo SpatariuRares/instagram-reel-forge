@@ -44,6 +44,55 @@ FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
 HEADERS = ("<!-- brand -->", "<!-- marchio -->")
 
 
+# How long a slide of the carousel lasts: one second each.
+SLIDE_SECONDS = 1
+
+
+@dataclass(frozen=True)
+class CarouselSlide:
+    """A slide of the carousel in its Scene Plan: the slide of the post, its block, its
+    background (the one the slide picks or the fixed one of the block; None keeps the block's
+    own), its number «n/N» and when it starts and how long it lasts, in seconds."""
+
+    slide: dict
+    block: str
+    theme: str | None
+    number: int
+    start: int
+    seconds: int = SLIDE_SECONDS
+
+
+@dataclass(frozen=True)
+class CarouselPlan:
+    """The Scene Plan of the carousel: its slides in order and its duration."""
+
+    slides: tuple[CarouselSlide, ...]
+
+    @property
+    def total(self) -> int:
+        return len(self.slides)
+
+    @property
+    def seconds(self) -> int:
+        return sum(slide.seconds for slide in self.slides)
+
+
+def carousel_plan(slides: list[dict]) -> CarouselPlan:
+    """The slides of the carousel in their order, one per second, each numbered of the total."""
+    return CarouselPlan(
+        tuple(
+            CarouselSlide(
+                slide,
+                slide["kind"],
+                slide.get("theme") or CATALOG[slide["kind"]].theme,
+                number,
+                start=(number - 1) * SLIDE_SECONDS,
+            )
+            for number, slide in enumerate(slides, start=1)
+        )
+    )
+
+
 @dataclass(frozen=True)
 class ReelScene:
     """A scene of the reel in the Scene Plan: its slide, the block it picks, when it starts and
@@ -114,12 +163,22 @@ def reel_plan(
 
 
 def carousel(project: Path, post: dict, slides: list[dict]) -> None:
-    """The slides of the carousel in their order, one per second, each with its number «n/N»."""
+    """The slides of the carousel from its Scene Plan: each in its order, at its second, with its
+    number «n/N»; then the duration of the carousel."""
+    plan = carousel_plan(slides)
     used = blocks_of(slides)
     fill = Fill("carousel", project, post)
-    parts = [CATALOG[slide["kind"]].fill(part(slide, "carousel"), slide, fill) for slide in slides]
-    source = assemble("carousel", used, parts)
-    (project / "index.html").write_text(number_slides(with_variables(source, used, post)))
+    parts = [
+        numbered(
+            CATALOG[planned.block].fill(part(planned.slide, "carousel"), planned.slide, fill),
+            planned,
+            plan.total,
+        )
+        for planned in plan.slides
+    ]
+    source = with_variables(assemble("carousel", used, parts), used, post)
+    source = ROOT_DURATION.sub(lambda m: f'{m[1]}{plan.seconds:g}"', source, count=1)
+    (project / "index.html").write_text(source)
 
 
 def reel(
@@ -254,10 +313,7 @@ def with_variables(source: str, used: list[Block], post: dict) -> str:
     return VARIABLES.sub(lambda _: f"data-composition-variables='{attribute}'", source, count=1)
 
 
-def number_slides(source: str) -> str:
-    """Every slide at its second, with its number «n/N», and the total duration."""
-    total = len(SECTION_START.findall(source))
-    starts, numbers = iter(range(total)), iter(range(1, total + 1))
-    source = SECTION_START.sub(lambda m: f"{m[1]}{next(starts)}{m[2]}", source)
-    source = COUNT.sub(lambda m: f"{m[1]}{next(numbers)}/{total}{m[2]}", source)
-    return ROOT_DURATION.sub(lambda m: f'{m[1]}{total}"', source, count=1)
+def numbered(source: str, planned: CarouselSlide, total: int) -> str:
+    """The fragment of a slide at its start in the Scene Plan, with its number «n/N»."""
+    source = SECTION_START.sub(lambda m: f"{m[1]}{planned.start:g}{m[2]}", source, count=1)
+    return COUNT.sub(lambda m: f"{m[1]}{planned.number}/{total}{m[2]}", source, count=1)

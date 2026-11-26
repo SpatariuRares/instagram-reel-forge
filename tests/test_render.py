@@ -1,11 +1,12 @@
 """The layout check after the HyperFrames one."""
 
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from reelforge import render
+from reelforge import models, render
 from reelforge.loudness import Loudness
 
 
@@ -104,6 +105,29 @@ class ClearSlidesTest(unittest.TestCase):
                 (folder / name).write_text("")
             render.clear_slides(folder)
             self.assertEqual(sorted(p.name for p in folder.iterdir()), ["caption.txt", "reel.mp4"])
+
+
+class SlideTimesTest(unittest.TestCase):
+    def test_the_slides_are_taken_halfway_through_the_seconds_of_the_plan(self) -> None:
+        # An explainer with two slides: the cover, the two slides and the closing of the pack.
+        post = {"format": models.EXPLAINER, "slides": [{"title": "Uno"}, {"title": "Due"}]}
+        runs = []
+
+        def run(command, **kwargs):
+            runs.append(command)
+            return mock.Mock(returncode=0, stdout='{"layout": {"findings": []}}')
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(render, "composed", lambda *a: post),
+            mock.patch.object(render.subprocess, "run", run),
+        ):
+            # No page in the project: the times do not come from the composition.
+            carousel = Path(tmp) / "00000000001" / render.CAROUSEL
+            carousel.mkdir(parents=True)
+            shutil.copy(render.FORMATS / "carousel" / "package.json", carousel)
+            render.render("00000000001", Path(tmp), Path(tmp), [render.CAROUSEL])
+        self.assertEqual(runs[-1][3:6], ["snapshot", "--at", "0.5,1.5,2.5,3.5"])
 
 
 class PinnedVersionTest(unittest.TestCase):
