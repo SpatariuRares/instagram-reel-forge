@@ -20,6 +20,9 @@ every text in `page.language`. Read the knowledge files that exist (`knowledge.<
   it names a file to read first, read it.
 - `copy_rules`: the project's rules on texts (what a post never says, what a post type must hold);
   the `copywriter` and `substance` skills judge your texts by them.
+- `page.preset.copy_rules` in the JSON, not a file: the hook and caption rules of the page type,
+  already merged with the brand pack. The `copywriter` judges by them as well, and a caption
+  without a call to action fails when one of them asks for it.
 - `voice`: voice and tone, who the page talks to.
 - `presenter_character`, with a presenter (`brand.presenter` true): the only source on her
   character; follow what it says on how much of her goes into a post.

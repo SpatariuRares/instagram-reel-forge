@@ -1,6 +1,6 @@
 ---
 name: substance
-description: Critique the substance of the texts of one or more posts of a reelforge project, not their form - whether what they say is true, precise, logical and useful to the reader, as someone who works in the page's field would judge it. Use after writing a copy.json, together with the `copywriter` skill and before approval, or when asked whether a post makes sense or is worth anything.
+description: Critique the substance of the texts of one or more posts of a reelforge project, not their form - whether what they say is true, precise, logical and useful to the reader, as someone who works in the page's field would judge it. Use after writing a copy.json, together with the `copywriter` skill and before approval, when the page type's critiques list it, or when asked whether a post makes sense or is worth anything.
 argument-hint: "[post id, one or more | a state name]"
 context: fork
 ---
@@ -19,7 +19,13 @@ is rejected.
 
 Run `reelforge info --json` from the project folder. If it fails (no `reelforge.toml`, a broken
 brand pack), stop and show its one line. From the JSON take `states`, `folders`, `page.language`,
-`brand` and `knowledge`, and read these knowledge files when `exists` is true:
+`page.preset`, `brand` and `knowledge`.
+
+In the post flow this skill runs only when `page.preset.critiques` lists `substance`: a page type
+without it has no facts or claims to check. When it does not, say so in one line and stop, unless
+the user asked for this critique by name.
+
+Read these knowledge files when `exists` is true:
 
 | Key | What it calibrates | Without it |
 | --- | --- | --- |
