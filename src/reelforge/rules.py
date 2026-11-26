@@ -1,7 +1,8 @@
 """The rules the engine checks before composing: those of each
-slide come from its block (reelforge/blocks/), here those of the explainer (the blocks, the reel
-length), the neighbouring backgrounds and the caption; the rules of a brand pack model live in the
-brand pack. Each one stops with the list of those that do not hold."""
+slide come from its block (reelforge/blocks/), here those of the explainer and of the promo model
+(the blocks, the reel length), of the meme (its image), the neighbouring backgrounds and the
+caption; the rules of a brand pack model live in the brand pack. Each one stops with the list of
+those that do not hold."""
 
 from reelforge.blocks import CATALOG, THEME_CLASSES, Check
 
@@ -21,12 +22,14 @@ WIPE = 0.5
 # the cover of the post: the question from the first frame, the answer within 2 seconds, the
 # sticker from 2.2. Earlier the answer may be missing, later the wipe covers it.
 COVER_MARGIN = 0.05
+# The setup of a meme is the title of its image block: the messages call it as copy.json does.
+SETUP = {"title": "setup"}
 
 
 def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) -> list[str]:
-    """The rules of the «spiegazione» (explainer) model: each slide a block among its own (a
-    point, if it does not pick one), with the block's rules (never the same pose twice in a row),
-    then the whole reel within `max_seconds`."""
+    """The rules of the «spiegazione» (explainer) model, and of the promo model built like it:
+    each slide a block among its own (a point, if it does not pick one), with the block's rules
+    (never the same pose twice in a row), then the whole reel within `max_seconds`."""
     research = by_source(facts)
     problems = []
     for n, slide in enumerate(slides, start=1):
@@ -45,6 +48,13 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
             "shorten the texts or remove a slide"
         )
     return problems
+
+
+def meme_problems(slide: dict) -> list[str]:
+    """The rules of the «meme» model: those of its image block, with the setup named as copy.json
+    names it (SETUP: the block calls it its title). A meme carries no facts: no research to check
+    a figure against."""
+    return CATALOG[slide["kind"]].problems_of(slide, Check("the image", {}, names=SETUP))
 
 
 def slide_themes(slides: list[dict]) -> list[str]:

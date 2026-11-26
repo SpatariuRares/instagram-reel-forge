@@ -11,6 +11,18 @@ voice and look of a brand pack, with the AI services the project chose.
 instagram-reel-forge itself: the rules, models, blocks and commands shared by every project.
 _Avoid_: framework, the tool
 
+**Page Type**:
+What kind of page a project runs (one of the Engine's Page Type Presets: `educational`, `meme`
+or `promotional`), chosen in `[page] type`; the third level between the Engine and the brand
+pack, it decides what gets produced.
+_Avoid_: page kind, niche, category
+
+**Page Type Preset**:
+The Engine data of one Page Type: its default model, formats and post type, the critiques that
+run, the copy rules, the main metric and a one-line description; `reelforge info --json` gives it
+resolved as `page.preset`.
+_Avoid_: profile, template, page config
+
 **Scene Plan**:
 The provider-neutral description of a reel or carousel: its scenes, their durations, sounds and
 Voiceover, from which the Renderer makes the files.

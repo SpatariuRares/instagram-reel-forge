@@ -99,7 +99,6 @@ class LoadTest(ProjectTest):
             "states.published": 'published = "out"\n',
             "page.type": 'type = "educational"\n',
             "page.language": 'language = "en"\n',
-            "page.formats": 'formats = ["reel", "carousel", "image"]\n',
         }
         for field, line in fields.items():
             with self.subTest(field=field):

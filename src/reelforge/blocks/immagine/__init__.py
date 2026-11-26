@@ -38,12 +38,13 @@ def image_slide_problems(slide: dict, check: Check) -> list[str]:
     figures in the title only from the research facts, and no other field: the lettering is in
     the image and so is the presenter, if any."""
     where = check.where
-    missing = [name for name in ("image", "title") if not slide.get(name)]
+    missing = [check.name(name) for name in ("image", "title") if not slide.get(name)]
     if missing:
         return [f"{where}: {', '.join(missing)} missing"]
-    problems = too_long(slide, where, WORDS) + image_problems(slide, where)
+    problems = too_long(slide, where, WORDS, check.names) + image_problems(slide, where)
     if len(slide["title"]) > TITLE_CHARS:
-        problems.append(f"{where}: «title» over {TITLE_CHARS} characters, it does not fit a line")
+        title = check.name("title")
+        problems.append(f"{where}: «{title}» over {TITLE_CHARS} characters, it does not fit a line")
     extra = [name for name in slide if name not in FIELDS]
     if extra:
         problems.append(

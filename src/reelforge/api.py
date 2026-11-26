@@ -6,7 +6,8 @@ is read on first use.
 
 Configuration and folders
     project()            the configuration of reelforge.toml (folders, states, language, post
-                         types), read once per process; ConfigError if missing or wrong
+                         types, the Page Type Preset), read once per process; ConfigError if
+                         missing or wrong
     language()           the content language of the posts, a code (`page.language`)
     post_folder(name[, content])  the folder of a post, inside the folder of its state
     post_folders([content])       the folders of all the posts, of every state

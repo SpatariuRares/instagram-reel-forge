@@ -1,10 +1,12 @@
 """The models: how a post becomes a sequence of blocks of the catalog
-(reelforge/blocks/ and the brand pack blocks), in the carousel and in the reel. The engine has the
-explainer model (`"format": "explainer"` in copy.json), «spiegazione»; the others come with the
-brand pack, one per file with `MODEL` in the `[models]` folder of brand.toml, and a post
-without `format` uses its default model. A model picks the blocks and their options (the
-background, the side of the presenter) and composes the post from texts and facts: how the blocks
-are made is up to the blocks."""
+(reelforge/blocks/ and the brand pack blocks), in the carousel and in the reel. The engine has
+three models, each picked by the `format` of copy.json: the explainer model (`"format":
+"explainer"`), «spiegazione», the meme model (`"format": "meme"`), «meme», and the promo model
+(`"format": "promo"`), «promo». The others come with the brand pack, one per file with `MODEL` in
+the `[models]` folder of brand.toml. A post without `format` uses the default model of the brand
+pack or, without one, the model of the Page Type Preset (model_of). A model picks the blocks and
+their options (the background, the side of the presenter) and composes the post from texts and
+facts: how the blocks are made is up to the blocks."""
 
 import importlib.util
 import re
@@ -17,10 +19,15 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG
 
-from . import brand
+from . import brand, config
 from .texts import hook_text
 
+# The `format` of copy.json that picks each engine model (ENGINE).
 EXPLAINER = "explainer"
+MEME_FORMAT = "meme"
+PROMO_FORMAT = "promo"
+# The parts of a promotional post in copy.json, in their order: each one a slide.
+PROMO_PARTS = ("offer", "proof", "cta")
 # The block of a slide of an explainer that does not pick one (`kind`).
 POINT = "punto"
 # The backgrounds of the slides of an explainer, in turn, and the side of the presenter,
@@ -101,6 +108,57 @@ SPIEGAZIONE = Model(
 )
 
 
+def meme_slides(post: dict) -> list[dict]:
+    """The slide of a meme: one image (`immagine`), the picture of copy.json with the setup on the
+    line above it; the punchline is the hook, in the lettering of the picture."""
+    return [{"kind": "immagine", "image": post.get("image", ""), "title": post.get("setup", "")}]
+
+
+def _meme(cf: str, folder: Path, copy: dict) -> dict:
+    # The meme rules read this module: imported only when needed.
+    from .content import meme
+
+    return meme(cf, folder, copy)
+
+
+def _meme_reel(post: dict) -> list[dict]:
+    """The reel of a meme: the image, then the closing block of the brand pack, if it has one."""
+    closing = brand.current().closing
+    return [*meme_slides(post), *([{"kind": closing}] if closing else [])]
+
+
+# The image post is the meme alone: the carousel is one slide, without the closing.
+MEME = Model(
+    name=MEME_FORMAT, carousel=meme_slides, reel=_meme_reel, compose=_meme, kinds=("immagine",)
+)
+
+
+def promoted(post: dict) -> list[dict]:
+    """The slides of a promotional post: those of an explainer (explained) whose slides are the
+    offer, the proof and the call to action of copy.json, in that order; a part still missing
+    from an uncomposed copy.json is left out."""
+    return explained(post | {"slides": [post[part] for part in PROMO_PARTS if part in post]})
+
+
+def _promo(cf: str, folder: Path, copy: dict) -> dict:
+    # The rules of the promo model read this module: imported only when needed.
+    from .content import promo
+
+    return promo(cf, folder, copy)
+
+
+PROMO = Model(
+    name=PROMO_FORMAT,
+    carousel=promoted,
+    reel=promoted,
+    compose=_promo,
+    kinds=SPIEGAZIONE.kinds,
+    music_after_cuts=True,
+)
+# The engine models, by the `format` of copy.json that picks them: their names are reserved.
+ENGINE = {EXPLAINER: SPIEGAZIONE, MEME_FORMAT: MEME, PROMO_FORMAT: PROMO}
+
+
 @cache
 def _pack_models(folder: Path) -> tuple[Model, ...]:
     """The models of the `folder` of a brand pack, one per file with `MODEL`, read once per
@@ -122,28 +180,31 @@ def _pack_models(folder: Path) -> tuple[Model, ...]:
             ) from None
         if not isinstance(getattr(module, "MODEL", None), Model):
             raise brand.BrandError(f"{file}: a brand pack model has MODEL, a Model")
-        if module.MODEL.name == SPIEGAZIONE.name:
-            raise brand.BrandError(f"{file}: «{SPIEGAZIONE.name}» is already the engine model")
+        if module.MODEL.name in {model.name for model in ENGINE.values()}:
+            raise brand.BrandError(f"{file}: «{module.MODEL.name}» is already an engine model")
         found.append(module.MODEL)
     return tuple(found)
 
 
 def all_models() -> tuple[Model, ...]:
-    """The models of the project: those of the brand pack, then the explainer."""
+    """The models of the project: those of the brand pack, then the explainer. «meme» and «promo»
+    have no example post in reelforge/examples/ yet, so the preview and the reference leave them
+    out; the first scene of «promo» is the explainer's cover."""
     folder = brand.current().models
     return (*(_pack_models(folder) if folder else ()), SPIEGAZIONE)
 
 
 def model_of(post: dict) -> Model:
-    """The model of a post, from copy.json (even uncomposed): the explainer or the default model
-    of the brand pack (`[models].default` of brand.toml)."""
-    if post.get("format") == EXPLAINER:
-        return SPIEGAZIONE
-    default = brand.current().default_model
-    for model in all_models():
+    """The model of a post, from copy.json (even uncomposed): the engine model of its `format`
+    (ENGINE); without, the default model of the brand pack (`[models].default` of brand.toml) or,
+    when it has none, the model of the Page Type Preset (`model`, which `[preset]` may override)."""
+    if post.get("format") in ENGINE:
+        return ENGINE[post["format"]]
+    default = brand.current().default_model or config.project().preset.model
+    for model in (*all_models(), *ENGINE.values()):
         if model.name == default:
             return model
     sys.exit(
-        f"the brand pack lacks the model of a post without «format» ([models].default of "
-        f"brand.toml: «{default}»)"
+        f"the project lacks «{default}», the model of a post without «format» ([models].default "
+        "of brand.toml, else the model of the Page Type Preset)"
     )

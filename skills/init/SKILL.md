@@ -26,8 +26,14 @@ Ask **one question at a time**, in the user's language, and wait for the answer 
 Offer the default in brackets; an empty answer takes it. Keep each answer as given.
 
 1. **Content language** of the posts: `en` or `it` (the only ones the engine knows).
-2. **Page type**: only `educational` exists for now. Say it, and ask for a confirmation.
-3. **Formats** usually produced, among `reel`, `carousel`, `image` [all three].
+2. **Page type**: run `reelforge init --help` and offer the page types listed under
+   `--page-type`, each with its one-line description [educational]: `educational` (one subject
+   explained per post), `meme` (one joke per post, a setup and its punchline on one image) or
+   `promotional` (one offer per post, with a proof and a call to action).
+   Its Page Type Preset fills the defaults of the next questions.
+3. **Formats** usually produced, among `reel`, `carousel`, `image` [the formats of the page
+   type's preset: `reel`, `carousel` for `educational` and `promotional`; `image`, `reel` for
+   `meme`].
 4. **Brand pack**: build their own, or start from the example brand pack that ships with this
    plugin (`examples/brand/` at the plugin root, two folders above this skill)? The example has no
    presenter, its own fonts and colours; only the name can change. With the example, skip
@@ -44,7 +50,10 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
     each one the command that prints its facts as JSON, or none. To try the engine without a
     backend, offer the example source that reads a local file:
     `python3 <plugin root>/examples/facts/from_file.py <file.json>` (format in
-    `examples/README.md`). Default: one type, `explainer`, without a source.
+    `examples/README.md`). Default: the post type of the page type's preset, with its model
+    (`explainer` with `spiegazione` for `educational`, `meme` with `meme` for `meme`, `promo`
+    with `promo` for `promotional`), without a source. A type without a model takes the
+    preset's.
 11. **Voice**: a few sentences on voice and tone, who the page talks to and how.
 12. **Speech Provider**, the service that speaks the reels: `elevenlabs` or `openai-compatible`
     [elevenlabs].

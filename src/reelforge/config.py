@@ -19,9 +19,9 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     published = "published"
 
     [page]
-    type = "educational"
+    type = "educational"          # a Page Type Preset of reelforge/page_types/
     language = "en"               # the language of the posts, a code of reelforge/language.py
-    formats = ["reel", "carousel", "image"]
+    formats = ["reel", "carousel", "image"]  # optional: without, those of the preset
 
     [post_types.startup]           # optional: the post types, with their default model
     model = "startup"
@@ -57,6 +57,12 @@ codex has none.
 Among the folders only `reference` is optional, the reference of the example projects
 (reference.py): without it, `reelforge reference` says it is missing.
 
+`page.type` is one of the Page Type Presets the engine ships (reelforge/page_types/): loading
+the configuration resolves it into `Config.preset`, what the page type switches (the default model,
+formats, post type, critiques, copy rules and main metric), with the fields the `[preset]` table
+of the brand pack overrides (brand.py), checked by page_types. Without `page.formats` the preset's
+formats apply; with it, it wins.
+
 `page.language` is required: the engine writes some fixed texts into the posts (the swipe hint,
 the label of a source, default tags) and picks them in that language (language.py). There is no
 default, so a project never gets posts in a language it did not choose.
@@ -73,13 +79,13 @@ from dataclasses import MISSING, Field, dataclass, field, fields
 from functools import cache
 from pathlib import Path
 
+from . import page_types
 from .language import LANGUAGES
+from .page_types import FORMATS, Preset, known_formats
 
 FILE = "reelforge.toml"
-# The page types the engine can make: for now only the educational page.
-PAGE_TYPES = ("educational",)
-# The formats: the reel, the carousel and the single image.
-FORMATS = ("reel", "carousel", "image")
+# The file of the brand pack, in folders.brand (brand.py): config reads only its [preset] table.
+BRAND_FILE = "brand.toml"
 FOLDERS = {
     "content": "the content folder",
     "renders": "the renders folder",
@@ -226,6 +232,8 @@ class Config:
     image_settings: ImageSettings | None = None
     # The folders of the brand pack modules, in front of sys.path in this order (python_path).
     python_path: tuple[Path, ...] = ()
+    # The Page Type Preset of page_type, resolved (page_types/).
+    preset: Preset | None = None
     # The project check commands run by `reelforge check` after the engine rules pass.
     checks: tuple[tuple[str, ...], ...] = ()
 
@@ -289,28 +297,30 @@ def parse(file: Path, content: str) -> Config:
             raise ConfigError(f"{file}: states.{key} is «{name}», like a state before it")
         seen.add(name)
     page_type = text("page", "type", "the page type")
-    if page_type not in PAGE_TYPES:
+    if page_type not in page_types.names():
         raise ConfigError(
             f"{file}: page.type is «{page_type}», but the engine can only make "
-            f"{', '.join(PAGE_TYPES)}"
+            f"{', '.join(page_types.names())}"
         )
+    # The brand pack can override fields of the preset ([preset] of brand.toml).
+    brand_file = folders["brand"] / BRAND_FILE
+    override = _override(brand_file)
+    try:
+        preset = page_types.resolved(page_type, override)
+    except ValueError as error:
+        raise ConfigError(f"{brand_file}: {error}") from error
     language = text("page", "language", "the language of the posts")
     if language not in LANGUAGES:
         raise ConfigError(
             f"{file}: page.language is «{language}», but the engine knows only "
             f"{', '.join(LANGUAGES)} (reelforge/language.py)"
         )
-    page = data.get("page")
-    formats = page.get("formats") if isinstance(page, dict) else None
-    if (
-        not isinstance(formats, list)
-        or not formats
-        or any(f not in FORMATS for f in formats)
-        or len(set(formats)) != len(formats)
-    ):
+    # Without page.formats, those of the preset.
+    formats = data["page"].get("formats", list(preset.formats))
+    if not known_formats(formats):
         raise ConfigError(
-            f"{file}: page.formats (the formats usually produced) is a list without repeats "
-            f"among {', '.join(FORMATS)}"
+            f"{file}: page.formats (the formats usually produced), if present, is a list without "
+            f"repeats among {', '.join(FORMATS)}"
         )
     providers = _providers(file, data.get("providers", {}))
     return Config(
@@ -325,8 +335,19 @@ def parse(file: Path, content: str) -> Config:
         providers=providers,
         image_settings=_image_settings(file, data.get("images"), providers["images"]),
         python_path=_python_path(file, data.get("python_path")),
+        preset=preset,
         checks=_checks(file, data.get("checks")),
     )
+
+
+def _override(file: Path) -> object:
+    """The [preset] table of the brand pack `file`, brand.toml, as written: page_types checks it.
+    A missing or broken brand.toml is for the brand pack to report (brand.load): here, none."""
+    try:
+        data = tomllib.loads(file.read_text())
+    except OSError, tomllib.TOMLDecodeError:
+        return None
+    return data.get("preset")
 
 
 def _python_path(file: Path, value: object) -> tuple[Path, ...]:

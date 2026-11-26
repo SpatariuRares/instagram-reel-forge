@@ -11,7 +11,10 @@ the project files of its `[knowledge]` table, all paths absolute.
       "folders": {"content": "/abs/…", "renders": "/abs/…", "examples": "/abs/…",
                   "brand": "/abs/…", "reference": null},
       "states": {"drafts": {"name": "drafts", "path": "/abs/content/drafts"}, …},
-      "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel"]},
+      "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel"],
+               "preset": {"description": "…", "model": "spiegazione", "post_type": "explainer",
+                          "formats": ["reel", "carousel"], "critiques": ["copywriter", …],
+                          "copy_rules": ["…"], "metric": "saves"}},
       "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
       "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
                     "images": "codex", "renderer": "hyperframes"},
@@ -24,6 +27,9 @@ the project files of its `[knowledge]` table, all paths absolute.
 `provider_settings` has the settings of the Providers that have some, by kind: with
 `images = "openai-compatible"`, `{"images": {"url": …, "model": …, "key_env": …, "size": …}}`. It
 names the variable with the key, never the key.
+
+`page.preset` is the Page Type Preset of the page type, resolved when the configuration loads
+(reelforge/page_types/): the skills read what to run from it, never from a fixed list.
 
 `info_version` changes only when a field changes meaning or goes away; new fields may be added.
 A declared knowledge file that does not exist is `"exists": false` in the JSON and one line on
@@ -78,6 +84,7 @@ def describe() -> dict:
             "type": config.page_type,
             "language": config.language,
             "formats": list(config.formats),
+            "preset": asdict(config.preset),
         },
         "post_types": {
             name: {

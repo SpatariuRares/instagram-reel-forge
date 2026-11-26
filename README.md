@@ -15,9 +15,12 @@ engine as a dependency at a tag.
 
 | Level | Where | What it says |
 | --- | --- | --- |
-| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel and carousel), the explainer model («spiegazione»), the text rules, composition, render and checks, the fixed texts of each content language |
+| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel and carousel), the explainer model («spiegazione»), the meme model («meme») and the promotional one («promo»), the text rules, composition, render and checks, the fixed texts of each content language |
 | **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
+
+The page type sits between the Engine and the brand pack: the Engine ships one **Page Type
+Preset** per type (`src/reelforge/page_types/`), and the preset decides what gets produced.
 
 `reelforge` finds `reelforge.toml` by walking up from the current folder; paths are relative to
 that file. If the file or a field is missing, the command stops with one line and writes nothing.
@@ -40,9 +43,9 @@ approved = "approved"
 published = "published"
 
 [page]
-type = "educational"
+type = "educational"            # a Page Type Preset: what the page type switches, below
 language = "en"                 # required: the content language of the posts, "en" or "it"
-formats = ["reel", "carousel", "image"]
+formats = ["reel", "carousel", "image"]  # optional: without, the formats of the preset
 
 [post_types.explainer]          # optional: the post types
 model = "spiegazione"
@@ -74,6 +77,42 @@ exit 2), while a command that cannot start or finish within the check timeout is
 stderr without blocking the writer (exit 3 when no check failed; the plugin hook prints it on stderr and
 exits 0). When one check cannot start and another fails, both are reported and the failure still
 blocks.
+
+### What a page type switches
+
+`[page] type` names a Page Type Preset of the Engine, and the preset switches what gets produced:
+
+| | educational | meme | promotional |
+| --- | --- | --- | --- |
+| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts | one joke per post: a setup and its punchline on one image, with no facts to check | one offer per post: the hook opens on it, a checked proof holds it up, a call to action closes it |
+| default model | `spiegazione` (the explainer) | `meme` (a setup and a punchline on one image) | `promo` (offer, proof, CTA) |
+| default post type | `explainer`, with the default model | `meme`, with the default model | `promo`, with the default model |
+| default formats | reel, carousel | image, reel | reel, carousel |
+| critiques | copywriter, substance, find-meme, director, reel-critic | copywriter, find-meme, director, reel-critic (no substance: a meme carries no facts) | copywriter, substance (claims must be checked), director, reel-critic |
+| copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` | the hook is the punchline; the caption is short | a CTA is required in the caption; the proof's figures and sources are in `facts.json` |
+| main metric | `saves` | `shares` | `profile_visits` |
+
+The `promo` model is built like the explainer: its `copy.json` has `"format": "promo"`, `name`,
+`hook`, `emoji`, `caption`, `reel_seconds` and three slides in place of `slides`, `offer`,
+`proof` and `cta`, each a point (or an image) with the rules of the explainer's slides, so the
+figures and the source of the proof must be among the research facts. The post is the cover, the
+offer, the proof, the call to action and the closing block of the brand pack, in the carousel and
+in the reel. `spiegazione`, `meme` and `promo` are reserved: a brand pack model cannot take any
+of them.
+
+The page types the engine accepts are its presets; another type stops every command with one
+line naming the accepted ones. Without `page.formats` the preset's formats apply; with it, it
+wins. `init` takes its default formats, post type and model from the preset, and
+`reelforge init --help` lists the page types with their description. `reelforge info --json`
+gives the resolved preset as `page.preset`: the skills read what to run from there. The brand
+pack can override the fields of the preset that steer the skills with its `[preset]` table (see
+[The brand pack](#the-brand-pack)).
+
+A meme post has `"format": "meme"` in its `copy.json`, with `name`, `setup`, `hook` (the
+punchline), `image` (the picture, with its lettering, next to `copy.json`) and `caption`. The
+`meme` model makes it one image block (`immagine`), the setup on the line above the picture: the
+image post and the carousel are that one slide, and the reel adds the closing block of the brand
+pack.
 
 The `[providers]` table chooses one Provider per kind of work. Without the table, or without one
 of its kinds, the kind takes the default shown above, so a project that never wrote it keeps
@@ -143,8 +182,31 @@ in one language (accents, spelling) reads it with `reelforge.api.language()`.
 `brand.toml` in the `folders.brand` folder. The required tables are `[identity]`, `[style]` (with
 the two fonts, `display` and `body`) and `[texts]`; the others are optional: `[presenter]`,
 `[blocks]`, `[models]` (with `examples`, one example post per brand pack model), `[cover]`,
-`[facts]`, `[knowledge]` (see [For skills](#for-skills)). A brand pack without `[cover]` gets an
-empty cover art. A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
+`[facts]`, `[knowledge]` (see [For skills](#for-skills)), `[preset]`. A brand pack without
+`[cover]` gets an empty cover art.
+
+`[preset]` tunes the Page Type Preset to the account without forking the Engine. It can set
+`model`, `formats`, `critiques`, `copy_rules` and `metric` (see
+[What a page type switches](#what-a-page-type-switches)). A field it sets replaces the Engine
+value, and a list replaces the whole list. Every field it leaves out keeps the Engine value. The
+`description` and the `post_type` are not among them: only `init` reads them, before the brand
+pack exists, so they stay the Engine's:
+
+```toml
+[preset]
+model = "card"                          # a brand pack model of [models]
+critiques = ["copywriter", "director", "reel-critic"]
+metric = "shares"
+```
+
+`reelforge info --json` gives the merged preset as `page.preset`, so no skill merges anything
+itself. The preset's `model` is the model of a post without `format` in its `copy.json`, unless
+the brand pack has a `[models] default`, which wins. A field `[preset]` cannot override, or a
+value of the wrong kind, stops every command with one line naming it:
+
+```text
+/home/me/my-page/brand/brand.toml: preset.metrics is not a field of the Page Type Preset a brand pack overrides, which are model, formats, critiques, copy_rules, metric
+``` A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
 `__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`
 (`carousel.html`, `reel.html`, CSS and JS, and `reel.json` with the tracks of its sounds), with
 the brand slot `<!-- brand -->` (the older `<!-- marchio -->` still works); its sounds are
@@ -207,8 +269,8 @@ error and the folders searched, the `python_path` ones first.
 ## From init to the first post
 
 `reelforge init` writes `reelforge.toml` and a brand pack skeleton in the current folder from
-answers given as flags or as a JSON file (`--answers <file>`): content language, page type,
-formats, name and mark, tokens and fonts, presenter yes or no, post types and their source of
+answers given as flags or as a JSON file (`--answers <file>`): content language, page type
+(its preset gives the default formats and post type), formats, name and mark, tokens and fonts, presenter yes or no, post types and their source of
 facts, voice, and the Provider of each kind of work (`providers`, or `--speech`,
 `--transcription`, `--images`, `--renderer`). The `init` skill of the plugin asks these questions
 one at a time and calls it. On a project that already has a `reelforge.toml` (here or above)
@@ -356,7 +418,14 @@ brand pack) the skill stops and shows its one line.
   "states": {"drafts": {"name": "drafts", "path": "/home/me/my-page/content/drafts"},
              "approved": {"name": "approved", "path": "/home/me/my-page/content/approved"},
              "published": {"name": "published", "path": "/home/me/my-page/content/published"}},
-  "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"]},
+  "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"],
+           "preset": {"description": "One subject explained per post: …",
+                      "model": "spiegazione", "post_type": "explainer",
+                      "formats": ["reel", "carousel"],
+                      "critiques": ["copywriter", "substance", "find-meme", "director",
+                                    "reel-critic"],
+                      "copy_rules": ["The hook asks a question or sets a contrast, …", "…"],
+                      "metric": "saves"}},
   "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
   "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
                 "images": "codex", "renderer": "hyperframes"},

@@ -15,6 +15,7 @@ import tempfile
 import textwrap
 import tomllib
 import unittest
+from importlib import metadata
 from pathlib import Path
 
 from reelforge import brand, brand_texts, config
@@ -470,7 +471,8 @@ class ConfiguredTest(Project):
 
 class InfoTest(Project):
     def test_info_json_is_the_resolved_project(self) -> None:
-        self.assertEqual(self.init_example().returncode, 0)
+        # The three formats, as init wrote them before the Page Type Presets.
+        self.assertEqual(self.init_example("--formats", "reel,carousel,image").returncode, 0)
         done = self.reelforge("info", "--json")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stderr, "")
@@ -493,10 +495,12 @@ class InfoTest(Project):
             found["states"]["drafts"], {"name": "drafts", "path": f"{root}/content/drafts"}
         )
         self.assertEqual(list(found["states"]), ["drafts", "approved", "published"])
+        # The page as before the Page Type Presets, plus the preset (PageTypeTest).
         self.assertEqual(
-            found["page"],
+            {key: value for key, value in found["page"].items() if key != "preset"},
             {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"]},
         )
+        self.assertIn("preset", found["page"])
         self.assertEqual(found["post_types"]["explainer"]["model"], "spiegazione")
         self.assertEqual(found["post_types"]["explainer"]["facts_command"][0], sys.executable)
         self.assertEqual(
@@ -513,6 +517,69 @@ class InfoTest(Project):
             {
                 "voice": {"path": f"{root}/brand/voice.md", "exists": True},
                 "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
+            },
+        )
+
+    def test_apart_from_the_preset_an_educational_project_gives_the_info_of_before(self) -> None:
+        # The project init wrote before the Page Type Presets: the three formats.
+        self.assertEqual(self.init_example("--formats", "reel,carousel,image").returncode, 0)
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        found = json.loads(done.stdout)
+        del found["page"]["preset"]
+        root = str(self.root)
+        # Every field of `info --json` before the Page Type Presets, with its value.
+        self.assertEqual(
+            found,
+            {
+                "info_version": 1,
+                "engine": metadata.version("instagram-reel-forge"),
+                "root": root,
+                "config": f"{root}/reelforge.toml",
+                "folders": {
+                    "content": f"{root}/content",
+                    "renders": f"{root}/out",
+                    "examples": f"{root}/examples",
+                    "brand": f"{root}/brand",
+                    "reference": None,
+                },
+                "states": {
+                    "drafts": {"name": "drafts", "path": f"{root}/content/drafts"},
+                    "approved": {"name": "approved", "path": f"{root}/content/approved"},
+                    "published": {"name": "published", "path": f"{root}/content/published"},
+                },
+                "page": {
+                    "type": "educational",
+                    "language": "en",
+                    "formats": ["reel", "carousel", "image"],
+                },
+                "post_types": {
+                    "explainer": {
+                        "model": "spiegazione",
+                        "facts_command": [
+                            sys.executable,
+                            str(EXAMPLES / "facts/from_file.py"),
+                            str(EXAMPLES / "facts/facts.json"),
+                        ],
+                    }
+                },
+                "providers": {
+                    "speech": "elevenlabs",
+                    "transcription": "openai-compatible",
+                    "images": "codex",
+                    "renderer": "hyperframes",
+                },
+                "provider_settings": {},
+                "brand": {
+                    "name": "Plain Money",
+                    "file": f"{root}/brand/brand.toml",
+                    "voice": f"{root}/brand/voice.md",
+                    "presenter": False,
+                },
+                "knowledge": {
+                    "voice": {"path": f"{root}/brand/voice.md", "exists": True},
+                    "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
+                },
             },
         )
 
@@ -586,6 +653,177 @@ class InfoTest(Project):
         self.assertIn("reelforge.toml is missing", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
         self.assertEqual(done.stdout, "")
+
+
+class PageTypeTest(Project):
+    """The Page Type Preset: the page type of reelforge.toml resolved into what it switches, seen
+    in `info --json` and used by init for its defaults."""
+
+    # The educational preset, as the spec of the page types gives it: today's behaviour.
+    EDUCATIONAL = {
+        "model": "spiegazione",
+        "post_type": "explainer",
+        "formats": ["reel", "carousel"],
+        "critiques": ["copywriter", "substance", "find-meme", "director", "reel-critic"],
+        "metric": "saves",
+    }
+    # The promotional preset, as the spec of the page types gives it.
+    PROMOTIONAL = {
+        "model": "promo",
+        "post_type": "promo",
+        "formats": ["reel", "carousel"],
+        "critiques": ["copywriter", "substance", "director", "reel-critic"],
+        "metric": "profile_visits",
+    }
+
+    def info(self) -> dict:
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_info_gives_the_educational_preset(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        preset = self.info()["page"]["preset"]
+        self.assertEqual({key: preset[key] for key in self.EDUCATIONAL}, self.EDUCATIONAL)
+        self.assertEqual(
+            list(preset),
+            ["description", "model", "post_type", "formats", "critiques", "copy_rules", "metric"],
+        )
+        self.assertTrue(preset["copy_rules"])
+        self.assertTrue(all(isinstance(rule, str) and rule for rule in preset["copy_rules"]))
+        self.assertTrue(preset["description"])
+        self.assertNotIn("\n", preset["description"])
+
+    def test_info_gives_the_promotional_preset(self) -> None:
+        self.assertEqual(self.init_example("--page-type", "promotional").returncode, 0)
+        page = self.info()["page"]
+        self.assertEqual(page["type"], "promotional")
+        preset = page["preset"]
+        self.assertEqual({key: preset[key] for key in self.PROMOTIONAL}, self.PROMOTIONAL)
+        self.assertTrue(any("CTA" in rule for rule in preset["copy_rules"]))
+        self.assertTrue(preset["description"])
+        self.assertNotIn("\n", preset["description"])
+        # init offers it with that description.
+        done = self.reelforge("init", "--help", cwd=self.write_answers({}).parent)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"promotional: {preset['description']}", " ".join(done.stdout.split()))
+
+    def test_init_writes_the_promotional_formats_and_post_type(self) -> None:
+        answers = {"language": "en", "name": "X", "page_type": "promotional"}
+        ways = {
+            "answers": ("--answers", str(self.write_answers(answers))),
+            "flag": ("--language", "en", "--name", "X", "--page-type", "promotional"),
+        }
+        for way, argv in ways.items():
+            with self.subTest(way=way):
+                for path in self.root.iterdir():
+                    shutil.rmtree(path) if path.is_dir() else path.unlink()
+                done = self.reelforge("init", *argv)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                written = tomllib.loads((self.root / "reelforge.toml").read_text())
+                self.assertEqual(written["page"]["type"], "promotional")
+                self.assertEqual(written["page"]["formats"], ["reel", "carousel"])
+                self.assertEqual(written["post_types"], {"promo": {"model": "promo"}})
+
+    def test_without_page_formats_the_preset_formats_apply(self) -> None:
+        self.assertEqual(self.init_example("--formats", "image").returncode, 0)
+        settings = self.root / "reelforge.toml"
+        self.assertEqual(self.info()["page"]["formats"], ["image"])
+        settings.write_text(settings.read_text().replace('formats = ["image"]\n', ""))
+        self.assertNotIn("formats", settings.read_text())
+        self.assertEqual(self.info()["page"]["formats"], ["reel", "carousel"])
+
+    def test_init_writes_the_formats_and_the_post_type_of_the_preset(self) -> None:
+        answers = {"language": "en", "name": "X", "page_type": "educational"}
+        ways = {
+            "answers": ("--answers", str(self.write_answers(answers))),
+            "flag": ("--language", "en", "--name", "X", "--page-type", "educational"),
+        }
+        for way, argv in ways.items():
+            with self.subTest(way=way):
+                for path in self.root.iterdir():
+                    shutil.rmtree(path) if path.is_dir() else path.unlink()
+                done = self.reelforge("init", *argv)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                written = tomllib.loads((self.root / "reelforge.toml").read_text())
+                self.assertEqual(written["page"]["type"], "educational")
+                self.assertEqual(written["page"]["formats"], ["reel", "carousel"])
+                self.assertEqual(written["post_types"], {"explainer": {"model": "spiegazione"}})
+
+    def test_init_writes_the_meme_formats_and_post_type_and_info_gives_the_meme_preset(
+        self,
+    ) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X", "--page-type", "meme")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(written["page"]["type"], "meme")
+        self.assertEqual(written["page"]["formats"], ["image", "reel"])
+        self.assertEqual(written["post_types"], {"meme": {"model": "meme"}})
+        # The meme preset, as the spec of the page types gives it: no substance, there are no
+        # facts; the hook is the punchline and the caption is short.
+        preset = self.info()["page"]["preset"]
+        self.assertEqual(
+            {key: preset[key] for key in self.EDUCATIONAL},
+            {
+                "model": "meme",
+                "post_type": "meme",
+                "formats": ["image", "reel"],
+                "critiques": ["copywriter", "find-meme", "director", "reel-critic"],
+                "metric": "shares",
+            },
+        )
+        rules = " ".join(preset["copy_rules"]).lower()
+        self.assertIn("punchline", rules)
+        self.assertIn("short", rules)
+        self.assertTrue(preset["description"])
+        self.assertNotIn("\n", preset["description"])
+
+    def test_an_unknown_page_type_stops_with_one_line_naming_the_accepted_ones(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        settings = self.root / "reelforge.toml"
+        settings.write_text(settings.read_text().replace('type = "educational"', 'type = "news"'))
+        done = self.reelforge("info", "--json")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(done.stdout, "")
+        self.assertEqual(
+            done.stderr,
+            f"{settings}: page.type is «news», but the engine can only make "
+            "educational, meme, promotional\n",
+        )
+
+    def test_init_refuses_an_unknown_page_type_and_writes_nothing(self) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X", "--page-type", "news")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stderr,
+            "reelforge init: page_type is «news», but the engine makes "
+            "educational, meme, promotional\n",
+        )
+        self.assertEqual(files(self.root), {})
+
+    def test_init_help_lists_the_page_types_with_their_description(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        description = self.info()["page"]["preset"]["description"]
+        empty = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, empty)
+        done = self.reelforge("init", "--help", cwd=empty)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"educational: {description}", " ".join(done.stdout.split()))
+
+    def test_a_post_type_without_a_model_takes_the_model_of_the_preset(self) -> None:
+        done = self.reelforge(
+            "init", "--language", "en", "--name", "X", "--post-type", "company",
+            "--facts-command", "news=python3 news.py",
+        )  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(
+            written["post_types"],
+            {
+                "company": {"model": "spiegazione"},
+                "news": {"model": "spiegazione", "facts_command": "python3 news.py"},
+            },
+        )
 
 
 class KnowledgeTableTest(unittest.TestCase):

@@ -49,6 +49,16 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     lessons = "content/lessons.md"       # a key, a file or folder relative to the project root
     swipe = "content/swipe.md"           # (KNOWLEDGE lists the known keys; others are allowed)
 
+    [preset]                             # optional: the Page Type Preset fields to override
+    model = "card"                       # a field of page_types.OVERRIDABLE; a list replaces the
+    critiques = ["copywriter", "director"]  # whole engine list
+
+The `[preset]` table tunes the Page Type Preset of `[page] type` to the account: each field it
+sets replaces the engine one, and the others keep the engine value. It is read with
+reelforge.toml (config.py), so `reelforge info --json` gives the merged preset as `page.preset`;
+a field it cannot override (the description and the post type, read only by init), or a value of
+the wrong kind, stops every command with one line naming it.
+
 The `[knowledge]` table is the calibration of the skills of the plugin: what belongs to the
 project (the lessons from its numbers, the hooks to try, the niche, the voice of the presenter)
 lives in project files, and a skill finds them through `reelforge info --json`, never at a
@@ -82,7 +92,7 @@ from .paths import ASSETS
 # The sound effects of the engine, for a brand pack that does not declare its own (`style.sfx`).
 ENGINE_SFX = ASSETS / "audio/sfx"
 
-FILE = "brand.toml"
+FILE = config.BRAND_FILE
 # The two fonts of the models: the titles (`.display`) and the text.
 FONT_ROLES = ("display", "body")
 # The known keys of [knowledge], with what the skills expect in the file. Others are allowed: a
