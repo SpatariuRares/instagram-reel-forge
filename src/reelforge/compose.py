@@ -8,6 +8,8 @@ import html
 import json
 import re
 import textwrap
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from reelforge.blocks import CATALOG, Block, Fill
@@ -46,6 +48,85 @@ FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
 # The brand slot of the blocks; brand pack blocks written before the English engine use the
 # second spelling, which still works.
 HEADERS = ("<!-- brand -->", "<!-- marchio -->")
+
+
+@dataclass(frozen=True)
+class ReelScene:
+    """A scene of the reel in the Scene Plan: its slide, the block it picks, when it starts and
+    how long it lasts, in seconds, and when its block's effects play, from its start, if not at
+    the time written in the fragment."""
+
+    slide: dict
+    block: str
+    start: float
+    seconds: float
+    sounds: Mapping[str, float]
+
+    def sound_at(self, sound: str, written: float) -> float:
+        """When a sound of the scene plays in the reel: at its offset in the plan or, if the block
+        does not time it, at the `written` one of the fragment, from the start of the scene."""
+        return round(self.start + self.sounds.get(sound, written), 2)
+
+
+@dataclass(frozen=True)
+class ReelCut:
+    """A cut of the reel in the Scene Plan: when its wipe starts, the colour of the wipe (`action`
+    or `accent`) and the track of its whoosh."""
+
+    start: float
+    colour: str
+    track: int
+
+
+@dataclass(frozen=True)
+class ReelMusic:
+    """The music of the reel in the Scene Plan: how long it plays, its track and whether it plays
+    lower, under a Voiceover."""
+
+    seconds: float
+    track: int
+    under_voiceover: bool
+
+
+@dataclass(frozen=True)
+class ReelPlan:
+    """The Scene Plan of the reel: its scenes in order, the cuts between them, the music, the
+    Voiceover if it has one and how long it lasts."""
+
+    scenes: tuple[ReelScene, ...]
+    cuts: tuple[ReelCut, ...]
+    music: ReelMusic
+    voiceover: Voiceover | None
+    seconds: float
+
+
+def reel_plan(
+    post: dict, scenes: list[dict], model: Model, voiceover: Voiceover | None = None
+) -> ReelPlan:
+    """The Scene Plan of the reel: the scenes one after the other, each as long as its block
+    says. With a `voiceover`, one script block per scene: each voiced scene lasts until the next
+    script block starts, the last one until the voiceover ends; the scenes after it keep the
+    length of their block (voiceover.found sees that the script blocks are not more than the
+    scenes). A cut at the start of each scene after the first, its wipe centred on the change and
+    its colour in turn; the music as long as the reel."""
+    voiced_ends = voiceover.scene_ends() if voiceover else ()
+    planned, at = [], 0
+    for n, scene in enumerate(scenes):
+        block = CATALOG[scene["kind"]]
+        voiced = n < len(voiced_ends)
+        seconds = round(voiced_ends[n] - at, 2) if voiced else block.seconds(scene, post)
+        planned.append(ReelScene(scene, scene["kind"], at, seconds, block.sounds(seconds)))
+        at = round(at + seconds, 2)
+    cuts = tuple(
+        ReelCut(
+            round(scene.start - WIPE / 2, 2),
+            "accent" if n % 2 == 0 else "action",
+            model.cut_track(n),
+        )
+        for n, scene in enumerate(planned[1:], start=1)
+    )
+    music = ReelMusic(at, model.music_track, voiceover is not None)
+    return ReelPlan(tuple(planned), cuts, music, voiceover, at)
 
 
 def carousel(project: Path, post: dict, slides: list[dict]) -> None:
