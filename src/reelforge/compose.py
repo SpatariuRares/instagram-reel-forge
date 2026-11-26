@@ -8,11 +8,10 @@ import html
 import json
 import re
 import textwrap
-from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from reelforge.blocks import CATALOG, Block, Fill
+from reelforge.blocks import CATALOG, Block, Fill, Sound
 
 from . import brand
 from .language import localized
@@ -29,17 +28,12 @@ COUNT = re.compile(r'(class="count">)[^<]*(<)')
 ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
 # The start and the duration of the scene, on the root element of the fragment.
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
-# The sounds of a block: in the fragment the time is from the start of the scene («+1.35»).
-AUDIO = re.compile(r"[ \t]*<audio\b[^>]*></audio>\n?")
-OFFSET = re.compile(r'((?<![\w-])id="([^"]+)"[^>]*?data-start=")\+([\d.]+)"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
-VOLUME = re.compile(r'data-volume="[\d.]+"')
-# The voiceover, at full volume from the start of the reel, and the music under it.
-VOICEOVER = (
-    '<audio id="voiceover" class="clip" data-start="0" data-duration="{seconds:g}"'
-    ' data-track-index="{track}" src="{src}" data-volume="1"></audio>\n'
-)
+# The sounds of the reel format: the music (the engine picks it from the brand pack tracks, as
+# long as the reel), lower under a Voiceover, and the whoosh of each cut.
+MUSIC = Sound("bgm", "assets/music.mp3", 0, 0.8, 3, fade_in=0.2, fade_out=1.2, hf_id="hf-o2hm")
 UNDER_VOICEOVER = 0.3
+WHOOSH = Sound("whoosh", "assets/sfx/whoosh-short.mp3", 0.57, 0.8, 3, hf_id="hf-9x5y")
 CUT = FORMATS / "reel/cut.html"
 # Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
 STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
@@ -53,39 +47,23 @@ HEADERS = ("<!-- brand -->", "<!-- marchio -->")
 @dataclass(frozen=True)
 class ReelScene:
     """A scene of the reel in the Scene Plan: its slide, the block it picks, when it starts and
-    how long it lasts, in seconds, and when its block's effects play, from its start, if not at
-    the time written in the fragment."""
+    how long it lasts, in seconds, and the sounds of its block, at their time in the reel."""
 
     slide: dict
     block: str
     start: float
     seconds: float
-    sounds: Mapping[str, float]
-
-    def sound_at(self, sound: str, written: float) -> float:
-        """When a sound of the scene plays in the reel: at its offset in the plan or, if the block
-        does not time it, at the `written` one of the fragment, from the start of the scene."""
-        return round(self.start + self.sounds.get(sound, written), 2)
+    sounds: tuple[Sound, ...]
 
 
 @dataclass(frozen=True)
 class ReelCut:
     """A cut of the reel in the Scene Plan: when its wipe starts, the colour of the wipe (`action`
-    or `accent`) and the track of its whoosh."""
+    or `accent`) and its whoosh."""
 
     start: float
     colour: str
-    track: int
-
-
-@dataclass(frozen=True)
-class ReelMusic:
-    """The music of the reel in the Scene Plan: how long it plays, its track and whether it plays
-    lower, under a Voiceover."""
-
-    seconds: float
-    track: int
-    under_voiceover: bool
+    whoosh: Sound
 
 
 @dataclass(frozen=True)
@@ -95,7 +73,7 @@ class ReelPlan:
 
     scenes: tuple[ReelScene, ...]
     cuts: tuple[ReelCut, ...]
-    music: ReelMusic
+    music: Sound
     voiceover: Voiceover | None
     seconds: float
 
@@ -107,26 +85,32 @@ def reel_plan(
     says. With a `voiceover`, one script block per scene: each voiced scene lasts until the next
     script block starts, the last one until the voiceover ends; the scenes after it keep the
     length of their block (voiceover.found sees that the script blocks are not more than the
-    scenes). A cut at the start of each scene after the first, its wipe centred on the change and
-    its colour in turn; the music as long as the reel."""
+    scenes). The sounds of each block at their offset from the start of its scene, or where the
+    block moves them for the length of the scene. A cut at the start of each scene after the
+    first, its wipe centred on the change, its colour in turn and its whoosh with the wipe, on
+    the track of the model; the music as long as the reel, on its track, lower under a
+    Voiceover."""
     voiced_ends = voiceover.scene_ends() if voiceover else ()
     planned, at = [], 0
     for n, scene in enumerate(scenes):
         block = CATALOG[scene["kind"]]
         voiced = n < len(voiced_ends)
         seconds = round(voiced_ends[n] - at, 2) if voiced else block.seconds(scene, post)
-        planned.append(ReelScene(scene, scene["kind"], at, seconds, block.sounds(seconds)))
-        at = round(at + seconds, 2)
-    cuts = tuple(
-        ReelCut(
-            round(scene.start - WIPE / 2, 2),
-            "accent" if n % 2 == 0 else "action",
-            model.cut_track(n),
+        offsets = block.offsets(seconds)
+        sounds = tuple(
+            replace(sound, at=round(at + offsets.get(sound.id, sound.at), 2))
+            for sound in block.sounds
         )
-        for n, scene in enumerate(planned[1:], start=1)
-    )
-    music = ReelMusic(at, model.music_track, voiceover is not None)
-    return ReelPlan(tuple(planned), cuts, music, voiceover, at)
+        planned.append(ReelScene(scene, scene["kind"], at, seconds, sounds))
+        at = round(at + seconds, 2)
+    cuts = []
+    for n, scene in enumerate(planned[1:], start=1):
+        start = round(scene.start - WIPE / 2, 2)
+        whoosh = replace(WHOOSH, id=f"whoosh-{n}", at=start, track=model.cut_track(n))
+        cuts.append(ReelCut(start, "accent" if n % 2 == 0 else "action", whoosh))
+    volume = UNDER_VOICEOVER if voiceover else MUSIC.volume
+    music = replace(MUSIC, seconds=at, track=model.music_track, volume=volume)
+    return ReelPlan(tuple(planned), tuple(cuts), music, voiceover, at)
 
 
 def carousel(project: Path, post: dict, slides: list[dict]) -> None:
@@ -150,54 +134,59 @@ def reel(
 
 def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     """The HyperFrames composition of a Scene Plan of the reel: each scene in the fragment of its
-    block at the start and for the length of the plan, with its sounds at their time, and a cut
-    (wipe and whoosh) for each cut of the plan; then the music and the duration. The sounds go at
-    the end, in the order of their tracks, the Voiceover on a track above all the others."""
+    block at the start and for the length of the plan, and the wipe of each cut; then every sound
+    of the plan as a clip, at the end in the order of their tracks (HyperFrames mixes them in page
+    order), the Voiceover on a track above all the others; then the duration."""
     slides = [scene.slide for scene in plan.scenes]
     used = blocks_of(slides)
     fill = Fill("reel", project, post)
     page = (FORMATS / "reel/index.html").read_text()
-    sounds = AUDIO.findall(page)
-    page = AUDIO.sub("", page)
     parts = []
     for scene in plan.scenes:
         source = CATALOG[scene.block].fill(part(scene.slide, "reel"), scene.slide, fill)
         times = f'data-start="{scene.start:g}" data-duration="{scene.seconds:g}"'
-        source = TIMES.sub(times, source, count=1)
-
-        def timed(match: re.Match, scene: ReelScene = scene) -> str:
-            return f'{match[1]}{scene.sound_at(match[2], float(match[3])):g}"'
-
-        source = OFFSET.sub(timed, source)
-        sounds += AUDIO.findall(source)
-        parts.append(AUDIO.sub("", source))
-    for n, cut in enumerate(plan.cuts, start=1):
-        source = (
+        parts.append(TIMES.sub(times, source, count=1))
+    for cut in plan.cuts:
+        parts.append(
             CUT.read_text()
             .replace('data-start="0"', f'data-start="{cut.start:g}"')
-            .replace('id="whoosh-1"', f'id="whoosh-{n}"')
             .replace("--color-action", f"--color-{cut.colour}")
         )
-        parts.append(AUDIO.sub("", source))
-        track = f'data-track-index="{cut.track}"'
-        sounds += [TRACK.sub(track, whoosh) for whoosh in AUDIO.findall(source)]
-    # The music, the first sound of the page.
-    sounds[0] = TRACK.sub(
-        f'data-track-index="{plan.music.track}"',
-        sounds[0].replace('data-duration="0"', f'data-duration="{plan.music.seconds:g}"'),
-    )
-    if plan.music.under_voiceover:
-        sounds[0] = VOLUME.sub(f'data-volume="{UNDER_VOICEOVER}"', sounds[0])
+    sounds = [
+        plan.music,
+        *(sound for scene in plan.scenes for sound in scene.sounds),
+        *(cut.whoosh for cut in plan.cuts),
+    ]
     if plan.voiceover:
-        track = 1 + max(int(n) for n in TRACK.findall("".join([page, *parts, *sounds])))
+        tracks = [
+            *(int(n) for n in TRACK.findall("".join([page, *parts]))),
+            *(s.track for s in sounds),
+        ]
         seconds = round(plan.voiceover.seconds, 2)
-        sounds.append(VOICEOVER.format(seconds=seconds, track=track, src=ASSET))
-    sounds.sort(key=lambda sound: int(TRACK.search(sound)[1]))
-    source = assemble("reel", used, parts + sounds, page)
+        sounds.append(Sound("voiceover", ASSET, seconds, 1, 1 + max(tracks)))
+    sounds.sort(key=lambda sound: sound.track)
+    # The music keeps the indentation it had in the page, so the projects do not change.
+    clips = [("      " if sound is plan.music else "") + clip(sound) for sound in sounds]
+    source = assemble("reel", used, parts + clips, page)
     source = ROOT_DURATION.sub(
         lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
     )
     (project / "index.html").write_text(source)
+
+
+def clip(sound: Sound) -> str:
+    """A sound of the Scene Plan as a HyperFrames clip: an <audio> at its time, on its track."""
+    hf_id = f'data-hf-id="{sound.hf_id}" ' if sound.hf_id else ""
+    fades = "".join(
+        f' data-fade-{name}="{seconds:g}"'
+        for name, seconds in (("in", sound.fade_in), ("out", sound.fade_out))
+        if seconds is not None
+    )
+    return (
+        f'<audio {hf_id}id="{html.escape(sound.id)}" class="clip" data-start="{sound.at:g}"'
+        f' data-duration="{sound.seconds:g}" data-track-index="{sound.track}"'
+        f' src="{html.escape(sound.src)}" data-volume="{sound.volume:g}"{fades}></audio>\n'
+    )
 
 
 def blocks_of(slides: list[dict]) -> list[Block]:

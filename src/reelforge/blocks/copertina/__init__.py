@@ -2,7 +2,7 @@
 (assets/art.svg, if it has one), the presenter waving and the hook, on lime; in the reel the
 answer of the hook comes in one word at a time. Always the first."""
 
-from .. import Block, variable
+from .. import Block, Sound, variable
 
 # In the reel the cover always lasts 3 seconds, whatever the hook.
 SECONDS = 3
@@ -21,4 +21,6 @@ BLOCK = Block(
     ),
     poses=("greet",),
     seconds=lambda slide, post: SECONDS,
+    # The «pop» of the sticker.
+    sounds=(Sound("sfx-sticker", "assets/sfx/pop.mp3", 0.72, 0.7, 5, at=2.2, hf_id="hf-1tf1"),),
 )

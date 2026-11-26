@@ -13,7 +13,8 @@ marked by a comment (<!-- tag -->…<!-- /tag -->) and in the elements with data
 composition variables. A fixed text of the engine is a `{{text:<key>}}` placeholder, written in
 the project's content language (language.py). The root element has data-block with the block name,
 which binds its CSS (the engine puts it inside :where([data-block="…"])) and its reel.js
-(blocks.<name>) to the block.
+(blocks.<name>) to the block. The sounds of a block are data of its BLOCK (`sounds`, each a
+Sound), never tags of its fragments: the Scene Plan times them and the Renderer writes them.
 
 What belongs to the brand comes from the brand pack (reelforge/brand.py), never from the
 fragments: the brand slot at the top is `<!-- brand -->` (or the older `<!-- marchio -->`), which
@@ -155,6 +156,25 @@ def slot_html(slot: str, slide: dict, default: str = "") -> str:
 
 
 @dataclass(frozen=True)
+class Sound:
+    """A sound of a block or of a format: its id, its file (in the project), how long it lasts
+    and at which volume, in seconds and from 0 to 1, its track and when it starts, in seconds
+    from the start of its owner: its scene, for a block; the reel, for a format and for every
+    sound of the Scene Plan. The music fades in and out (`fade_in`, `fade_out`, in seconds);
+    `hf_id` is the id the HyperFrames app gave the element, kept so the projects do not change."""
+
+    id: str
+    src: str
+    seconds: float
+    volume: float
+    track: int
+    at: float = 0
+    fade_in: float | None = None
+    fade_out: float | None = None
+    hf_id: str | None = None
+
+
+@dataclass(frozen=True)
 class Block:
     """A block of the catalog: its rules, its measures and how a slide is written into its
     fragment. The HTML, CSS and JS parts live in the folder with its name."""
@@ -185,10 +205,12 @@ class Block:
     variables: tuple[dict, ...] = ()
     # In the reel: the roles of the presenter poses it always uses (presenter.roles of the brand
     # pack: `greet`, `celebrate`, …), how long its scene lasts (from the slide and the composed
-    # post) and when its effects play, if not at the time written in the fragment.
+    # post), its sounds and, by id, when those that follow the length of the scene play instead
+    # of at their offset.
     poses: tuple[str, ...] = ()
     seconds: Callable[[dict, Mapping], float] | None = None
-    sounds: Callable[[float], dict[str, float]] = lambda seconds: {}
+    sounds: tuple[Sound, ...] = ()
+    offsets: Callable[[float], Mapping[str, float]] = lambda seconds: {}
     # The folder of its parts: in reelforge/blocks/ for the engine ones, in the brand pack's
     # blocks folder for its own (the catalog sets it).
     folder: Path | None = None

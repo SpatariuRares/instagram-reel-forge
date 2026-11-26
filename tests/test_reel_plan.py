@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from reelforge import compose, models
+from reelforge.blocks import CATALOG
 from reelforge.voiceover import Voiceover
 
 # An explainer: the cover (3 s), a short point (4 s, the minimum), a long one (9 s, the maximum)
@@ -60,27 +61,59 @@ class ReelPlanTest(unittest.TestCase):
         self.assertEqual([cut.start for cut in reel.cuts], [2.75, 6.75, 15.75])
         # The wipe colours take turns, from the action one; each whoosh on the model's track.
         self.assertEqual([cut.colour for cut in reel.cuts], ["action", "accent", "action"])
-        self.assertEqual([cut.track for cut in reel.cuts], [11, 12, 13])
+        # Each with its whoosh, at the start of the wipe, on the model's track.
+        self.assertEqual(
+            [(cut.whoosh.id, cut.whoosh.at, cut.whoosh.track) for cut in reel.cuts],
+            [("whoosh-1", 2.75, 11), ("whoosh-2", 6.75, 12), ("whoosh-3", 15.75, 13)],
+        )
+        whoosh = reel.cuts[0].whoosh
+        self.assertEqual(
+            (whoosh.src, whoosh.seconds, whoosh.volume), ("assets/sfx/whoosh-short.mp3", 0.57, 0.8)
+        )
         voiced = plan(VOICEOVER)
         self.assertEqual([cut.start for cut in voiced.cuts], [2.25, 6, 9.55])
 
-    def test_the_music_lasts_as_the_reel_and_plays_under_the_voiceover(self) -> None:
+    def test_the_music_lasts_as_the_reel_and_plays_lower_under_the_voiceover(self) -> None:
         music = plan().music
-        # On the track of the explainer model, alone.
-        self.assertEqual((music.seconds, music.track, music.under_voiceover), (19, 4, False))
+        # From the start, on the track of the explainer model, alone, fading in and out.
+        self.assertEqual(
+            (music.src, music.at, music.seconds, music.track, music.volume),
+            ("assets/music.mp3", 0, 19, 4, 0.8),
+        )
+        self.assertEqual((music.fade_in, music.fade_out), (0.2, 1.2))
         music = plan(VOICEOVER).music
-        self.assertEqual((music.seconds, music.track, music.under_voiceover), (12.8, 4, True))
+        self.assertEqual((music.at, music.seconds, music.track, music.volume), (0, 12.8, 4, 0.3))
 
-    def test_a_sound_plays_at_its_offset_from_the_start_of_its_scene(self) -> None:
-        # «Who» lasts its minimum, 5 seconds: the pose sound halfway, at 2.05 from its start.
+    def test_the_sounds_of_a_block_play_at_their_offset_from_the_start_of_its_scene(self) -> None:
+        reel = plan()
+        # The sticker of the cover 2.2 seconds in; the «pop» of the closing of the test brand
+        # pack 0.4 seconds after its scene starts, at 16.
+        [sticker] = reel.scenes[0].sounds
+        self.assertEqual(
+            (sticker.id, sticker.src, sticker.at, sticker.seconds, sticker.volume, sticker.track),
+            ("sfx-sticker", "assets/sfx/pop.mp3", 2.2, 0.72, 0.7, 5),
+        )
+        self.assertEqual(reel.scenes[1].sounds, ())
+        [pop] = reel.scenes[3].sounds
+        self.assertEqual(
+            (pop.id, pop.at, pop.seconds, pop.volume, pop.track), ("sfx-end", 16.4, 0.72, 0.7, 6)
+        )
+
+    def test_a_block_can_move_a_sound_from_its_offset_by_the_length_of_its_scene(self) -> None:
+        # «Who» declares the pose sound 2.8 seconds in, but moves it halfway through its scene:
+        # lasting its minimum, 5 seconds, at 2.05 from its start.
+        self.assertEqual([sound.at for sound in CATALOG["chi"].sounds], [0.1, 2.8])
         post = {"name": "Lumen", "what": "Lampade."}
         scenes = [{"kind": "copertina"}, {"kind": "chi"}]
         who = compose.reel_plan(post, scenes, models.SPIEGAZIONE).scenes[1]
         self.assertEqual((who.start, who.seconds), (3, 5))
-        self.assertEqual(who.sounds, {"sfx-pose": 2.05})
-        self.assertEqual(who.sound_at("sfx-pose", 2.8), 5.05)
-        # A sound the block does not time plays at the offset written in its fragment.
-        self.assertEqual(who.sound_at("sfx-name", 0.1), 3.1)
+        self.assertEqual(
+            [
+                (sound.id, sound.at, sound.seconds, sound.volume, sound.track)
+                for sound in who.sounds
+            ],
+            [("sfx-name", 3.1, 2.1, 0.6, 6), ("sfx-pose", 5.05, 0.72, 0.6, 11)],
+        )
 
 
 if __name__ == "__main__":

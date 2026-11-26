@@ -37,7 +37,7 @@ The brand pack
     knowledge()          the project files the skills read ([knowledge]), by key, as paths
 
 The blocks and the models of the brand pack (the same contract as the engine ones)
-    Block, Check, Fill, variable, standard_fill, CATALOG, Model
+    Block, Check, Fill, Sound, variable, standard_fill, CATALOG, Model
     caption_problems, slide_themes, by_source, hook_text, hook_size, reading_scene
 
 The command line (cli.py), which the project extends with its own commands
@@ -47,7 +47,7 @@ The command line (cli.py), which the project extends with its own commands
     checked(name, content)       `check`: the rules of the post, and the line to print
 """
 
-from reelforge.blocks import CATALOG, Block, Check, Fill, standard_fill, variable
+from reelforge.blocks import CATALOG, Block, Check, Fill, Sound, standard_fill, variable
 
 from . import brand as _brand
 from . import brand_texts as _brand_texts
@@ -96,6 +96,7 @@ __all__ = [
     "ConfigError",
     "Fill",
     "Model",
+    "Sound",
     "StateError",
     "approve",
     "base",

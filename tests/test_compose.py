@@ -2,9 +2,12 @@
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from reelforge import compose, content, models
+from reelforge.blocks import CATALOG
+from reelforge.paths import FORMATS
 
 from .examples import FIGURE
 
@@ -229,6 +232,32 @@ class ExplainReelTest(unittest.TestCase):
         self.assertNotIn("Un pezzo dell'azienda", source)
         # The script of each block, only once.
         self.assertEqual(source.count("blocks.punto = "), 1)
+
+
+class ReelSoundsTest(unittest.TestCase):
+    """The sounds are data of the Scene Plan: the writer makes their clips."""
+
+    def test_the_templates_of_the_reel_declare_no_sound(self) -> None:
+        # The engine blocks, those of the test brand pack and the page and the cut of the reel.
+        folders = [FORMATS / "reel", *(block.folder for block in CATALOG.values())]
+        for path in sorted(path for folder in folders for path in folder.glob("*.html")):
+            self.assertNotIn("<audio", path.read_text(), path)
+
+    def test_the_writer_puts_each_sound_of_the_plan_at_its_time_and_volume(self) -> None:
+        post = explainer()
+        model = models.model_of(post)
+        plan = compose.reel_plan(post, model.reel(post), model)
+        cover = plan.scenes[0]
+        sticker = replace(cover.sounds[0], at=1.5, volume=0.5)
+        plan = replace(plan, scenes=(replace(cover, sounds=(sticker,)), *plan.scenes[1:]))
+        with tempfile.TemporaryDirectory() as tmp:
+            compose.write_reel(Path(tmp), post, plan)
+            source = (Path(tmp) / "index.html").read_text()
+        self.assertRegex(
+            source, r'<audio [^>]*id="sfx-sticker"[^>]*data-start="1.5"[^>]*data-volume="0.5"'
+        )
+        self.assertRegex(source, r'<audio [^>]*id="sfx-end"[^>]*data-start="3.4"')
+        self.assertRegex(source, r'<audio [^>]*id="whoosh-1"[^>]*data-start="2.75"')
 
 
 if __name__ == "__main__":
