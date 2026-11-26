@@ -88,7 +88,7 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
             drawer.carousel(project, post, compose.carousel_plan(slides))
         else:
             voiceover.place(project, spoken)
-            plan = compose.reel_plan(post, slides, model, spoken)
+            plan = compose.reel_plan(post, slides, spoken)
             drawer.reel(project, post, plan)
             music(project, cf, math.ceil(plan.seconds))
         print(project)

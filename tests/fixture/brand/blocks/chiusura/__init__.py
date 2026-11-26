@@ -12,5 +12,5 @@ BLOCK = Block(
     poses=("celebrate",),
     seconds=lambda slide, post: SECONDS,
     # The «pop» of the closing.
-    sounds=(Sound("sfx-end", "assets/sfx/pop.mp3", 0.72, 0.7, 6, at=0.4, hf_id="hf-lrfg"),),
+    sounds=(Sound("sfx-end", "assets/sfx/pop.mp3", 0.72, 0.7, at=0.4),),
 )

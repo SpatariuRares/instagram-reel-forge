@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+from dataclasses import dataclass
 from pathlib import Path
 
 from reelforge.blocks import CATALOG, Block, Fill, Sound
@@ -18,6 +19,7 @@ from reelforge.blocks import CATALOG, Block, Fill, Sound
 from . import brand
 from .compose import CarouselPlan, CarouselSlide, ReelPlan
 from .language import localized
+from .models import SPIEGAZIONE, model_of
 from .paths import FORMATS
 from .presenter import staged
 from .voiceover import ASSET
@@ -35,6 +37,14 @@ ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
 CUT = FORMATS / "reel/cut.html"
+# The tracks of the sounds of the reel format: HyperFrames mixes the sounds in page order, which
+# the writer sets by track, and another order changes the audio. The music of the explainer
+# plays after the whooshes of its cuts, that of the other models with them; the sounds of a block
+# have their tracks in its reel.json (mixing), the Voiceover one above all the others.
+MUSIC_TRACK = CUT_TRACK = 3
+MUSIC_TRACKS = {SPIEGAZIONE.name: 4}
+# The ids the HyperFrames app gave the music and the whoosh, kept so the projects do not change.
+MUSIC_ID, WHOOSH_ID = "hf-o2hm", "hf-9x5y"
 # Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
 STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
 # Where the @font-face rules and the logo of the brand pack go in the page.
@@ -112,31 +122,58 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
             .replace('data-start="0"', f'data-start="{cut.start:g}"')
             .replace("--color-action", f"--color-{cut.colour}")
         )
-    sounds = [
-        plan.music,
-        *(sound for scene in plan.scenes for sound in scene.sounds),
-        *(cut.whoosh for cut in plan.cuts),
+    music = Clip(plan.music, MUSIC_TRACKS.get(model_of(post).name, MUSIC_TRACK), MUSIC_ID)
+    clips = [
+        music,
+        *(
+            Clip(sound, *mixing(CATALOG[scene.block], sound))
+            for scene in plan.scenes
+            for sound in scene.sounds
+        ),
+        *(Clip(cut.whoosh, CUT_TRACK, WHOOSH_ID) for cut in plan.cuts),
     ]
     if plan.voiceover:
         tracks = [
             *(int(n) for n in TRACK.findall("".join([page, *parts]))),
-            *(s.track for s in sounds),
+            *(c.track for c in clips),
         ]
         seconds = round(plan.voiceover.seconds, 2)
-        sounds.append(Sound("voiceover", ASSET, seconds, 1, 1 + max(tracks)))
-    sounds.sort(key=lambda sound: sound.track)
+        clips.append(Clip(Sound("voiceover", ASSET, seconds, 1), 1 + max(tracks)))
+    clips.sort(key=lambda c: c.track)
     # The music keeps the indentation it had in the page, so the projects do not change.
-    clips = [("      " if sound is plan.music else "") + clip(sound) for sound in sounds]
-    source = assemble("reel", used, parts + clips, page)
+    audio = [("      " if c is music else "") + clip(c) for c in clips]
+    source = assemble("reel", used, parts + audio, page)
     source = ROOT_DURATION.sub(
         lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
     )
     (project / "index.html").write_text(source)
 
 
-def clip(sound: Sound) -> str:
+@dataclass(frozen=True)
+class Clip:
+    """A sound of the Scene Plan as HyperFrames mixes it: on its track and, if it has one, with
+    the id the HyperFrames app gave its element."""
+
+    sound: Sound
+    track: int
+    hf_id: str | None = None
+
+
+def mixing(block: Block, sound: Sound) -> tuple[int, str | None]:
+    """The track and the element id of a sound of `block`, from the reel.json of the block:
+    `{"sounds": {"<id>": {"track": 5, "hf_id": "hf-1tf1"}}}`, the id optional. Stops if the sound
+    has no track there."""
+    file = block.folder / "reel.json"
+    found = json.loads(block.part("reel", "json") or "{}").get("sounds", {}).get(sound.id)
+    if not isinstance(found, dict) or not isinstance(found.get("track"), int):
+        sys.exit(f"{file}: the sound «{sound.id}» has no HyperFrames track (sounds.<id>.track)")
+    return found["track"], found.get("hf_id")
+
+
+def clip(mixed: Clip) -> str:
     """A sound of the Scene Plan as a HyperFrames clip: an <audio> at its time, on its track."""
-    hf_id = f'data-hf-id="{sound.hf_id}" ' if sound.hf_id else ""
+    sound = mixed.sound
+    hf_id = f'data-hf-id="{mixed.hf_id}" ' if mixed.hf_id else ""
     fades = "".join(
         f' data-fade-{name}="{seconds:g}"'
         for name, seconds in (("in", sound.fade_in), ("out", sound.fade_out))
@@ -144,7 +181,7 @@ def clip(sound: Sound) -> str:
     )
     return (
         f'<audio {hf_id}id="{html.escape(sound.id)}" class="clip" data-start="{sound.at:g}"'
-        f' data-duration="{sound.seconds:g}" data-track-index="{sound.track}"'
+        f' data-duration="{sound.seconds:g}" data-track-index="{mixed.track}"'
         f' src="{html.escape(sound.src)}" data-volume="{sound.volume:g}"{fades}></audio>\n'
     )
 

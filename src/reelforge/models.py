@@ -41,10 +41,6 @@ class Model:
     compose: Callable[[str, Path, dict], dict]
     # The blocks the slides of copy.json can pick, in the order of the messages.
     kinds: tuple[str, ...] = ()
-    # The tracks of the music and of the whoosh of each cut: HyperFrames mixes the sounds in
-    # page order, which the engine sets by track, and another order changes the audio.
-    music_track: int = 3
-    cut_track: Callable[[int], int] = lambda n: 3
 
     def reel_seconds(self, post: dict) -> float:
         """How long the reel lasts: the sum of its scenes."""
@@ -89,7 +85,6 @@ SPIEGAZIONE = Model(
     reel=explained,
     compose=_explainer,
     kinds=(POINT, "immagine"),
-    music_track=4,
 )
 
 

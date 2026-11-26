@@ -77,7 +77,7 @@ class FakeRendererTest(unittest.TestCase):
             FakeRenderer.calls,
             [
                 ("carousel", folder / "carousel", compose.carousel_plan(model.carousel(post))),
-                ("reel", folder / "reel", compose.reel_plan(post, model.reel(post), model)),
+                ("reel", folder / "reel", compose.reel_plan(post, model.reel(post))),
             ],
         )
         # The projects hold what the Renderer wrote, and nothing of HyperFrames.

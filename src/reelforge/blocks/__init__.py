@@ -158,26 +158,25 @@ def slot_html(slot: str, slide: dict, default: str = "") -> str:
 @dataclass(frozen=True)
 class Sound:
     """A sound of a block or of a format: its id, its file (in the project), how long it lasts
-    and at which volume, in seconds and from 0 to 1, its track and when it starts, in seconds
-    from the start of its owner: its scene, for a block; the reel, for a format and for every
-    sound of the Scene Plan. The music fades in and out (`fade_in`, `fade_out`, in seconds);
-    `hf_id` is the id the HyperFrames app gave the element, kept so the projects do not change."""
+    and at which volume, in seconds and from 0 to 1, and when it starts, in seconds from the start
+    of its owner: its scene, for a block; the reel, for a format and for every sound of the Scene
+    Plan. The music fades in and out (`fade_in`, `fade_out`, in seconds). How a Renderer mixes it
+    (the HyperFrames track) is in the block's parts for that Renderer (hyperframes.py)."""
 
     id: str
     src: str
     seconds: float
     volume: float
-    track: int
     at: float = 0
     fade_in: float | None = None
     fade_out: float | None = None
-    hf_id: str | None = None
 
 
 @dataclass(frozen=True)
 class Block:
     """A block of the catalog: its rules, its measures and how a slide is written into its
-    fragment. The HTML, CSS and JS parts live in the folder with its name."""
+    fragment. The HTML, CSS and JS parts live in the folder with its name, with reel.json, the
+    HyperFrames tracks of its sounds."""
 
     name: str
     # The background: fixed (`theme`) or, if it is a choice, the first of the preferred ones

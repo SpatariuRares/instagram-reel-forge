@@ -22,5 +22,5 @@ BLOCK = Block(
     poses=("greet",),
     seconds=lambda slide, post: SECONDS,
     # The «pop» of the sticker.
-    sounds=(Sound("sfx-sticker", "assets/sfx/pop.mp3", 0.72, 0.7, 5, at=2.2, hf_id="hf-1tf1"),),
+    sounds=(Sound("sfx-sticker", "assets/sfx/pop.mp3", 0.72, 0.7, at=2.2),),
 )

@@ -1,13 +1,14 @@
 """A post in its formats, written by HyperFrames from its Scene Plans: the carousel slides and the
 reel scenes from the blocks."""
 
+import re
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
 
 from reelforge import compose, content, hyperframes, models
-from reelforge.blocks import CATALOG
+from reelforge.blocks import CATALOG, Sound
 from reelforge.paths import FORMATS
 
 from .examples import FIGURE
@@ -30,7 +31,7 @@ def reel(post: dict) -> tuple[float, str]:
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         model = models.model_of(post)
-        plan = compose.reel_plan(post, model.reel(post), model)
+        plan = compose.reel_plan(post, model.reel(post))
         hyperframes.write_reel(project, post, plan)
         return plan.seconds, (project / "index.html").read_text()
 
@@ -249,7 +250,7 @@ class ReelSoundsTest(unittest.TestCase):
     def test_the_writer_puts_each_sound_of_the_plan_at_its_time_and_volume(self) -> None:
         post = explainer()
         model = models.model_of(post)
-        plan = compose.reel_plan(post, model.reel(post), model)
+        plan = compose.reel_plan(post, model.reel(post))
         cover = plan.scenes[0]
         sticker = replace(cover.sounds[0], at=1.5, volume=0.5)
         plan = replace(plan, scenes=(replace(cover, sounds=(sticker,)), *plan.scenes[1:]))
@@ -261,6 +262,34 @@ class ReelSoundsTest(unittest.TestCase):
         )
         self.assertRegex(source, r'<audio [^>]*id="sfx-end"[^>]*data-start="3.4"')
         self.assertRegex(source, r'<audio [^>]*id="whoosh-1"[^>]*data-start="2.75"')
+
+    def test_the_writer_mixes_on_the_hyperframes_tracks_in_their_order(self) -> None:
+        # The explainer: the whoosh of the cut, then its music, then the sticker of the cover
+        # and the «pop» of the closing of the test brand pack, each with its element id.
+        _, source = reel(explainer())
+        clips = re.findall(
+            r'<audio (?:data-hf-id="([^"]+)" )?id="([^"]+)"[^>]*index="(\d+)"', source
+        )
+        self.assertEqual(
+            clips,
+            [
+                ("hf-9x5y", "whoosh-1", "3"),
+                ("hf-o2hm", "bgm", "4"),
+                ("hf-1tf1", "sfx-sticker", "5"),
+                ("hf-lrfg", "sfx-end", "6"),
+            ],
+        )
+
+    def test_a_block_sound_without_its_hyperframes_track_stops_naming_the_file(self) -> None:
+        post = explainer()
+        plan = compose.reel_plan(post, models.model_of(post).reel(post))
+        cover = plan.scenes[0]
+        new = Sound("sfx-new", "assets/sfx/pop.mp3", 0.72, 0.7)
+        plan = replace(plan, scenes=(replace(cover, sounds=(new,)), *plan.scenes[1:]))
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as stop:
+            hyperframes.write_reel(Path(tmp), post, plan)
+        self.assertIn(str(CATALOG["copertina"].folder / "reel.json"), str(stop.exception))
+        self.assertIn("«sfx-new»", str(stop.exception))
 
 
 if __name__ == "__main__":

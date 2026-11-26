@@ -7,15 +7,14 @@ from dataclasses import dataclass, replace
 
 from reelforge.blocks import CATALOG, Sound
 
-from .models import Model
 from .rules import WIPE
 from .voiceover import Voiceover
 
 # The sounds of the reel format: the music (the engine picks it from the brand pack tracks, as
 # long as the reel), lower under a Voiceover, and the whoosh of each cut.
-MUSIC = Sound("bgm", "assets/music.mp3", 0, 0.8, 3, fade_in=0.2, fade_out=1.2, hf_id="hf-o2hm")
+MUSIC = Sound("bgm", "assets/music.mp3", 0, 0.8, fade_in=0.2, fade_out=1.2)
 UNDER_VOICEOVER = 0.3
-WHOOSH = Sound("whoosh", "assets/sfx/whoosh-short.mp3", 0.57, 0.8, 3, hf_id="hf-9x5y")
+WHOOSH = Sound("whoosh", "assets/sfx/whoosh-short.mp3", 0.57, 0.8)
 
 
 # How long a slide of the carousel lasts: one second each.
@@ -101,18 +100,15 @@ class ReelPlan:
     seconds: float
 
 
-def reel_plan(
-    post: dict, scenes: list[dict], model: Model, voiceover: Voiceover | None = None
-) -> ReelPlan:
+def reel_plan(post: dict, scenes: list[dict], voiceover: Voiceover | None = None) -> ReelPlan:
     """The Scene Plan of the reel: the scenes one after the other, each as long as its block
     says. With a `voiceover`, one script block per scene: each voiced scene lasts until the next
     script block starts, the last one until the voiceover ends; the scenes after it keep the
     length of their block (voiceover.found sees that the script blocks are not more than the
     scenes). The sounds of each block at their offset from the start of its scene, or where the
     block moves them for the length of the scene. A cut at the start of each scene after the
-    first, its wipe centred on the change, its colour in turn and its whoosh with the wipe, on
-    the track of the model; the music as long as the reel, on its track, lower under a
-    Voiceover."""
+    first, its wipe centred on the change, its colour in turn and its whoosh with the wipe; the
+    music as long as the reel, lower under a Voiceover."""
     voiced_ends = voiceover.scene_ends() if voiceover else ()
     planned, at = [], 0
     for n, scene in enumerate(scenes):
@@ -129,8 +125,8 @@ def reel_plan(
     cuts = []
     for n, scene in enumerate(planned[1:], start=1):
         start = round(scene.start - WIPE / 2, 2)
-        whoosh = replace(WHOOSH, id=f"whoosh-{n}", at=start, track=model.cut_track(n))
+        whoosh = replace(WHOOSH, id=f"whoosh-{n}", at=start)
         cuts.append(ReelCut(start, "accent" if n % 2 == 0 else "action", whoosh))
     volume = UNDER_VOICEOVER if voiceover else MUSIC.volume
-    music = replace(MUSIC, seconds=at, track=model.music_track, volume=volume)
+    music = replace(MUSIC, seconds=at, volume=volume)
     return ReelPlan(tuple(planned), tuple(cuts), music, voiceover, at)
