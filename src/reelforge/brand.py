@@ -50,14 +50,14 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     swipe = "content/swipe.md"           # (KNOWLEDGE lists the known keys; others are allowed)
 
     [preset]                             # optional: the Page Type Preset fields to override
-    model = "card"                       # any field of page_types.Preset; a list replaces the
+    model = "card"                       # a field of page_types.OVERRIDABLE; a list replaces the
     critiques = ["copywriter", "director"]  # whole engine list
 
 The `[preset]` table tunes the Page Type Preset of `[page] type` to the account: each field it
 sets replaces the engine one, and the others keep the engine value. It is read with
 reelforge.toml (config.py), so `reelforge info --json` gives the merged preset as `page.preset`;
-a field the preset does not have, or a value of the wrong kind, stops every command with one line
-naming it.
+a field it cannot override (the description and the post type, read only by init), or a value of
+the wrong kind, stops every command with one line naming it.
 
 The `[knowledge]` table is the calibration of the skills of the plugin: what belongs to the
 project (the lessons from its numbers, the hooks to try, the niche, the voice of the presenter)

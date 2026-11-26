@@ -93,7 +93,7 @@ line naming the accepted ones. Without `page.formats` the preset's formats apply
 wins. `init` takes its default formats, post type and model from the preset, and
 `reelforge init --help` lists the page types with their description. `reelforge info --json`
 gives the resolved preset as `page.preset`: the skills read what to run from there. The brand
-pack can override any field of the preset with its `[preset]` table (see
+pack can override the fields of the preset that steer the skills with its `[preset]` table (see
 [The brand pack](#the-brand-pack)).
 
 A meme post has `"format": "meme"` in its `copy.json`, with `name`, `setup`, `hook` (the
@@ -173,11 +173,12 @@ the two fonts, `display` and `body`) and `[texts]`; the others are optional: `[p
 `[facts]`, `[knowledge]` (see [For skills](#for-skills)), `[preset]`. A brand pack without
 `[cover]` gets an empty cover art.
 
-`[preset]` tunes the Page Type Preset to the account without forking the Engine. It can set any
-field of the preset (`description`, `model`, `post_type`, `formats`, `critiques`, `copy_rules`,
-`metric`, see [What a page type switches](#what-a-page-type-switches)). A field it sets replaces
-the Engine value, and a list replaces the whole list. Every field it leaves out keeps the Engine
-value:
+`[preset]` tunes the Page Type Preset to the account without forking the Engine. It can set
+`model`, `formats`, `critiques`, `copy_rules` and `metric` (see
+[What a page type switches](#what-a-page-type-switches)). A field it sets replaces the Engine
+value, and a list replaces the whole list. Every field it leaves out keeps the Engine value. The
+`description` and the `post_type` are not among them: only `init` reads them, before the brand
+pack exists, so they stay the Engine's:
 
 ```toml
 [preset]
@@ -187,11 +188,12 @@ metric = "shares"
 ```
 
 `reelforge info --json` gives the merged preset as `page.preset`, so no skill merges anything
-itself. A field the preset does not have, or a value of the wrong kind, stops every command
-with one line naming it:
+itself. The preset's `model` is the model of a post without `format` in its `copy.json`, unless
+the brand pack has a `[models] default`, which wins. A field `[preset]` cannot override, or a
+value of the wrong kind, stops every command with one line naming it:
 
 ```text
-/home/me/my-page/brand/brand.toml: preset.metrics is not a field of the Page Type Preset, which has description, model, post_type, formats, critiques, copy_rules, metric
+/home/me/my-page/brand/brand.toml: preset.metrics is not a field of the Page Type Preset a brand pack overrides, which are model, formats, critiques, copy_rules, metric
 ``` A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
 `__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`
 (`carousel.html`, `reel.html`, CSS and JS, and `reel.json` with the tracks of its sounds), with

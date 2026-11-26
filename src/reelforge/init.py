@@ -60,7 +60,6 @@ from . import brand, brand_texts, config, page_types
 from .brand import FONT_ROLES, KNOWLEDGE
 from .config import (
     FILE,
-    FORMATS,
     IMAGE_SETTINGS,
     KIND_TERMS,
     PROVIDER_SETTINGS,
@@ -72,6 +71,7 @@ from .config import (
     voice_file_section,
 )
 from .language import LANGUAGES
+from .page_types import FORMATS
 from .texts import HASHTAG
 
 FOLDERS = {"content": "content", "renders": "out", "examples": "examples", "brand": "brand"}
@@ -374,12 +374,7 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
         )
     preset = page_types.resolved(page_type)
     formats = answers.get("formats", list(preset.formats))
-    if (
-        not isinstance(formats, list)
-        or not formats
-        or any(f not in FORMATS for f in formats)
-        or len(set(formats)) != len(formats)
-    ):
+    if not page_types.known_formats(formats):
         raise InitError(f"formats is a list without repeats among {', '.join(FORMATS)}")
     post_types = _post_types(
         answers.get("post_types", {preset.post_type: {"model": preset.model}}), preset.model

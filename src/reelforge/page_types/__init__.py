@@ -11,8 +11,9 @@ branch in the code.
     copy_rules = ["The hook …"]    # the copy rules of the page type, for the copywriter
     metric = "saves"               # the main metric: what the page cares about
 
-The brand pack can override any of these fields with the `[preset]` table of brand.toml: a field
-it sets replaces the engine one (a list the whole list), the others keep the engine value. The
+The brand pack can override these fields, but for the description and the post type that only
+init reads, with the `[preset]` table of brand.toml: a field it sets replaces the engine one (a
+list the whole list), the others keep the engine value. The
 project resolves its preset once, engine preset and override, when reelforge.toml is loaded
 (config.py), and `reelforge info --json` gives it to the skills as `page.preset`. The files are
 read on first use, never on import.
@@ -27,6 +28,12 @@ from pathlib import Path
 FOLDER = Path(__file__).parent
 # The page type of a project that does not choose one (init).
 DEFAULT = "educational"
+# The formats a page can produce (`page.formats`, and the `formats` of a preset): the reel, the
+# carousel and the single image.
+FORMATS = ("reel", "carousel", "image")
+# The fields the [preset] table of a brand pack can override. The description and the post type
+# are read by init, before the brand pack exists: an override of them would change nothing.
+OVERRIDABLE = ("model", "formats", "critiques", "copy_rules", "metric")
 
 
 @dataclass(frozen=True)
@@ -62,23 +69,41 @@ def names() -> tuple[str, ...]:
     return tuple(presets())
 
 
+def known_formats(formats: object) -> bool:
+    """Whether `formats` is a list of FORMATS, not empty and without repeats."""
+    return (
+        isinstance(formats, list)
+        and bool(formats)
+        and all(f in FORMATS for f in formats)
+        and len(set(formats)) == len(formats)
+    )
+
+
 def resolved(page_type: str, override: object = None) -> Preset:
     """The preset of `page_type`, one of names(), with the fields of `override` (the [preset]
     table of the brand pack, as written) in place of the engine ones, a list replacing the whole
-    list: the one place a project's preset comes from. A field the preset does not have, or a
-    value of the wrong kind, is a ValueError that names it."""
+    list: the one place a project's preset comes from, and the one place its override is checked.
+    A field the brand pack cannot override (OVERRIDABLE), or a value of the wrong kind, is a
+    ValueError that names it."""
     if override is None:
         override = {}
     if not isinstance(override, Mapping):
         raise ValueError("preset is a table of the Page Type Preset fields to override")
-    kinds = {field.name: field.type for field in fields(Preset)}
+    kinds = {field.name: field.type for field in fields(Preset) if field.name in OVERRIDABLE}
     changes = {}
     for key, value in override.items():
         if key not in kinds:
             raise ValueError(
-                f"preset.{key} is not a field of the Page Type Preset, which has {', '.join(kinds)}"
+                f"preset.{key} is not a field of the Page Type Preset a brand pack overrides, "
+                f"which are {', '.join(kinds)}"
             )
-        if kinds[key] is str:
+        if key == "formats":
+            if not known_formats(value):
+                raise ValueError(
+                    f"preset.formats is a list without repeats among {', '.join(FORMATS)}"
+                )
+            changes[key] = tuple(value)
+        elif kinds[key] is str:
             if not _filled(value):
                 raise ValueError(f"preset.{key} is a non-empty string")
             changes[key] = value

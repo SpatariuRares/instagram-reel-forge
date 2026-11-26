@@ -61,9 +61,29 @@ class PresetOverrideTest(Project):
         self.assertEqual(done.stdout, "")
         self.assertEqual(
             done.stderr,
-            f"{self.brand_file}: preset.metrics is not a field of the Page Type Preset, which has "
-            "description, model, post_type, formats, critiques, copy_rules, metric\n",
+            f"{self.brand_file}: preset.metrics is not a field of the Page Type Preset a brand "
+            "pack overrides, which are model, formats, critiques, copy_rules, metric\n",
         )
+
+    def test_the_fields_init_reads_are_unknown_to_the_override(self) -> None:
+        # init resolves the preset before the brand pack exists: overriding them does nothing.
+        pack = self.brand_file.read_text()
+        for table, key in {
+            'description = "Jokes."\n': "description",
+            'post_type = "joke"\n': "post_type",
+        }.items():
+            with self.subTest(key=key):
+                self.brand_file.write_text(pack)
+                self.override(table)
+                done = self.reelforge("info", "--json")
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(done.stdout, "")
+                self.assertEqual(
+                    done.stderr,
+                    f"{self.brand_file}: preset.{key} is not a field of the Page Type Preset a "
+                    "brand pack overrides, which are model, formats, critiques, copy_rules, "
+                    "metric\n",
+                )
 
     def test_a_value_of_the_wrong_kind_stops_with_a_config_error_naming_the_field(self) -> None:
         pack = self.brand_file.read_text()

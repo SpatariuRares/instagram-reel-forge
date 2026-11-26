@@ -36,7 +36,8 @@ voice = "voice.md"
 niche = "brand/knowledge/niche.md"
 
 # Without [preset], the page type keeps the Engine's Page Type Preset. A brand pack can override
-# any of its fields here (each one replaces the Engine value; the others stay), for example:
+# its model, formats, critiques, copy_rules and metric here (each one replaces the Engine value;
+# the others stay), for example:
 # [preset]
 # critiques = ["copywriter", "substance", "director", "reel-critic"]
 # metric = "shares"
