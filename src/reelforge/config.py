@@ -39,13 +39,16 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     key_env = "IMAGES_API_KEY"     # the name of the variable with the key, never the key
     size = "1024x1024"             # optional: without it the server picks
 
+    [checks]                       # optional: project check commands run by `reelforge check`
+    commands = [["python3", "check.py"]]  # run from the project root with the post id appended
+
 `python_path` lists the folders where the Python modules the brand pack names live (`[cover] art`
 and `[texts] rules` of brand.toml): they go in front of `sys.path`, in the order given, before the
 brand pack is loaded, so a plain `uv tool install` of the engine imports them. Only the folders
 listed: the brand pack folder is not added on its own. A folder that does not exist stops with
 `ConfigError`; without `python_path` the modules must be importable by the interpreter already.
 
-The post types and the Providers are the only optional tables. Without post types no type is
+The post types, the Providers and `[checks]` are the optional tables. Without post types no type is
 declared and `reelforge facts` says so. Without [providers], or without one of its kinds, the
 kind takes its default, the values above; an unknown kind or name stops with the accepted ones.
 `reelforge provider set <kind> <name>` changes one without editing the file by hand (provider.py).
@@ -223,6 +226,8 @@ class Config:
     image_settings: ImageSettings | None = None
     # The folders of the brand pack modules, in front of sys.path in this order (python_path).
     python_path: tuple[Path, ...] = ()
+    # The project check commands run by `reelforge check` after the engine rules pass.
+    checks: tuple[tuple[str, ...], ...] = ()
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -320,6 +325,7 @@ def parse(file: Path, content: str) -> Config:
         providers=providers,
         image_settings=_image_settings(file, data.get("images"), providers["images"]),
         python_path=_python_path(file, data.get("python_path")),
+        checks=_checks(file, data.get("checks")),
     )
 
 
@@ -446,6 +452,38 @@ def _post_types(file: Path, table: object) -> dict[str, PostType]:
             )
         types[key] = PostType(model, tuple(command) if command is not None else None)
     return types
+
+
+def _checks(file: Path, table: object) -> tuple[tuple[str, ...], ...]:
+    """The project check commands of [checks], each a non-empty list of non-empty strings."""
+    if table is None:
+        return ()
+    if not isinstance(table, dict):
+        raise ConfigError(f"{file}: checks is a table with commands, a list of check commands")
+    for key in table:
+        if key != "commands":
+            raise ConfigError(f"{file}: checks.{key} is not a key of [checks] (only commands)")
+    commands = table.get("commands")
+    if commands is None:
+        return ()
+    if not isinstance(commands, list):
+        raise ConfigError(
+            f"{file}: checks.commands (the project check commands) is a list of commands, each "
+            "a non-empty list of non-empty strings"
+        )
+    parsed: list[tuple[str, ...]] = []
+    for index, command in enumerate(commands):
+        if (
+            not isinstance(command, list)
+            or not command
+            or not all(_filled(part) for part in command)
+        ):
+            raise ConfigError(
+                f"{file}: checks.commands[{index}] is not a valid check command: each command is "
+                "a non-empty list of non-empty strings"
+            )
+        parsed.append(tuple(command))
+    return tuple(parsed)
 
 
 @cache

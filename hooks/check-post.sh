@@ -2,8 +2,8 @@
 # PostToolUse hook of the instagram-reel-forge plugin (#413). After a Write or Edit of a post's
 # copy.json or facts.json, `reelforge hook-check` runs `reelforge check` on that post when the
 # file is inside the content or examples folders of the project's reelforge.toml
-# (src/reelforge/hook.py). Exit 0 and silent otherwise; exit 2 with the broken rules on stderr, so
-# they go back to whoever wrote the text, agents included.
+# (src/reelforge/hook.py). Exit 0 and silent when valid or outside content, exit 0 with stderr
+# when extra project checks could not run, exit 2 with broken rules or failing checks on stderr.
 set -u
 input=$(cat)
 # Only payloads that edit a copy.json or facts.json reach reelforge.

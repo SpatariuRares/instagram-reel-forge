@@ -20,7 +20,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # model in <renders>/preview/<model>/
     reference               # rewrites folders.reference, the copy of the example projects the
                             # reference test compares them with
-    check <name>            # only the rules on copy.json and facts.json, without composing
+    check <name>            # the rules on copy.json and facts.json, without composing, then any
+                            # project checks declared in [checks] of reelforge.toml
     fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
     render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg and
                             # caption.txt; audio at the social level, stops if the reel is slow
@@ -40,7 +41,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     outfit <sheet> <name>   # (extra dependencies) from the 3×2 sheet the cut-out poses
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
-                            # the PostToolUse payload on stdin; exit 2 with the broken rules
+                            # the PostToolUse payload on stdin; exit 2 with broken rules or
+                            # failing checks, exit 0 with stderr if extra checks could not run
     --help, -h              # this list, from any folder; `<command> --help` too, except init
                             # and provider, which have their own
 
@@ -60,6 +62,7 @@ from pathlib import Path
 from . import (
     blocks,
     brand,
+    checks,
     hook,
     images,
     info,
@@ -126,9 +129,17 @@ def options(argv: list[str]) -> tuple[list[str], Path, Path]:
 
 
 def checked(cf: str, content: Path) -> str:
-    """`check`: the rules on copy.json and facts.json of the post, without composing the projects;
-    stops with the reason if they do not hold, otherwise the line to print."""
+    """`check`: the rules on copy.json and facts.json of the post, without composing the projects,
+    followed by any project check commands in [checks]; stops with the reason if any fail."""
     composed(cf, content)
+    config = project()
+    if config.checks:
+        report = checks.run(config.checks, cf, config.root)
+        if report.failures:
+            sys.exit(report.failure_message(cf))
+        if report.unavailable:
+            print(report.unavailable_message(cf), file=sys.stderr)
+            sys.exit(checks.UNAVAILABLE)
     return f"{cf}: the rules hold"
 
 
