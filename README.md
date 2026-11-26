@@ -70,8 +70,8 @@ The optional `[checks]` table declares project-specific check commands (`command
 non-empty string lists). After the engine rules pass, `reelforge check <post>` runs every
 command in order from the project root without a shell, with `<post>` appended. All declared
 commands always run: a non-zero exit counts as a failure (exit 1; the plugin hook blocks with
-exit 2), while a command that cannot start or finish within 30 seconds is reported on stderr
-without blocking the writer (exit 3 when no check failed; the plugin hook prints it on stderr and
+exit 2), while a command that cannot start or finish within the check timeout is reported on
+stderr without blocking the writer (exit 3 when no check failed; the plugin hook prints it on stderr and
 exits 0). When one check cannot start and another fails, both are reported and the failure still
 blocks.
 
@@ -254,7 +254,7 @@ reelforge init [answers…]     # a new project here, from the answers (see abov
 reelforge info [--json]       # the resolved project, for people or for skills
 reelforge provider            # each kind of work with its Provider and the known ones
 reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
-reelforge check <post>        # only the rules on copy.json and facts.json
+reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
 reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
 reelforge render <post>       # then reel.mp4, post-N.jpg and caption.txt
 reelforge render <post> reel|carousel|caption  # only that piece

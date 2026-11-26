@@ -256,6 +256,27 @@ class ChecksCliTest(unittest.TestCase):
         self.assertIn("no-such-reelforge-check-binary", mixed.stderr)
         self.assertIn("broken rule", mixed.stderr)
 
+    def test_multiple_timed_out_checks_share_the_total_budget(self) -> None:
+        self.add_post(self.root / "posts" / "to-review" / POST)
+        self.write_script("slow_a.py", "import time\ntime.sleep(5)\n")
+        self.write_script("slow_b.py", "import time\ntime.sleep(5)\n")
+        self.write_config([[sys.executable, "slow_a.py"], [sys.executable, "slow_b.py"]])
+        work_in(self, self.inside)
+        stderr = io.StringIO()
+        stdout = io.StringIO()
+        with (
+            mock.patch.object(checks, "TOTAL_TIMEOUT", 0.3),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            cli.main(["check", POST])
+        self.assertEqual(stop.exception.code, 3)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("slow_a.py", stderr.getvalue())
+        self.assertIn("slow_b.py", stderr.getvalue())
+        self.assertIn("did not finish in 0.15 s", stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 {
-  "description": "After a Write or Edit of a post's copy.json or facts.json, reelforge check on that post; broken rules go back to the writer.",
+  "description": "After a Write or Edit of a post's copy.json or facts.json, reelforge check on that post; broken rules and failing project checks block the writer, unstartable checks report without blocking.",
   "hooks": {
     "PostToolUse": [
       {

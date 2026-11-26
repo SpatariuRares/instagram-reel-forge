@@ -136,14 +136,9 @@ def checked(cf: str, content: Path) -> str:
     if config.checks:
         report = checks.run(config.checks, cf, config.root)
         if report.failures:
-            sys.exit(
-                "\n".join([f"{cf}: project checks failed:", *report.failures, *report.unavailable])
-            )
+            sys.exit(report.failure_message(cf))
         if report.unavailable:
-            print(
-                "\n".join([f"{cf}: project checks could not run:", *report.unavailable]),
-                file=sys.stderr,
-            )
+            print(report.unavailable_message(cf), file=sys.stderr)
             sys.exit(checks.UNAVAILABLE)
     return f"{cf}: the rules hold"
 

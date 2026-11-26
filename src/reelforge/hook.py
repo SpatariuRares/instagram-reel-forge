@@ -64,12 +64,6 @@ def post_of(file: Path, config: Config) -> tuple[str, bool] | None:
     return None
 
 
-def _output_lines(done: subprocess.CompletedProcess[str]) -> list[str]:
-    """The last LINES lines of stderr and stdout from `done`."""
-    parts = [part.strip() for part in (done.stderr, done.stdout) if part.strip()]
-    return "\n".join(parts).splitlines()[-LINES:]
-
-
 def run(payload: str, stderr: TextIO) -> int:
     """The hook on the PostToolUse `payload`: the exit code, with the reasons on `stderr`."""
     try:
@@ -116,7 +110,7 @@ def run(payload: str, stderr: TextIO) -> int:
         else f"{post}: {file} breaks the content rules (`{shown}`):"
     )
     print(header, file=stderr)
-    if output := _output_lines(done):
+    if output := checks.output_of(done).splitlines()[-LINES:]:
         print("\n".join(output), file=stderr)
     return SILENT if unavailable else BLOCKING
 
