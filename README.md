@@ -80,6 +80,16 @@ or in the main checkout of its git repository (so it works from a worktree), and
 printed: `reelforge info` shows the settings and the variable's name under
 `"provider_settings"`, never its value.
 
+The Renderer turns a post into its projects, its video and its images. The engine works out the
+Scene Plan of each format (the slides of the carousel, the scenes of the reel with their timing,
+cuts and sounds, the voiceover) and hands it to the Renderer of `providers.renderer`; the Renderer
+writes the projects in `<renders>/<post>/carousel/` and `<renders>/<post>/reel/`, checks them,
+renders the reel as MP4 and takes the slides as JPEG. The engine then brings the MP4 to the social
+level and checks its motion. `hyperframes`, the default and for now the only one, writes
+[HyperFrames](https://www.npmjs.com/package/hyperframes) projects from the pages in
+`src/reelforge/formats/` and the fragments of the blocks; how it mixes the sounds (their tracks)
+is its own, in the `reel.json` of each block with sounds (`{"sounds": {"<id>": {"track": 5}}}`).
+
 ### The content language
 
 `page.language` is required and has no default, so a project never gets posts in a language it
@@ -144,7 +154,7 @@ reelforge                     # the list of the commands
 reelforge init [answers…]     # a new project here, from the answers (see above)
 reelforge info [--json]       # the resolved project, for people or for skills
 reelforge check <post>        # only the rules on copy.json and facts.json
-reelforge fill <post>         # the HyperFrames projects in <renders>/<post>/
+reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
 reelforge render <post>       # then reel.mp4, post-N.jpg and caption.txt
 reelforge render <post> reel|carousel|caption  # only that piece
 reelforge sync                # the preview of the models from their examples, <renders>/preview/
@@ -166,9 +176,9 @@ The command names of the first release still work as aliases: `riferimento` (ref
 `meme`, `illustrazioni`), `espressioni` (expressions), the render pieces `carosello` and
 `didascalia`, and the option `--esempio` (`--example`).
 
-The render needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version that the scripts of
-the format's `package.json` pin (`hyperframes@<version>`), never the latest, and stops if the pin
-is missing. The reel goes to the social level (-15 LUFS, peak at most -1 dBTP) and the render
+The render with HyperFrames needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version
+that the scripts of the format's `package.json` pin (`hyperframes@<version>`), never the latest,
+and stops if the pin is missing. The reel goes to the social level (-15 LUFS, peak at most -1 dBTP) and the render
 stops if it stays off; a silent reel (no music in the brand pack and no voiceover, only the sound
 effects) is not brought to a level, only its peak is checked.
 
