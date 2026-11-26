@@ -11,8 +11,9 @@ other tables of the file (identity, style, presenter) are read by other modules.
     voice = "voice.md"                # voice and tone, relative to the brand pack, read by skills
     rules = ["package.module"]        # optional: the extra rules of the brand pack
 
-The extension point is `rules`: Python modules importable by the project (on its module path),
-each with one or both of these functions, called in order:
+The extension point is `rules`: Python modules importable by the project (on its module path, or in
+a folder of `python_path` in reelforge.toml), each with one or both of these functions, called in
+order:
 
     def hashtags(facts: dict, hashtags: list[str]) -> list[str]
         # the hashtags of the post, given its facts (facts.json) and those so far
@@ -33,6 +34,7 @@ from functools import cache
 from pathlib import Path
 from types import ModuleType
 
+from .brand import import_failure
 from .config import project as config
 from .texts import HASHTAG
 
@@ -109,7 +111,7 @@ def load(folder: Path) -> Texts:
         try:
             module = importlib.import_module(name)
         except ImportError as error:
-            raise fail("rules", f"«{name}», a module that cannot be imported ({error})") from error
+            raise fail("rules", import_failure(name, error)) from error
         if not any(hasattr(module, hook) for hook in HOOKS):
             raise fail("rules", f"«{name}», a module with neither {' nor '.join(HOOKS)}")
         rules.append(module)

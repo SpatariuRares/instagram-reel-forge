@@ -11,11 +11,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from reelforge import brand_texts, content, rules
+from reelforge import brand, brand_texts, content, rules
 from reelforge.brand_texts import BrandError
 from reelforge.texts import EMOJI
 
-from .examples import write_post
+from .examples import FAKE_TOML, importable, write_fake_brand, write_post
 
 # The fake brand pack: a recipe page, nothing of the test brand pack.
 FAKE = """\
@@ -132,6 +132,34 @@ class LoadTest(unittest.TestCase):
 
     def test_a_rule_module_that_does_not_load_stops_with_its_name(self) -> None:
         self.assertIn("nessunmodulo", self.error(FAKE + 'rules = ["nessunmodulo"]\n'))
+
+    def test_a_rule_module_that_cannot_be_imported_reads_like_the_cover_art_one(self) -> None:
+        """The same message whichever key fails: the module, the original error, the folders
+        searched (python_path first) and the hint, for texts.rules as for cover.art."""
+        modules = self.tmp / "moduli"
+        importable(self, modules, "nessunmodulo")
+        importable(self, modules, "regole_rotte", "import dipendenza_che_manca\n")
+        root = self.tmp / "progetto"
+        art = write_fake_brand(root)
+        for name in ("nessunmodulo", "regole_rotte"):
+            with self.subTest(name):
+                rules_error = self.error(FAKE + f'rules = ["{name}"]\n')
+                (art / "brand.toml").write_text(FAKE_TOML + f'[cover]\nart = "{name}"\n')
+                with self.assertRaises(brand.BrandError) as raised:
+                    brand.load(art, root)
+                art_error = str(raised.exception)
+                self.assertEqual(
+                    rules_error.partition(" texts.rules is ")[2],
+                    art_error.partition(" cover.art is ")[2],
+                )
+                self.assertIn(f"folders searched: {modules}, ", rules_error)
+
+    def test_an_error_raised_inside_a_rule_module_still_shows(self) -> None:
+        importable(
+            self, self.tmp / "moduli", "regole_guaste", 'raise RuntimeError("la regola si rompe")\n'
+        )
+        with self.assertRaisesRegex(RuntimeError, "la regola si rompe"):
+            brand_texts.load(fake_pack(self.tmp, FAKE + 'rules = ["regole_guaste"]\n'))
 
 
 if __name__ == "__main__":

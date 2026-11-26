@@ -87,10 +87,11 @@ def run(payload: str, stderr: TextIO) -> int:
     if found is None:
         return SILENT
     post, example = found
-    command = [sys.executable, "-m", "reelforge", "check", post]
+    # -P: the project root, where the check runs, is not on the module path, as for the command.
+    command = [sys.executable, "-P", "-m", "reelforge", "check", post]
     if example:
         command.append("--example")
-    shown = "reelforge check " + " ".join(command[4:])
+    shown = " ".join(command[3:])
     try:
         done = subprocess.run(
             command, cwd=config.root, capture_output=True, text=True, timeout=TIMEOUT

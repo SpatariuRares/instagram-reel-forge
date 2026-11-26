@@ -108,5 +108,13 @@ the skills of the plugin read: `voice`, `lessons`, `swipe`, `niche`, `hook_examp
 README, "For skills", says which skill reads each). None is required: a skill without its file
 says so and goes on; the user uncomments a line once they write that file.
 
+The brand pack skeleton names no Python modules, so init writes no `python_path`. A project needs
+it when its brand pack names modules of its own: `[cover] art` (a module with `art()`) or
+`[texts] rules` in `brand.toml`. The engine imports them, and with a plain `uv tool install` it
+does not find them: the user adds their folders, relative to the project root, at the top of
+`reelforge.toml`, for example `python_path = ["social"]` for `social/auxio/cover.py`, the module
+`auxio.cover`. If a module still cannot be imported, the command names it, the folders searched
+and the original error.
+
 The next step is the first post, with the `prepare-post` skill, or by hand:
 `reelforge facts <type> <id>`, then its `copy.json`, then `reelforge fill <id>`.

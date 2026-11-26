@@ -9,6 +9,7 @@ files written by the test. No network, no HyperFrames, no music."""
 import io
 import json
 import shutil
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -20,40 +21,11 @@ from reelforge import blocks, brand, cli, models, render
 from reelforge.blocks import CATALOG, Check
 from reelforge.brand import BrandError
 
+from .examples import FAKE_TOML, importable, write_fake_brand
+
 # The brand pack of the test project, which the projects of the fake one must not show.
 PROJECT_TOKENS = Path(__file__).resolve().parent / "fixture/brand/tokens.css"
 
-FAKE_TOML = """\
-[identity]
-name = "Lanterna"
-mark = "marca/segno.svg"
-
-[style]
-tokens = "marca/colori.css"
-sfx = "marca/suoni"
-
-[style.fonts.display]
-family = "Lanterna Grotesk"
-file = "marca/font/lanterna-grotesk.woff2"
-weight = "300 800"
-
-[style.fonts.body]
-family = "Lanterna Text"
-file = "marca/font/lanterna-text.woff2"
-weight = "400"
-"""
-FAKE_MARK = """\
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
-  <circle fill="var(--mark-fill)" cx="5" cy="5" r="4" />
-</svg>
-"""
-FAKE_TOKENS = """\
-:root {
-  --color-accent: #2a6fdb;
-  --color-bg: #fefefe;
-  --font-display: 'Lanterna Grotesk', serif;
-}
-"""
 # An explainer without poses: the fake brand pack has no presenter.
 EXPLAINER = {
     "format": "explainer",
@@ -72,20 +44,6 @@ EXPLAINER = {
         {"tag": "Ritmo", "title": "Ogni faro ha il suo", "text": "Le pause dicono quale faro è."},
     ],
 }
-
-
-def write_fake_brand(root: Path) -> Path:
-    """A fake brand pack in `root/marca`, with its files; returns the folder."""
-    folder = root / "marca"
-    (folder / "font").mkdir(parents=True)
-    (folder / "suoni").mkdir()
-    (folder / "brand.toml").write_text(FAKE_TOML)
-    (folder / "segno.svg").write_text(FAKE_MARK)
-    (folder / "colori.css").write_text(FAKE_TOKENS)
-    (folder / "font/lanterna-grotesk.woff2").write_bytes(b"grotesk")
-    (folder / "font/lanterna-text.woff2").write_bytes(b"text")
-    (folder / "suoni/pop.mp3").write_bytes(b"pop")
-    return folder
 
 
 # A block and a model of the fake brand pack, with the same contract as the engine ones: the
@@ -449,6 +407,43 @@ class LoadTest(unittest.TestCase):
                 with self.assertRaises(BrandError) as error:
                     brand.load(self.folder, self.root)
                 self.assertIn(field, str(error.exception))
+
+    def art_error(self, module: str, code: str | None = None) -> str:
+        """The error of a cover.art that names `module`, with the folder «moduli» (where the
+        module is, with `code`, if given) in front of sys.path, as python_path puts it."""
+        importable(self, self.root / "moduli", module, code)
+        (self.folder / "brand.toml").write_text(FAKE_TOML + f'[cover]\nart = "{module}"\n')
+        with self.assertRaises(BrandError) as error:
+            brand.load(self.folder, self.root)
+        return str(error.exception)
+
+    def test_a_cover_art_module_that_cannot_be_imported_names_the_folders_searched(self) -> None:
+        message = self.art_error("modulo_che_non_esiste")
+        self.assertIn(
+            "cover.art is «modulo_che_non_esiste», a module that cannot be imported (No module "
+            f"named 'modulo_che_non_esiste'); folders searched: {self.root / 'moduli'}, ",
+            message,
+        )
+        self.assertIn(f", {sys.path[-1]}; ", message)
+        self.assertIn(
+            "a module of the project goes in a folder listed in python_path of reelforge.toml",
+            message,
+        )
+
+    def test_the_current_folder_on_sys_path_is_named_among_the_folders_searched(self) -> None:
+        self.enterContext(mock.patch.object(sys, "path", ["", *sys.path]))
+        message = self.art_error("modulo_che_non_esiste")
+        self.assertIn(
+            f"folders searched: {self.root / 'moduli'}, the current folder, {sys.path[2]}, ",
+            message,
+        )
+
+    def test_an_error_raised_inside_the_cover_art_module_still_shows(self) -> None:
+        message = self.art_error("copertina_rotta", "import dipendenza_che_manca\n")
+        self.assertIn("cover.art is «copertina_rotta», a module that cannot be imported", message)
+        self.assertIn("No module named 'dipendenza_che_manca'", message)
+        with self.assertRaisesRegex(RuntimeError, "la copertina si rompe"):
+            self.art_error("copertina_guasta", 'raise RuntimeError("la copertina si rompe")\n')
 
     def test_a_presenter_role_must_be_one_of_its_poses(self) -> None:
         presenter = textwrap.dedent(

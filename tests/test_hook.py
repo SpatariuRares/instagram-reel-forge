@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from .examples import name_fake_modules, write_fake_modules
+
 ROOT = Path(__file__).resolve().parent.parent
 HOOK = ROOT / "hooks" / "check-post.sh"
 BRAND = ROOT / "tests" / "fixture" / "brand"
@@ -169,6 +171,38 @@ class HookTest(unittest.TestCase):
         done = self.hook(copy)
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertIn("more than 2200", done.stderr)
+
+    def test_the_brand_pack_modules_load_from_python_path(self) -> None:
+        # Neither on PATH nor in the engine's environment: only in a folder of the project, which
+        # is not the folder the check runs from.
+        write_fake_modules(self.root / "moduli")
+        name_fake_modules(self.root / "marca")
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("a module that cannot be imported", done.stderr)
+        (self.root / "reelforge.toml").write_text(
+            'python_path = ["moduli"]\n\n' + CONFIG.format(content="testi")
+        )
+        self.assertSilent(self.hook(copy))
+        broken = self.add_post(self.root / "testi" / "pronti" / "vietato", "Un post vietato.")
+        done = self.hook(broken)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("fakepack.rules: no «vietato»", done.stderr)
+
+    def test_a_module_in_the_project_root_needs_python_path_too(self) -> None:
+        # The check runs from the project root: the hook loads the modules as the command does,
+        # so that folder is not on the module path unless python_path lists it.
+        write_fake_modules(self.root)
+        name_fake_modules(self.root / "marca")
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("«fakepack.cover», a module that cannot be imported", done.stderr)
+        (self.root / "reelforge.toml").write_text(
+            'python_path = ["."]\n\n' + CONFIG.format(content="testi")
+        )
+        self.assertSilent(self.hook(copy))
 
     def test_a_broken_configuration_is_reported(self) -> None:
         copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
