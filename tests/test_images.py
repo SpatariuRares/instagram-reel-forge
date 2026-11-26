@@ -8,6 +8,7 @@ import email.parser
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 import urllib.error
@@ -259,6 +260,24 @@ class OpenAICompatibleTest(FakeCodexTest):
             f"environment and from the .env files of {self.root}",
         )
         self.assertEqual(self.requests, [])
+
+    def test_from_a_worktree_the_key_comes_from_the_env_files_of_the_main_checkout(self) -> None:
+        main, worktree = self.tmp / "main", self.tmp / "worktree"
+        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        subprocess.run([*git, "init", "-q", str(main)], check=True)
+        subprocess.run(
+            [*git, "-C", str(main), "commit", "-q", "--allow-empty", "-m", "start"], check=True
+        )
+        subprocess.run([*git, "-C", str(main), "worktree", "add", "-q", str(worktree)], check=True)
+        (main / ".env.local").write_text("IMAGES_TEST_KEY=sk-from-the-main-checkout\n")
+        self.root = worktree.resolve()
+        self.write_project()
+        config.project.cache_clear()
+        with contextlib.chdir(self.root):
+            self.generate(IMAGES_TEST_KEY="")
+        self.assertEqual(
+            self.requests[0].get_header("Authorization"), "Bearer sk-from-the-main-checkout"
+        )
 
     def test_a_failed_request_stops_in_one_line_and_writes_nothing(self) -> None:
         url = "http://images.test/v1/images/generations"

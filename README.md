@@ -73,9 +73,10 @@ default, runs Codex logged in with your ChatGPT account, so no image is paid for
 the reference images, `POST <url>/v1/images/generations` without. Its section
 `[images.openai-compatible]` is required only when it is chosen; without it, or without one of
 its fields, every command stops with one line. The key is read from the variable named by
-`key_env`, in the environment or in `.env.local` / `.env` at the project root, and is never
-printed: `reelforge info` shows the settings and the variable's name under `"provider_settings"`,
-never its value.
+`key_env`, in the environment or in `.env.local` / `.env` at the project root or in the main
+checkout of its git repository (so it works from a worktree), and is never printed:
+`reelforge info` shows the settings and the variable's name under `"provider_settings"`, never its
+value.
 
 ### The content language
 

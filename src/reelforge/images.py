@@ -3,7 +3,8 @@ generated with the project's Image Provider, `providers.images` of reelforge.tom
 adapter in ADAPTERS: `codex` (the default), logged in with the user's ChatGPT account, no paid
 API; or `openai-compatible`, a server with the OpenAI images API and the settings of
 [images.openai-compatible]. Its key is read from the environment or from the .env files of the
-project root, and never printed. The only module that runs `codex` or calls an image API."""
+project root and of the main checkout of its git repository (so it works from a worktree), and
+is never printed. The only module that runs `codex` or calls an image API."""
 
 import base64
 import json
@@ -206,15 +207,37 @@ ADAPTERS = {adapter.name: adapter for adapter in (Codex, OpenAICompatible)}
 
 def secret(name: str, root: Path) -> str | None:
     """The value of the variable `name`: from the environment, else from `.env.local` or `.env`
-    in the project root; None if it is nowhere."""
+    in the project root, then in the main checkout of its git repository; None if it is
+    nowhere."""
     if value := os.environ.get(name):
         return value
-    for file in (root / ".env.local", root / ".env"):
-        if file.is_file():
+    for folder in _env_folders(root):
+        for file in (folder / ".env.local", folder / ".env"):
+            if not file.is_file():
+                continue
             for line in file.read_text().splitlines():
-                if line.startswith(name + "=") and (value := line.split("=", 1)[1].strip()):
-                    return value.strip("\"'")
+                if line.startswith(name + "=") and (
+                    value := line.split("=", 1)[1].strip().strip("\"'")
+                ):
+                    return value
     return None
+
+
+def _env_folders(root: Path) -> list[Path]:
+    """The project root and the main checkout of its git repository (also from a worktree)."""
+    folders = [root]
+    done = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode == 0 and done.stdout.strip():
+        main = Path(done.stdout.strip()).parent
+        if main not in folders:
+            folders.append(main)
+    return folders
 
 
 def _multipart(fields: dict[str, object], references: Sequence[Path]) -> tuple[bytes, str]:
