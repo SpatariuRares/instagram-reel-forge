@@ -172,6 +172,10 @@ class OpenAICompatible(Adapter):
     EDITS, GENERATIONS = "/v1/images/edits", "/v1/images/generations"
 
     def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
+        """Asks for no answer format, which the gpt-image models refuse: the image comes back in
+        base64 (`b64_json`, always with gpt-image) or as a link (`url`, the default of dall-e),
+        downloaded without the key. Stops if the key is nowhere, if the server or the link
+        answers with an error, or if the answer has no image."""
         settings = self.project.image_settings
         endpoint = self.EDITS if references else self.GENERATIONS
         where = f"{self.name} {endpoint}"
@@ -181,7 +185,7 @@ class OpenAICompatible(Adapter):
                 f"{where}: {settings.key_env} is missing from the environment and from the .env "
                 f"files of {self.project.root}"
             )
-        fields = {"model": settings.model, "prompt": prompt, "n": 1, "response_format": "b64_json"}
+        fields = {"model": settings.model, "prompt": prompt, "n": 1}
         if settings.size:
             fields["size"] = settings.size
         if references:
@@ -196,9 +200,16 @@ class OpenAICompatible(Adapter):
         )
         answer = _answer(request, where)
         try:
-            return base64.b64decode(json.loads(answer)["data"][0]["b64_json"], validate=True)
-        except ValueError, KeyError, IndexError, TypeError:
+            image = json.loads(answer)["data"][0]
+            if image.get("b64_json"):
+                return base64.b64decode(image["b64_json"], validate=True)
+            link = image["url"]
+            if not link.startswith(("https://", "http://")):
+                raise ValueError(link)
+        except ValueError, KeyError, IndexError, TypeError, AttributeError:
             sys.exit(f"{where}: no image in the answer")
+        # The link is not the API of the provider: it gets no key.
+        return _answer(urllib.request.Request(link), where)
 
 
 # The adapter of each Image Provider, by its name in `providers.images`.

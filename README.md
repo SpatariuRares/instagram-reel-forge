@@ -70,9 +70,11 @@ them under `"providers"` (`{"speech": "elevenlabs", …}`): the skills read them
 The Image Provider draws the illustrations, the memes and the presenter sheets. `codex`, the
 default, runs Codex logged in with your ChatGPT account, so no image is paid for through an API.
 `openai-compatible` calls a server with the OpenAI images API: `POST <url>/v1/images/edits` with
-the reference images, `POST <url>/v1/images/generations` without. Its section
-`[images.openai-compatible]` is required only when it is chosen; without it, or without one of
-its fields, every command stops with one line. The key is read from the variable named by
+the reference images, `POST <url>/v1/images/generations` without. It asks for no answer format,
+which the gpt-image models refuse: the image comes back in base64 (`b64_json`, the only answer
+of the gpt-image models) or as a link (`url`, the default of the dall-e models), which is then
+downloaded. Its section `[images.openai-compatible]` is required only when it is chosen; without
+it, or without one of its fields, every command stops with one line. The key is read from the variable named by
 `key_env`, in the environment or in `.env.local` / `.env` at the project root or in the main
 checkout of its git repository (so it works from a worktree), and is never printed:
 `reelforge info` shows the settings and the variable's name under `"provider_settings"`, never its

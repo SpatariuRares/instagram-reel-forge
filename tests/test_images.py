@@ -167,15 +167,18 @@ class OpenAICompatibleTest(FakeCodexTest):
         self.environment["IMAGES_TEST_KEY"] = "sk-test"
         self.requests: list = []
         self.answer: object = json.dumps({"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
+        # The files the server links in its answer, by address: their bytes or how they fail.
+        self.files: dict[str, object] = {}
 
     def write_project(self, extra: str = "") -> None:
         (self.root / "reelforge.toml").write_text(PROJECT + extra)
 
     def urlopen(self, request, timeout):
         self.requests.append(request)
-        if isinstance(self.answer, Exception):
-            raise self.answer
-        return io.BytesIO(self.answer.encode())
+        answer = self.files.get(request.full_url, self.answer)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer if isinstance(answer, bytes) else answer.encode())
 
     def generate(self, references: list[Path] | None = None, **environment: str) -> Path:
         with (
@@ -218,7 +221,6 @@ class OpenAICompatibleTest(FakeCodexTest):
                 "model": [b"gpt-image-1"],
                 "prompt": [b"A pair of scissors"],
                 "n": [b"1"],
-                "response_format": [b"b64_json"],
                 "image[]": [b"RIFF fake", b"PNG template"],
             },
         )
@@ -240,10 +242,23 @@ class OpenAICompatibleTest(FakeCodexTest):
                 "model": "gpt-image-1",
                 "prompt": "A pair of scissors",
                 "n": 1,
-                "response_format": "b64_json",
                 "size": "1024x1536",
             },
         )
+
+    def test_an_answer_with_a_link_instead_of_the_image_is_downloaded(self) -> None:
+        # The dall-e models answer with a link unless asked for base64, which the gpt-image models
+        # refuse to be asked: the request asks for neither, and either answer is saved.
+        link = "http://files.test/drawn.png"
+        self.answer = json.dumps({"data": [{"url": link}]})
+        self.files[link] = PNG
+        image = self.generate([])
+        self.assertEqual(image.read_bytes(), PNG)
+        api, download = self.requests
+        self.assertNotIn("response_format", json.loads(api.data))
+        self.assertEqual(download.full_url, link)
+        # The link is not the provider's API: the key stays with the provider.
+        self.assertIsNone(download.get_header("Authorization"))
 
     def test_the_key_comes_from_the_env_files_of_the_project_and_is_never_printed(self) -> None:
         (self.root / ".env.local").write_text("IMAGES_TEST_KEY=sk-from-file\n")
@@ -301,6 +316,17 @@ class OpenAICompatibleTest(FakeCodexTest):
                 )
                 self.assertNotIn("sk-test", stop.exception.code)
                 self.assertFalse(self.out.exists())
+
+    def test_a_failed_download_of_the_link_stops_in_one_line_and_writes_nothing(self) -> None:
+        link = "http://files.test/drawn.png"
+        self.answer = json.dumps({"data": [{"url": link}]})
+        self.files[link] = urllib.error.HTTPError(link, 404, "Not Found", {}, io.BytesIO(b"gone"))
+        with self.assertRaises(SystemExit) as stop:
+            self.generate([])
+        self.assertEqual(
+            stop.exception.code, "openai-compatible /v1/images/generations: HTTP 404 gone"
+        )
+        self.assertFalse(self.out.exists())
 
 
 if __name__ == "__main__":
