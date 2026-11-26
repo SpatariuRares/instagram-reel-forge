@@ -265,24 +265,26 @@ def _image_settings(file: Path, table: object, name: str) -> ImageSettings | Non
     return settings(**values)
 
 
+def provider_problem(kind: str, name: str) -> str | None:
+    """Why `name` cannot be the Provider of `kind`, from providers.<kind>; None if it can. The
+    same line for reelforge.toml, `reelforge init` and `reelforge provider set`."""
+    if kind not in PROVIDERS:
+        return f"providers.{kind} is not a kind of Provider: the kinds are {', '.join(PROVIDERS)}"
+    if name not in (names := PROVIDERS[kind]):
+        return f"providers.{kind} is «{name}», but the engine knows only {', '.join(names)}"
+    return None
+
+
 def _providers(file: Path, table: object) -> dict[str, str]:
     """The Provider of each kind of work: the one of [providers], else the default."""
-    kinds = ", ".join(PROVIDERS)
     if not isinstance(table, dict):
         raise ConfigError(
-            f"{file}: providers is a table of Providers by kind: the kinds are {kinds}"
+            f"{file}: providers is a table of Providers by kind: the kinds are "
+            f"{', '.join(PROVIDERS)}"
         )
     for kind, name in table.items():
-        if kind not in PROVIDERS:
-            raise ConfigError(
-                f"{file}: providers.{kind} is not a kind of Provider: the kinds are {kinds}"
-            )
-        names = PROVIDERS[kind]
-        if name not in names:
-            raise ConfigError(
-                f"{file}: providers.{kind} is «{name}», but the engine knows only "
-                f"{', '.join(names)}"
-            )
+        if problem := provider_problem(kind, name):
+            raise ConfigError(f"{file}: {problem}")
     return {kind: table.get(kind, names[0]) for kind, names in PROVIDERS.items()}
 
 
