@@ -1,23 +1,22 @@
-"""From copy.json to the HyperFrames projects in out/<cf>/, one per format (fill), then the reel
-as MP4, the slides as JPEG and the caption (render); the preview of the models from their examples
-(sync)."""
+"""From copy.json to the projects in out/<cf>/, one per format (fill), then the reel as MP4, the
+slides as JPEG and the caption (render); the preview of the models from their examples (sync). The
+Engine works out the Scene Plans and hands them to the Renderer of the project (renderer.py),
+which writes the projects, checks them, renders the video and takes the slides; the level and
+motion checks on the MP4 stay here."""
 
-import json
 import math
-import re
 import shutil
-import subprocess
 import sys
 from collections.abc import Collection
 from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
 
-from . import brand, compose, loudness, motion, paths, voiceover
+from . import brand, compose, loudness, motion, paths, renderer, voiceover
 from .assets import music, sync
 from .content import composed
 from .models import Model, all_models, model_of
-from .paths import FORMATS, PREVIEW
+from .paths import PREVIEW
 from .presenter import dress, pose
 
 # The two formats of a post, the carousel first and then the reel: one project each.
@@ -32,12 +31,8 @@ PARTS = {
     "carosello": CAROUSEL,
     "didascalia": CAPTION,
 }
-# The HyperFrames files of a format, copied into the project; compose writes the page.
-PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
 # Where `reelforge sync` writes the preview of the models, inside the renders folder.
 PREVIEW_FOLDER = "preview"
-# The HyperFrames version a script of package.json pins: `npx --yes hyperframes@0.8.204 check`.
-PINNED = re.compile(r"\bhyperframes@(\d[\w.+-]*)")
 
 
 def _folders(content: Path | None, out: Path | None) -> tuple[Path, Path]:
@@ -51,7 +46,8 @@ def _folders(content: Path | None, out: Path | None) -> tuple[Path, Path]:
 def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> None:
     """The post of content/<cf>/ in its two formats, in out/<cf>/carousel/ and out/<cf>/reel/:
     the blocks its model picks, with the composed texts; a trial post reads and writes everything
-    in examples/<name>/. Without folders, the project's (reelforge.toml)."""
+    in examples/<name>/. Without folders, the project's (reelforge.toml). The Renderer writes
+    each project from its Scene Plan, after the assets of the post are in it."""
     content, out = _folders(content, out)
     post = composed(cf, content)
     model = model_of(post)
@@ -60,11 +56,10 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
     spoken = voiceover.found(cf, content, len(scenes))
     # Without a presenter in the brand pack the blocks remove her (presenter.staged).
     presenter = brand.current().presenter
+    drawer = renderer.current()
     for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, scenes)):
         project = out / cf / format
         project.mkdir(parents=True, exist_ok=True)
-        for name in PROJECT_FILES:
-            shutil.copy(FORMATS / format / name, project / name)
         # The cover: the art of the brand pack, if it has one (assets.sync).
         sync(project, post, cf, content)
         if presenter:
@@ -90,11 +85,12 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
             for image in post["images"]:
                 shutil.copy(image, illustrations / image.name)
         if format == CAROUSEL:
-            compose.carousel(project, post, slides)
+            drawer.carousel(project, post, compose.carousel_plan(slides))
         else:
             voiceover.place(project, spoken)
-            seconds = compose.reel(project, post, slides, model, spoken)
-            music(project, cf, math.ceil(seconds))
+            plan = compose.reel_plan(post, slides, model, spoken)
+            drawer.reel(project, post, plan)
+            music(project, cf, math.ceil(plan.seconds))
         print(project)
 
 
@@ -112,39 +108,6 @@ def preview() -> None:
     catalog, in the two formats in out/preview/<model>/, to open with `npx hyperframes preview`."""
     for model in all_models():
         prepare(model.name, examples_of(model), paths.OUT / PREVIEW_FOLDER)
-
-
-def hyperframes_command(project: Path, *args: str) -> list[str]:
-    """`npx hyperframes` at the version the scripts of the project's package.json pin (copied
-    from the format): without it npx would take the latest, whose check may judge differently.
-    Stops if the pin is missing or if the scripts pin different versions."""
-    package = project / "package.json"
-    text = package.read_text() if package.is_file() else ""
-    versions = sorted(set(PINNED.findall(text)))
-    if len(versions) != 1:
-        found = ", ".join(versions) or "none"
-        sys.exit(
-            f"{package}: the scripts must pin one HyperFrames, as hyperframes@<version>"
-            f" (found: {found})"
-        )
-    return ["npx", "--yes", f"hyperframes@{versions[0]}", *args]
-
-
-def hyperframes(project: Path, *args: str) -> None:
-    subprocess.run(
-        hyperframes_command(project, *args), cwd=project, check=True, capture_output=True
-    )
-
-
-def layout_problems(report: dict) -> list[str]:
-    """The cut or misplaced texts that the HyperFrames check reports as warnings, not only as
-    errors: for example the card of the reel of an explainer that does not fit its band, above
-    the presenter. The `info` ones are the animated entrances, which pass."""
-    return [
-        f"{finding['time']:.1f} s, {finding.get('selector', '')}: {finding['message']}"
-        for finding in report.get("layout", {}).get("findings", [])
-        if finding["severity"] in ("warning", "error")
-    ]
 
 
 def clear_slides(folder: Path) -> None:
@@ -176,26 +139,15 @@ def render(
 
 
 def check(project: Path, label: str) -> None:
-    """The HyperFrames check, and the cut texts it reports only as warnings."""
-    done = subprocess.run(
-        hyperframes_command(project, "check", "--json"),
-        cwd=project,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        sys.exit(f"{label}: the HyperFrames check fails (.hyperframes/artifacts/checks/)")
-    problems = layout_problems(json.loads(done.stdout))
-    if problems:
-        sys.exit(f"{label}: something goes out of its box\n" + "\n".join(problems))
+    """The check of the project by the Renderer: it stops on what does not render cleanly."""
+    renderer.current().check(project, label)
 
 
 def render_reel(project: Path, target: Path, label: str) -> None:
-    """The reel as MP4, brought to the social level; stops if it stays off level or is slow. A
-    silent reel (no music in the brand pack and no voiceover) keeps the level of its sound effects:
-    only its peak is checked."""
-    hyperframes(project, "render", "--output", str(target))
+    """The reel as MP4, made by the Renderer and brought to the social level; stops if it stays
+    off level or is slow. A silent reel (no music in the brand pack and no voiceover) keeps the
+    level of its sound effects: only its peak is checked."""
+    renderer.current().video(project, target)
     if not voiceover.voiced(project) and loudness.silent(project / "assets/music.mp3"):
         level = loudness.problems(loudness.measure(target), music=False)
     else:
@@ -208,25 +160,9 @@ def render_reel(project: Path, target: Path, label: str) -> None:
 
 
 def slides(folder: Path, plan: compose.CarouselPlan) -> None:
-    """The slides of the carousel as JPEG, in place of the previous ones: each is captured
-    halfway through its seconds in the Scene Plan."""
-    carousel = folder / CAROUSEL
-    snapshots = carousel / ".hyperframes/slides"
-    times = ",".join(f"{slide.start + slide.seconds / 2:g}" for slide in plan.slides)
-    hyperframes(carousel, "snapshot", "--at", times, "--no-end", "--output", str(snapshots))
+    """The slides of the carousel as JPEG, taken by the Renderer from its Scene Plan, in place of
+    the previous ones: post-1.jpg, post-2.jpg, … in the order of the plan."""
+    images = renderer.current().slides(folder / CAROUSEL, plan)
     clear_slides(folder)
-    for number, png in enumerate(sorted(snapshots.glob("frame-*.png")), start=1):
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-loglevel",
-                "error",
-                "-y",
-                "-i",
-                str(png),
-                "-q:v",
-                "2",
-                str(folder / f"post-{number}.jpg"),
-            ],
-            check=True,
-        )
+    for number, image in enumerate(images, start=1):
+        shutil.move(image, folder / f"post-{number}.jpg")

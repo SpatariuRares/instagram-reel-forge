@@ -1,11 +1,12 @@
-"""A post in its formats: the carousel slides and the reel scenes from the blocks."""
+"""A post in its formats, written by HyperFrames from its Scene Plans: the carousel slides and the
+reel scenes from the blocks."""
 
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from reelforge import compose, content, models
+from reelforge import compose, content, hyperframes, models
 from reelforge.blocks import CATALOG
 from reelforge.paths import FORMATS
 
@@ -20,7 +21,8 @@ def carousel(post: dict) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         (project / "assets").mkdir()
-        compose.carousel(project, post, models.model_of(post).carousel(post))
+        plan = compose.carousel_plan(models.model_of(post).carousel(post))
+        hyperframes.write_carousel(project, post, plan)
         return (project / "index.html").read_text()
 
 
@@ -28,8 +30,9 @@ def reel(post: dict) -> tuple[float, str]:
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         model = models.model_of(post)
-        total = compose.reel(project, post, model.reel(post), model)
-        return total, (project / "index.html").read_text()
+        plan = compose.reel_plan(post, model.reel(post), model)
+        hyperframes.write_reel(project, post, plan)
+        return plan.seconds, (project / "index.html").read_text()
 
 
 def explainer(*slides: dict) -> dict:
@@ -55,11 +58,11 @@ class ExplainTest(unittest.TestCase):
             )
         )
         # Cover, the two slides and the closing: four seconds, numbered from 1/4 to 4/4.
-        self.assertEqual(compose.ROOT_DURATION.search(source)[2], "4")
+        self.assertEqual(hyperframes.ROOT_DURATION.search(source)[2], "4")
         for n in range(1, 5):
             self.assertIn(f'class="count">{n}/4<', source)
         self.assertEqual(
-            [m[0].split('data-start="')[1] for m in compose.SECTION_START.finditer(source)],
+            [m[0].split('data-start="')[1] for m in hyperframes.SECTION_START.finditer(source)],
             ['0"', '1"', '2"', '3"'],
         )
         self.assertIn('<p class="card">Una legge &amp; un registro.</p>', source)
@@ -251,7 +254,7 @@ class ReelSoundsTest(unittest.TestCase):
         sticker = replace(cover.sounds[0], at=1.5, volume=0.5)
         plan = replace(plan, scenes=(replace(cover, sounds=(sticker,)), *plan.scenes[1:]))
         with tempfile.TemporaryDirectory() as tmp:
-            compose.write_reel(Path(tmp), post, plan)
+            hyperframes.write_reel(Path(tmp), post, plan)
             source = (Path(tmp) / "index.html").read_text()
         self.assertRegex(
             source, r'<audio [^>]*id="sfx-sticker"[^>]*data-start="1.5"[^>]*data-volume="0.5"'
