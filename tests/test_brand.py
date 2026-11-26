@@ -343,6 +343,36 @@ class FakeBrandBlocksTest(unittest.TestCase):
             " sound in BLOCK.sounds as Sound(...) and its track in hyperframes/reel.json",
         )
 
+    def test_a_block_with_sounds_and_no_reel_json_stops_every_command(self) -> None:
+        init = self.root / "marca/blocchi/faro/__init__.py"
+        sounds = '    sounds=(Sound("sfx-pop", "assets/sfx/pop.mp3", 0.72, 0.7),),\n)'
+        source = init.read_text().replace("import Block,", "import Block, Sound,")
+        init.write_text(source.replace("\n)", "\n" + sounds))
+        reel_json = self.root / "marca/blocchi/faro/hyperframes/reel.json"
+        self.assertEqual(
+            self.stop(),
+            f"{reel_json}: missing, and the block «faro» has sounds (sfx-pop): give each its"
+            ' HyperFrames track there, as {"sounds": {"<id>": {"track": <n>}}}',
+        )
+
+    def test_a_model_with_the_old_track_numbers_stops_every_command(self) -> None:
+        model = self.root / "marca/modelli/vetrina.py"
+        for old, fix in (
+            (
+                "music_track=4",
+                "drop it, and write music_after_cuts=True if the music was on a track above"
+                " that of the cuts (the explainer's 4)",
+            ),
+            ("cut_track=lambda n: 3 + 2 * n", "drop it, the Renderer places the cuts' whooshes"),
+        ):
+            with self.subTest(old):
+                name = old.split("=")[0]
+                model.write_text(SHOWCASE.replace("compose,\n", f"compose,\n    {old},\n"))
+                models._pack_models.cache_clear()
+                self.assertEqual(
+                    self.stop(), f"{model}: Model({name}=…) is the old style, {name} is gone: {fix}"
+                )
+
     def test_a_block_of_the_brand_pack_cannot_take_the_name_of_an_engine_block(self) -> None:
         shutil.copytree(self.root / "marca/blocchi/faro", self.root / "marca/blocchi/punto")
         with self.assertRaises(BrandError) as error:

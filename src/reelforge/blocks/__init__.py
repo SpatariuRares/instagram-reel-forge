@@ -10,7 +10,8 @@ The catalog (CATALOG) has the engine blocks, in this folder, and the brand pack 
 __init__.py importing from here (`from blocks import Block`). A brand pack block cannot have the
 name of an engine block. A brand pack block in an older layout stops every command with one line
 that says what to change: its templates still next to __init__.py (they move into the folder of
-the Renderer, with no fallback), its sounds as a function, or an <audio> in a template.
+the Renderer, with no fallback), its sounds as a function, or what its Renderer asks of it
+(Renderer.block_problem).
 
 In the HTML fragments the texts are sample ones: the engine writes the post's texts in the places
 marked by a comment (<!-- tag -->…<!-- /tag -->) and in the elements with data-var-text, the
@@ -37,18 +38,20 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache
 from pathlib import Path, PurePath
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from reelforge import brand, config
+from reelforge import brand
 from reelforge.language import localized, text
 from reelforge.texts import MAX_WORDS, too_long, unknown_numbers
+
+if TYPE_CHECKING:
+    from reelforge.renderer import Renderer
 
 FOLDER = Path(__file__).parent
 FORMATS = ("carousel", "reel")
 # The kinds of template of a block in a format, in the folder of each Renderer.
 SUFFIXES = ("html", "css", "js", "json")
-# A sound written in a template, the layout before the sounds were data of BLOCK.
-AUDIO = re.compile(r"<audio\b", re.IGNORECASE)
 # The backgrounds of a slide (`theme` in copy.json) and their class in the fragments.
 THEME_CLASSES = {
     "lime": "slide--lime",
@@ -303,12 +306,12 @@ def _pack_blocks(folder: Path) -> dict[str, Block]:
     return found
 
 
-def older_layout(block: Block, renderer: str) -> str | None:
+def older_layout(block: Block, renderer: Renderer) -> str | None:
     """What a brand pack block written before the Renderer boundary must change, in one line;
     None if nothing: its templates next to __init__.py instead of in the folder of the Renderer,
     its sounds as a function of the scene length instead of Sound items (with `offsets` for those
-    that follow the scene), or an <audio> in a template instead of a sound of BLOCK."""
-    name, target = block.folder.name, block.templates(renderer)
+    that follow the scene), or what the Renderer asks of it (block_problem)."""
+    name, target = block.folder.name, block.templates(renderer.name)
     old = sorted(
         path.name
         for format in FORMATS
@@ -326,19 +329,11 @@ def older_layout(block: Block, renderer: str) -> str | None:
             " the old style: list its sounds there as Sound(...), and the times that follow the"
             " scene in offsets="
         )
-    for format in FORMATS:
-        path = target / f"{format}.html"
-        if path.is_file() and AUDIO.search(path.read_text()):
-            return (
-                f"{path}: the block «{name}» has an <audio> in its template, the old style:"
-                f" declare the sound in BLOCK.sounds as Sound(...) and its track in"
-                f" {renderer}/reel.json"
-            )
-    return None
+    return renderer.block_problem(block)
 
 
 @cache
-def _checked_pack_blocks(folder: Path, renderer: str) -> dict[str, Block]:
+def _checked_pack_blocks(folder: Path, renderer: Renderer) -> dict[str, Block]:
     """The blocks of the `folder` of a brand pack, each in the layout of the Renderer: a block in
     an older layout stops with BrandError, in one line (older_layout)."""
     found = _pack_blocks(folder)
@@ -351,10 +346,13 @@ def _checked_pack_blocks(folder: Path, renderer: str) -> dict[str, Block]:
 def catalog_of(pack: brand.Brand) -> dict[str, Block]:
     """The catalog with a brand pack: the engine blocks and its own, with the same contract. A
     brand pack block with the name of an engine block, or in an older layout for the project's
-    Renderer (`providers.renderer`), stops with BrandError."""
+    Renderer (renderer.current), stops with BrandError."""
     if pack.blocks is None:
         return ENGINE
-    found = _checked_pack_blocks(pack.blocks, config.project().providers["renderer"])
+    # Imported here: the Renderers read this catalog.
+    from reelforge import renderer  # noqa: PLC0415
+
+    found = _checked_pack_blocks(pack.blocks, renderer.current())
     for name, block in found.items():
         if name in ENGINE:
             raise brand.BrandError(

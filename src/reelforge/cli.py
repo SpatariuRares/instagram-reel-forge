@@ -53,6 +53,7 @@ from .config import ConfigError, project
 from .content import composed
 from .facts import FactsError
 from .facts import write as write_facts
+from .models import all_models
 from .reference import write as write_reference
 from .render import CAPTION, PARTS, prepare, preview, render
 
@@ -71,12 +72,13 @@ ALIASES = {
 
 
 def ready() -> None:
-    """Reads reelforge.toml, the brand pack and its blocks before any command: without them, with
-    a missing field or with a block in an older layout, the command stops with one line and writes
-    nothing."""
+    """Reads reelforge.toml, the brand pack, its blocks and its models before any command: without
+    them, with a missing field or with a block or a model in an older layout, the command stops
+    with one line and writes nothing."""
     try:
         project()
         blocks.catalog_of(brand.current())
+        all_models()
     except ConfigError as error:
         sys.exit(str(error))
 

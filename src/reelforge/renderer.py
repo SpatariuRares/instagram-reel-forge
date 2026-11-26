@@ -7,6 +7,8 @@ the Renderer's; the level and motion checks on the finished MP4 stay in the Engi
 from pathlib import Path
 from typing import ClassVar, Protocol
 
+from reelforge.blocks import Block
+
 from . import config
 from .compose import CarouselPlan, ReelPlan
 from .hyperframes import HyperFrames
@@ -33,6 +35,10 @@ class Renderer(Protocol):
 
     def slides(self, project: Path, plan: CarouselPlan) -> list[Path]:
         """The slides of the carousel as JPEG images, one per slide of the plan, in its order."""
+
+    def block_problem(self, block: Block) -> str | None:
+        """What a brand pack block must change for this Renderer, in one line; None if nothing.
+        The Engine asks it of every brand pack block before any command (blocks.catalog_of)."""
 
 
 ADAPTERS: dict[str, type[Renderer]] = {HyperFrames.name: HyperFrames}

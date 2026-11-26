@@ -45,6 +45,9 @@ class FakeRenderer:
             images.append(image)
         return images
 
+    def block_problem(self, block) -> None:
+        return None
+
 
 class FakeRendererTest(unittest.TestCase):
     def setUp(self) -> None:

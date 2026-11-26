@@ -35,6 +35,8 @@ ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
 # The start and the duration of the scene, on the root element of the fragment.
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
+# A sound written in a template, the layout before the sounds were data of BLOCK.
+AUDIO = re.compile(r"<audio\b", re.IGNORECASE)
 # The tracks of the sounds of the reel format: HyperFrames mixes the sounds in page order, which
 # the writer sets by track, and another order changes the audio. The whooshes of the cuts on one
 # track, the music on theirs before them or on the next one after them, as the Scene Plan says;
@@ -52,9 +54,10 @@ FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
 HEADERS = ("<!-- brand -->", "<!-- marchio -->")
 
 
+@dataclass(frozen=True)
 class HyperFrames:
     """The HyperFrames Renderer: a project per format, at the HyperFrames version the format
-    pins."""
+    pins. Without settings, every instance is the same Renderer."""
 
     name = "hyperframes"
 
@@ -74,6 +77,29 @@ class HyperFrames:
 
     def slides(self, project: Path, plan: CarouselPlan) -> list[Path]:
         return slides(project, plan)
+
+    def block_problem(self, block: Block) -> str | None:
+        """An <audio> in a template of the block, the layout before the sounds were data of
+        BLOCK; or a sound of the block without its track in reel.json (mixing)."""
+        name, folder = block.folder.name, block.templates(self.name)
+        for format in block.formats(self.name):
+            path = folder / f"{format}.html"
+            if AUDIO.search(path.read_text()):
+                return (
+                    f"{path}: the block «{name}» has an <audio> in its template, the old style:"
+                    f" declare the sound in BLOCK.sounds as Sound(...) and its track in"
+                    f" {self.name}/reel.json"
+                )
+        if block.sounds and not (folder / "reel.json").is_file():
+            ids = ", ".join(sound.id for sound in block.sounds)
+            return (
+                f"{folder / 'reel.json'}: missing, and the block «{name}» has sounds ({ids}):"
+                ' give each its HyperFrames track there, as {"sounds": {"<id>": {"track": <n>}}}'
+            )
+        for sound in block.sounds:
+            if track_of(block, sound) is None:
+                return untracked(block, sound)
+        return None
 
 
 def copy_project_files(project: Path, format: str) -> None:
@@ -170,14 +196,27 @@ class Clip:
 
 
 def mixing(block: Block, sound: Sound) -> tuple[int, str | None]:
+    """The track and the element id of a sound of `block` (track_of); stops if it has none."""
+    found = track_of(block, sound)
+    if found is None:
+        sys.exit(untracked(block, sound))
+    return found
+
+
+def track_of(block: Block, sound: Sound) -> tuple[int, str | None] | None:
     """The track and the element id of a sound of `block`, from the reel.json of the block:
-    `{"sounds": {"<id>": {"track": 5, "hf_id": "hf-1tf1"}}}`, the id optional. Stops if the sound
+    `{"sounds": {"<id>": {"track": 5, "hf_id": "hf-1tf1"}}}`, the id optional; None if the sound
     has no track there."""
-    file = block.templates(HyperFrames.name) / "reel.json"
     found = json.loads(template(block, "reel", "json") or "{}").get("sounds", {}).get(sound.id)
     if not isinstance(found, dict) or not isinstance(found.get("track"), int):
-        sys.exit(f"{file}: the sound «{sound.id}» has no HyperFrames track (sounds.<id>.track)")
+        return None
     return found["track"], found.get("hf_id")
+
+
+def untracked(block: Block, sound: Sound) -> str:
+    """The line that says a sound of `block` has no track in its reel.json."""
+    file = block.templates(HyperFrames.name) / "reel.json"
+    return f"{file}: the sound «{sound.id}» has no HyperFrames track (sounds.<id>.track)"
 
 
 def clip(mixed: Clip) -> str:
