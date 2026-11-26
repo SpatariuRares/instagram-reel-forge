@@ -285,6 +285,17 @@ class ReelSoundsTest(unittest.TestCase):
             ],
         )
 
+    def test_the_writer_takes_the_place_of_the_music_from_the_plan_not_the_model(self) -> None:
+        # The same explainer with a plan that mixes the music before the whooshes: the music
+        # shares their track and comes first, as in a model that says nothing.
+        post = explainer()
+        plan = compose.reel_plan(post, models.model_of(post).reel(post))
+        with tempfile.TemporaryDirectory() as tmp:
+            hyperframes.write_reel(Path(tmp), post, replace(plan, music_after_cuts=False))
+            source = (Path(tmp) / "index.html").read_text()
+        clips = re.findall(r'<audio [^>]*id="([^"]+)"[^>]*index="(\d+)"', source)
+        self.assertEqual(clips[:2], [("bgm", "3"), ("whoosh-1", "3")])
+
     def test_a_block_sound_without_its_hyperframes_track_stops_naming_the_file(self) -> None:
         post = explainer()
         plan = compose.reel_plan(post, models.model_of(post).reel(post))

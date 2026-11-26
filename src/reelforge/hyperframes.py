@@ -20,7 +20,6 @@ from reelforge.blocks import CATALOG, Block, Fill, Sound
 from . import brand
 from .compose import CarouselPlan, CarouselSlide, ReelPlan
 from .language import localized
-from .models import SPIEGAZIONE, model_of
 from .paths import FORMATS
 from .presenter import staged
 from .voiceover import ASSET
@@ -38,11 +37,11 @@ ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
 # The tracks of the sounds of the reel format: HyperFrames mixes the sounds in page order, which
-# the writer sets by track, and another order changes the audio. The music of the explainer
-# plays after the whooshes of its cuts, that of the other models with them; the sounds of a block
-# have their tracks in its reel.json (mixing), the Voiceover one above all the others.
-MUSIC_TRACK = CUT_TRACK = 3
-MUSIC_TRACKS = {SPIEGAZIONE.name: 4}
+# the writer sets by track, and another order changes the audio. The whooshes of the cuts on one
+# track, the music on theirs before them or on the next one after them, as the Scene Plan says;
+# the sounds of a block have their tracks in its reel.json (mixing), the Voiceover one above all
+# the others.
+CUT_TRACK = 3
 # The ids the HyperFrames app gave the music and the whoosh, kept so the projects do not change.
 MUSIC_ID, WHOOSH_ID = "hf-o2hm", "hf-9x5y"
 # Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
@@ -134,7 +133,8 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
             .replace('data-start="0"', f'data-start="{cut.start:g}"')
             .replace("--color-action", f"--color-{cut.colour}")
         )
-    music = Clip(plan.music, MUSIC_TRACKS.get(model_of(post).name, MUSIC_TRACK), MUSIC_ID)
+    music_track = CUT_TRACK + 1 if plan.music_after_cuts else CUT_TRACK
+    music = Clip(plan.music, music_track, MUSIC_ID)
     clips = [
         music,
         *(

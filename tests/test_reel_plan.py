@@ -81,6 +81,13 @@ class ReelPlanTest(unittest.TestCase):
         music = plan(VOICEOVER).music
         self.assertEqual((music.at, music.seconds, music.volume), (0, 12.8, 0.3))
 
+    def test_the_model_says_whether_the_music_mixes_after_the_whooshes_of_the_cuts(self) -> None:
+        # The explainer mixes its music after them; a model that says nothing, before them (the
+        # card model of the test brand pack, the default of a post without `format`).
+        self.assertIs(plan().music_after_cuts, True)
+        card = compose.reel_plan({"name": "Lumen", "what": "Lampade."}, [{"kind": "copertina"}])
+        self.assertIs(card.music_after_cuts, False)
+
     def test_the_sounds_of_a_block_play_at_their_offset_from_the_start_of_its_scene(self) -> None:
         reel = plan()
         # The sticker of the cover 2.2 seconds in; the «pop» of the closing of the test brand

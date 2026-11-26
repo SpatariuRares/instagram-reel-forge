@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 from reelforge.blocks import CATALOG, Sound
 
+from .models import model_of
 from .rules import WIPE
 from .voiceover import Voiceover
 
@@ -91,13 +92,15 @@ class ReelCut:
 @dataclass(frozen=True)
 class ReelPlan:
     """The Scene Plan of the reel: its scenes in order, the cuts between them, the music, the
-    Voiceover if it has one and how long it lasts."""
+    Voiceover if it has one, how long it lasts and whether the music mixes after the whooshes of
+    the cuts (the model says it) instead of before them."""
 
     scenes: tuple[ReelScene, ...]
     cuts: tuple[ReelCut, ...]
     music: Sound
     voiceover: Voiceover | None
     seconds: float
+    music_after_cuts: bool = False
 
 
 def reel_plan(post: dict, scenes: list[dict], voiceover: Voiceover | None = None) -> ReelPlan:
@@ -108,7 +111,7 @@ def reel_plan(post: dict, scenes: list[dict], voiceover: Voiceover | None = None
     scenes). The sounds of each block at their offset from the start of its scene, or where the
     block moves them for the length of the scene. A cut at the start of each scene after the
     first, its wipe centred on the change, its colour in turn and its whoosh with the wipe; the
-    music as long as the reel, lower under a Voiceover."""
+    music as long as the reel, lower under a Voiceover, mixed where the model of the post says."""
     voiced_ends = voiceover.scene_ends() if voiceover else ()
     planned, at = [], 0
     for n, scene in enumerate(scenes):
@@ -129,4 +132,5 @@ def reel_plan(post: dict, scenes: list[dict], voiceover: Voiceover | None = None
         cuts.append(ReelCut(start, "accent" if n % 2 == 0 else "action", whoosh))
     volume = UNDER_VOICEOVER if voiceover else MUSIC.volume
     music = replace(MUSIC, seconds=at, volume=volume)
-    return ReelPlan(tuple(planned), tuple(cuts), music, voiceover, at)
+    after_cuts = model_of(post).music_after_cuts
+    return ReelPlan(tuple(planned), tuple(cuts), music, voiceover, at, after_cuts)

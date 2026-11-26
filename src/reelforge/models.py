@@ -41,6 +41,9 @@ class Model:
     compose: Callable[[str, Path, dict], dict]
     # The blocks the slides of copy.json can pick, in the order of the messages.
     kinds: tuple[str, ...] = ()
+    # In the reel, the music mixes after the whooshes of the cuts instead of before them: the
+    # sounds are mixed in order, and another order changes the audio.
+    music_after_cuts: bool = False
 
     def reel_seconds(self, post: dict) -> float:
         """How long the reel lasts: the sum of its scenes."""
@@ -85,6 +88,7 @@ SPIEGAZIONE = Model(
     reel=explained,
     compose=_explainer,
     kinds=(POINT, "immagine"),
+    music_after_cuts=True,
 )
 
 
