@@ -10,10 +10,12 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import cli as engine
-from reelforge import config, images, loudness, outfit, provider, states
+from reelforge import images, loudness, outfit, provider, states
 from reelforge.paths import CONTENT, EXAMPLES, OUT
 
-from .examples import write_post
+from .examples import run_cli, work_in, write_post
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class ExampleTest(unittest.TestCase):
@@ -180,11 +182,6 @@ class SplitCommandLineTest(unittest.TestCase):
             engine.main(["studio"])
         self.assertEqual(stop.exception.code, engine.USAGE)
 
-    def test_no_arguments_exit_1_with_the_command_list(self) -> None:
-        with self.assertRaises(SystemExit) as stop:
-            engine.main([])
-        self.assertEqual(stop.exception.code, engine.USAGE)
-
     def test_an_unknown_option_stays_among_the_arguments_for_the_project(self) -> None:
         args, content, out = engine.options(["published", "--clean", "--example"])
         self.assertEqual((args, content, out), (["published", "--clean"], EXAMPLES, EXAMPLES))
@@ -260,46 +257,54 @@ class StateCommandTest(unittest.TestCase):
 
 
 class HelpTest(unittest.TestCase):
-    """`--help` and `-h` from a folder with no reelforge.toml: the command list and exit 0, while
-    the commands that need a project still stop on the missing configuration."""
+    """`--help` and `-h`, as the command or its first option, from a folder with no reelforge.toml:
+    the command list and exit 0, except for an unknown command, which stops with it; the commands
+    that need a project, a help option among their arguments included, still stop on the missing
+    configuration."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.enterContext(contextlib.chdir(Path(tmp.name).resolve()))
-        config.project.cache_clear()
-        self.addCleanup(config.project.cache_clear)
-
-    def command(self, *argv: str) -> tuple[str, object]:
-        """What the command prints and its exit code: 0 when it ends without stopping."""
-        printed = io.StringIO()
-        with contextlib.redirect_stdout(printed):
-            try:
-                engine.main(list(argv))
-            except SystemExit as stop:
-                return printed.getvalue(), stop.code
-        return printed.getvalue(), 0
+        work_in(self, Path(self.enterContext(tempfile.TemporaryDirectory())).resolve())
 
     def test_help_prints_the_command_list_and_exits_0(self) -> None:
         for flag in ("--help", "-h"):
             with self.subTest(flag=flag):
-                self.assertEqual(self.command(flag), (engine.USAGE + "\n", 0))
+                self.assertEqual(run_cli(flag), (engine.USAGE + "\n", 0))
 
     def test_the_help_of_an_engine_command_is_the_command_list(self) -> None:
-        for command in ("check", "render", "info", "fill", "facts", "approve"):
+        # With the help, hook-check and the older names are engine commands too.
+        commands = ("check", "render", "info", "fill", "facts", "approve", "hook-check", "livello")
+        for command in commands:
             for flag in ("--help", "-h"):
                 with self.subTest(command=command, flag=flag):
-                    self.assertEqual(self.command(command, flag), (engine.USAGE + "\n", 0))
+                    self.assertEqual(run_cli(command, flag), (engine.USAGE + "\n", 0))
 
     def test_init_and_provider_keep_their_own_help(self) -> None:
-        printed, code = self.command("init", "--help")
+        printed, code = run_cli("init", "--help")
         self.assertEqual(code, 0)
         self.assertIn("usage:", printed)
         self.assertNotEqual(printed, engine.USAGE + "\n")
-        self.assertEqual(self.command("provider", "--help"), (provider.USAGE + "\n", 0))
+        self.assertEqual(run_cli("provider", "--help"), (provider.USAGE + "\n", 0))
+
+    def test_no_arguments_stop_with_the_command_list(self) -> None:
+        # In a project: outside one the missing configuration stops it first.
+        work_in(self, ROOT)
+        self.assertEqual(run_cli(), ("", engine.USAGE))
+
+    def test_an_unknown_command_stops_with_the_command_list_even_with_help(self) -> None:
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                self.assertEqual(run_cli("studio", flag), ("", engine.USAGE))
+
+    def test_a_help_option_after_the_arguments_of_a_command_is_one_of_them(self) -> None:
+        # `-h` is the subject of the illustration: the command runs, and needs the project.
+        for argv in (["illustration", "scissors", "-h"], ["check", "00000000001", "--help"]):
+            with self.subTest(argv=argv):
+                printed, code = run_cli(*argv)
+                self.assertTrue(str(code).startswith("reelforge.toml is missing"), code)
+                self.assertEqual(printed, "")
 
     def test_a_command_outside_a_project_stops_on_the_missing_configuration(self) -> None:
-        printed, code = self.command("check", "00000000001")
+        printed, code = run_cli("check", "00000000001")
         self.assertTrue(str(code).startswith("reelforge.toml is missing"), code)
         self.assertNotIn("\n", str(code))
         self.assertEqual(printed, "")
