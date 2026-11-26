@@ -40,6 +40,7 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
 The post types and the Providers are the only optional tables. Without post types no type is
 declared and `reelforge facts` says so. Without [providers], or without one of its kinds, the
 kind takes its default, the values above; an unknown kind or name stops with the accepted ones.
+`reelforge provider set <kind> <name>` changes one without editing the file by hand (provider.py).
 The settings of the Image Provider are required only when the project chooses openai-compatible:
 codex has none.
 Among the folders only `reference` is optional, the reference of the example projects
@@ -167,11 +168,25 @@ def load(start: Path | None = None) -> Config:
     """The configuration of the project that contains `start` (the current folder, without)."""
     file = find((start or Path.cwd()).resolve())
     try:
-        data = tomllib.loads(file.read_text())
-    except tomllib.TOMLDecodeError as error:
-        raise ConfigError(f"{file}: not valid TOML ({error})") from error
+        content = file.read_text()
     except OSError as error:
         raise ConfigError(f"{file}: cannot be read ({error})") from error
+    return parse(file, content)
+
+
+def toml(file: Path, content: str) -> dict:
+    """The tables of `content`, the text of `file`; not TOML, a ConfigError that says so."""
+    try:
+        return tomllib.loads(content)
+    except tomllib.TOMLDecodeError as error:
+        raise ConfigError(f"{file}: not valid TOML ({error})") from error
+
+
+def parse(file: Path, content: str) -> Config:
+    """The configuration written in `content` as if it were the text of `file`: how the engine
+    reads reelforge.toml, also for a text not written yet (`reelforge provider set` checks the
+    new one before writing it)."""
+    data = toml(file, content)
 
     def text(table: str, key: str, meaning: str) -> str:
         return _text(file, data.get(table), table, key, meaning)

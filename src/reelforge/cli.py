@@ -8,6 +8,11 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # on a configured project it prints the configuration, writes nothing
     info [--json]           # the resolved project: root, folders, states, page, post types,
                             # brand pack and the [knowledge] files, for people or for skills
+    provider                # each kind of work with its Provider and the ones the engine knows
+    provider set <kind> <name>  # changes the Provider of a kind in [providers] of reelforge.toml,
+                            # only that line; stops, writing nothing, on an unknown kind or name
+                            # or on settings the new Provider needs and the project lacks; a new
+                            # Speech Provider says which section the voice file needs
     facts <type> <id>       # facts.json of the post from the source of its type (post_types of
                             # reelforge.toml), among the drafts or in the folder of its state
     sync                    # the preview of the models, with all the blocks: the example of each
@@ -48,7 +53,20 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import blocks, brand, hook, images, info, init, loudness, motion, outfit, paths, states
+from . import (
+    blocks,
+    brand,
+    hook,
+    images,
+    info,
+    init,
+    loudness,
+    motion,
+    outfit,
+    paths,
+    provider,
+    states,
+)
 from .config import ConfigError, project
 from .content import composed
 from .facts import FactsError
@@ -172,6 +190,11 @@ def main(argv: list[str] | None = None) -> None:
     # init makes the configuration the other commands read: it runs without one.
     if argv[:1] == ["init"]:
         init.main(argv[1:])
+        return
+    # provider reads and changes only reelforge.toml: it runs without the brand pack, so a wrong
+    # Provider choice can be put right with it.
+    if argv[:1] == ["provider"]:
+        provider.main(argv[1:])
         return
     ready()
     args, content, out = options(argv)

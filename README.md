@@ -67,6 +67,23 @@ working. An unknown kind or name stops every command with one line naming the ke
 accepted values. `reelforge info` prints the resolved Providers, and `reelforge info --json` has
 them under `"providers"` (`{"speech": "elevenlabs", …}`): the skills read them from there.
 
+`reelforge provider` prints each kind with its Provider and the ones the engine knows.
+`reelforge provider set <kind> <name>` changes one, without editing the file by hand:
+
+```sh
+reelforge provider set speech openai-compatible
+```
+
+It rewrites only the line of that kind in `[providers]`, so the rest of `reelforge.toml` stays as
+it is, comments included; without the table, or without the kind in it, it adds them. It checks
+the new file the way every command reads it before writing, and on any stop the file is
+unchanged: an unknown kind or name stops with the accepted ones; a Provider that needs settings
+the project does not have (today `images = "openai-compatible"` without
+`[images.openai-compatible]`) stops with the table and the keys to add, since no other command
+could load the project without them. The Provider a kind already has changes nothing. A new
+Speech Provider also prints the section the brand pack voice file needs (`[elevenlabs]` or
+`[openai-compatible]`, see `speech_voice` below).
+
 The Image Provider draws the illustrations, the memes and the presenter sheets. `codex`, the
 default, runs Codex logged in with your ChatGPT account, so no image is paid for through an API.
 `openai-compatible` calls a server with the OpenAI images API: `POST <url>/v1/images/edits` with
@@ -185,6 +202,8 @@ uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.2.0
 reelforge                     # the list of the commands
 reelforge init [answers…]     # a new project here, from the answers (see above)
 reelforge info [--json]       # the resolved project, for people or for skills
+reelforge provider            # each kind of work with its Provider and the known ones
+reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # only the rules on copy.json and facts.json
 reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
 reelforge render <post>       # then reel.mp4, post-N.jpg and caption.txt
