@@ -269,6 +269,86 @@ class ProvidersTest(Project):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.written_providers(), self.DEFAULTS)
 
+    def test_openai_compatible_images_write_their_settings_and_the_project_loads(self) -> None:
+        answers = self.write_answers(
+            {
+                "language": "en",
+                "name": "X",
+                "providers": {"images": "openai-compatible"},
+                "images_settings": {
+                    "url": "http://localhost:1",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_API_KEY",
+                },
+            }
+        )
+        done = self.reelforge(
+            "init",
+            "--answers",
+            str(answers),
+            "--images-url",
+            "http://localhost:8080",
+            "--images-size",
+            "1024x1024",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(
+            written["images"],
+            {
+                "openai-compatible": {
+                    "url": "http://localhost:8080",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_API_KEY",
+                    "size": "1024x1024",
+                }
+            },
+        )
+        project = config.load(self.root)
+        self.assertEqual(project.providers["images"], "openai-compatible")
+        self.assertEqual(
+            project.image_settings,
+            config.ImageSettings(
+                url="http://localhost:8080",
+                model="gpt-image-1",
+                key_env="IMAGES_API_KEY",
+                size="1024x1024",
+            ),
+        )
+
+    def test_openai_compatible_images_without_their_settings_stop_and_write_nothing(self) -> None:
+        done = self.reelforge(
+            "init",
+            "--language",
+            "en",
+            "--name",
+            "X",
+            "--images",
+            "openai-compatible",
+            "--images-url",
+            "http://localhost:8080",
+        )
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stderr,
+            "reelforge init: images is openai-compatible, whose settings (images_settings, or "
+            "the --images-<setting> flags) lack model (the image model of the server) and "
+            "key_env (the name of the variable with the key)\n",
+        )
+        self.assertEqual(files(self.root), {})
+
+    def test_image_settings_for_a_provider_without_settings_stop_and_write_nothing(self) -> None:
+        done = self.reelforge(
+            "init", "--language", "en", "--name", "X", "--images-url", "http://localhost:8080"
+        )
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stderr,
+            "reelforge init: images_settings are the settings of openai-compatible, but images "
+            "is codex, which has none\n",
+        )
+        self.assertEqual(files(self.root), {})
+
     def test_an_unknown_kind_or_name_stops_with_the_accepted_ones_and_writes_nothing(self) -> None:
         cases = {
             "kind in the file": (
