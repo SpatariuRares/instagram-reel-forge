@@ -1,14 +1,20 @@
-"""Images generated with Codex and a ChatGPT subscription, with a fake `codex` on the PATH: no
+"""Images generated with the project's Image Provider: Codex and a ChatGPT subscription, with a
+fake `codex` on the PATH, or an OpenAI-compatible server, with a fake `urllib.request.urlopen`: no
 network and no quota in the tests."""
 
+import base64
+import contextlib
+import email.parser
+import io
 import json
 import os
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
-from reelforge import images
+from reelforge import config, images
 
 # The fake codex: answers `login status` with FAKE_LOGIN, and for `exec` records the arguments and
 # whether stdin is closed (/dev/null) in FAKE_LOG, then writes the requested image into the folder
@@ -36,7 +42,9 @@ Path(args[args.index("-C") + 1], "image.png").write_bytes(b"\\x89PNG fake")
 """
 
 
-class GenerateTest(unittest.TestCase):
+class FakeCodexTest(unittest.TestCase):
+    """A temporary folder with the fake `codex` on the PATH, a reference image and `out`."""
+
     def setUp(self) -> None:
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         bin_dir = self.tmp / "bin"
@@ -54,12 +62,16 @@ class GenerateTest(unittest.TestCase):
             "FAKE_LOGIN": "Logged in using ChatGPT",
         }
 
+    def calls(self) -> list[dict]:
+        return json.loads(self.log.read_text()) if self.log.exists() else []
+
+
+class GenerateTest(FakeCodexTest):
+    """The default Image Provider, codex, the one of the test project."""
+
     def generate(self, **environment: str) -> Path:
         with mock.patch.dict(os.environ, self.environment | environment):
             return images.generate("Una forbice", [self.reference], "forbici", self.out)
-
-    def calls(self) -> list[dict]:
-        return json.loads(self.log.read_text()) if self.log.exists() else []
 
     def test_codex_draws_the_image_into_out(self) -> None:
         image = self.generate()
@@ -106,6 +118,170 @@ class GenerateTest(unittest.TestCase):
             self.generate(FAKE_REFUSE="1")
         self.assertIn("usage limit", str(stop.exception.code))
         self.assertFalse((self.out / "forbici.png").exists())
+
+
+# A project that chose the openai-compatible Image Provider, with its settings.
+PROJECT = """
+[folders]
+content = "content"
+renders = "out"
+examples = "examples"
+brand = "brand"
+
+[states]
+drafts = "drafts"
+approved = "approved"
+published = "published"
+
+[page]
+type = "educational"
+language = "en"
+formats = ["image"]
+
+[providers]
+images = "openai-compatible"
+
+[images.openai-compatible]
+url = "http://images.test/"
+model = "gpt-image-1"
+key_env = "IMAGES_TEST_KEY"
+"""
+# The image the fake server draws.
+PNG = b"\x89PNG drawn by the server"
+
+
+class OpenAICompatibleTest(FakeCodexTest):
+    """The openai-compatible Image Provider, chosen in the reelforge.toml of a temporary project,
+    with `urllib.request.urlopen` faked and the fake `codex` still on the PATH."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.root = (self.tmp / "project").resolve()
+        self.root.mkdir()
+        self.write_project()
+        self.enterContext(contextlib.chdir(self.root))
+        # The configuration is read once per process: the project of this test, then the next.
+        config.project.cache_clear()
+        self.addCleanup(config.project.cache_clear)
+        self.environment["IMAGES_TEST_KEY"] = "sk-test"
+        self.requests: list = []
+        self.answer: object = json.dumps({"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
+
+    def write_project(self, extra: str = "") -> None:
+        (self.root / "reelforge.toml").write_text(PROJECT + extra)
+
+    def urlopen(self, request, timeout):
+        self.requests.append(request)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return io.BytesIO(self.answer.encode())
+
+    def generate(self, references: list[Path] | None = None, **environment: str) -> Path:
+        with (
+            mock.patch.dict(os.environ, self.environment | environment),
+            mock.patch("urllib.request.urlopen", self.urlopen),
+        ):
+            if not environment.get("IMAGES_TEST_KEY", "set"):
+                del os.environ["IMAGES_TEST_KEY"]
+            return images.generate(
+                "A pair of scissors",
+                [self.reference] if references is None else references,
+                "scissors",
+                self.out,
+            )
+
+    def form(self, request) -> dict[str, list[bytes]]:
+        """The parts of a multipart request, by name."""
+        head = f"Content-Type: {request.get_header('Content-type')}\r\n\r\n".encode()
+        message = email.parser.BytesParser().parsebytes(head + request.data)
+        parts: dict[str, list[bytes]] = {}
+        for part in message.get_payload():
+            parts.setdefault(part.get_param("name", header="content-disposition"), []).append(
+                part.get_payload(decode=True)
+            )
+        return parts
+
+    def test_with_references_it_asks_for_an_edit_and_saves_the_png(self) -> None:
+        other = self.tmp / "meme.png"
+        other.write_bytes(b"PNG template")
+        image = self.generate([self.reference, other])
+        self.assertEqual(image, self.out / "scissors.png")
+        self.assertEqual(image.read_bytes(), PNG)
+        [request] = self.requests
+        self.assertEqual(request.full_url, "http://images.test/v1/images/edits")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("Authorization"), "Bearer sk-test")
+        self.assertEqual(
+            self.form(request),
+            {
+                "model": [b"gpt-image-1"],
+                "prompt": [b"A pair of scissors"],
+                "n": [b"1"],
+                "response_format": [b"b64_json"],
+                "image[]": [b"RIFF fake", b"PNG template"],
+            },
+        )
+        # The project chose openai-compatible: Codex is never run.
+        self.assertEqual(self.calls(), [])
+
+    def test_without_references_it_asks_for_a_generation_with_the_size(self) -> None:
+        self.write_project('size = "1024x1536"\n')
+        config.project.cache_clear()
+        image = self.generate([])
+        self.assertEqual(image.read_bytes(), PNG)
+        [request] = self.requests
+        self.assertEqual(request.full_url, "http://images.test/v1/images/generations")
+        self.assertEqual(request.get_header("Authorization"), "Bearer sk-test")
+        self.assertEqual(request.get_header("Content-type"), "application/json")
+        self.assertEqual(
+            json.loads(request.data),
+            {
+                "model": "gpt-image-1",
+                "prompt": "A pair of scissors",
+                "n": 1,
+                "response_format": "b64_json",
+                "size": "1024x1536",
+            },
+        )
+
+    def test_the_key_comes_from_the_env_files_of_the_project_and_is_never_printed(self) -> None:
+        (self.root / ".env.local").write_text("IMAGES_TEST_KEY=sk-from-file\n")
+        self.generate(IMAGES_TEST_KEY="")
+        self.assertEqual(self.requests[0].get_header("Authorization"), "Bearer sk-from-file")
+        # Without the key anywhere it stops naming the variable, before any request.
+        (self.root / ".env.local").unlink()
+        self.requests.clear()
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(IMAGES_TEST_KEY="")
+        self.assertEqual(
+            stop.exception.code,
+            f"openai-compatible /v1/images/edits: IMAGES_TEST_KEY is missing from the "
+            f"environment and from the .env files of {self.root}",
+        )
+        self.assertEqual(self.requests, [])
+
+    def test_a_failed_request_stops_in_one_line_and_writes_nothing(self) -> None:
+        url = "http://images.test/v1/images/generations"
+        failures = {
+            "HTTP 400 bad prompt": urllib.error.HTTPError(
+                url, 400, "Bad Request", {}, io.BytesIO(b"bad prompt")
+            ),
+            "unreachable (Name or service not known)": urllib.error.URLError(
+                "Name or service not known"
+            ),
+            f"no answer in {images.TIMEOUT} s": TimeoutError(),
+            "no image in the answer": json.dumps({"data": []}),
+        }
+        for problem, answer in failures.items():
+            with self.subTest(problem=problem):
+                self.answer = answer
+                with self.assertRaises(SystemExit) as stop:
+                    self.generate([])
+                self.assertEqual(
+                    stop.exception.code, f"openai-compatible /v1/images/generations: {problem}"
+                )
+                self.assertNotIn("sk-test", stop.exception.code)
+                self.assertFalse(self.out.exists())
 
 
 if __name__ == "__main__":

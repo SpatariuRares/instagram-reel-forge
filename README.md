@@ -51,6 +51,12 @@ speech = "elevenlabs"           # or "openai-compatible"
 transcription = "openai-compatible"
 images = "codex"                # or "openai-compatible"
 renderer = "hyperframes"
+
+[images.openai-compatible]      # only with images = "openai-compatible"
+url = "http://localhost:8080"   # the address of the server, without /v1
+model = "gpt-image-1"
+key_env = "IMAGES_API_KEY"      # the name of the variable with the key, never the key
+size = "1024x1024"              # optional: without it the server picks
 ```
 
 All the fields, with the allowed values: `src/reelforge/config.py`.
@@ -60,6 +66,16 @@ of its kinds, the kind takes the default shown above, so a project that never wr
 working. An unknown kind or name stops every command with one line naming the key and the
 accepted values. `reelforge info` prints the resolved Providers, and `reelforge info --json` has
 them under `"providers"` (`{"speech": "elevenlabs", …}`): the skills read them from there.
+
+The Image Provider draws the illustrations, the memes and the presenter sheets. `codex`, the
+default, runs Codex logged in with your ChatGPT account, so no image is paid for through an API.
+`openai-compatible` calls a server with the OpenAI images API: `POST <url>/v1/images/edits` with
+the reference images, `POST <url>/v1/images/generations` without. Its section
+`[images.openai-compatible]` is required only when it is chosen; without it, or without one of
+its fields, every command stops with one line. The key is read from the variable named by
+`key_env`, in the environment or in `.env.local` / `.env` at the project root, and is never
+printed: `reelforge info` shows the settings and the variable's name under `"provider_settings"`,
+never its value.
 
 ### The content language
 
@@ -134,8 +150,8 @@ reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
 reelforge motion|loudness <reel.mp4>  # the motion or the loudness of a reel
-reelforge illustration <name> "<subject>"  # an illustration with Codex, among the drafts
-reelforge image sheets|memes|illustrations <name> <prompt.txt> [references…]
+reelforge illustration <name> "<subject>"  # an illustration with the project's Image Provider, among the drafts
+reelforge image sheets|memes|illustrations <name> <prompt.txt> [references…]  # the same, any image
 reelforge outfit <sheet> <name>       # (extra `outfit`) the cut-out poses of a sheet
 reelforge expressions <sheet> <outfit> <1-4>
 ```
@@ -220,6 +236,7 @@ brand pack) the skill stops and shows its one line.
   "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
   "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
                 "images": "codex", "renderer": "hyperframes"},
+  "provider_settings": {},
   "brand": {"name": "Plain Money", "file": "/home/me/my-page/brand/brand.toml",
             "voice": "/home/me/my-page/brand/voice.md", "presenter": false},
   "knowledge": {"voice": {"path": "/home/me/my-page/brand/voice.md", "exists": true},
