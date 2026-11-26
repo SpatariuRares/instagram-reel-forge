@@ -11,13 +11,16 @@ branch in the code.
     copy_rules = ["The hook …"]    # the copy rules of the page type, for the copywriter
     metric = "saves"               # the main metric: what the page cares about
 
-The project resolves its preset once, when reelforge.toml is loaded (config.py), and
-`reelforge info --json` gives it to the skills as `page.preset`. The files are read on first use,
-never on import.
+The brand pack can override any of these fields with the `[preset]` table of brand.toml: a field
+it sets replaces the engine one (a list the whole list), the others keep the engine value. The
+project resolves its preset once, engine preset and override, when reelforge.toml is loaded
+(config.py), and `reelforge info --json` gives it to the skills as `page.preset`. The files are
+read on first use, never on import.
 """
 
 import tomllib
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, fields, replace
 from functools import cache
 from pathlib import Path
 
@@ -59,6 +62,32 @@ def names() -> tuple[str, ...]:
     return tuple(presets())
 
 
-def resolved(page_type: str) -> Preset:
-    """The preset of `page_type`, one of names(): the one place a project's preset comes from."""
-    return presets()[page_type]
+def resolved(page_type: str, override: object = None) -> Preset:
+    """The preset of `page_type`, one of names(), with the fields of `override` (the [preset]
+    table of the brand pack, as written) in place of the engine ones, a list replacing the whole
+    list: the one place a project's preset comes from. A field the preset does not have, or a
+    value of the wrong kind, is a ValueError that names it."""
+    if override is None:
+        override = {}
+    if not isinstance(override, Mapping):
+        raise ValueError("preset is a table of the Page Type Preset fields to override")
+    kinds = {field.name: field.type for field in fields(Preset)}
+    changes = {}
+    for key, value in override.items():
+        if key not in kinds:
+            raise ValueError(
+                f"preset.{key} is not a field of the Page Type Preset, which has {', '.join(kinds)}"
+            )
+        if kinds[key] is str:
+            if not _filled(value):
+                raise ValueError(f"preset.{key} is a non-empty string")
+            changes[key] = value
+        else:
+            if not isinstance(value, list) or not all(_filled(item) for item in value):
+                raise ValueError(f"preset.{key} is a list of non-empty strings")
+            changes[key] = tuple(value)
+    return replace(presets()[page_type], **changes)
+
+
+def _filled(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
