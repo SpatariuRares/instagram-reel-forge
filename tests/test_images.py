@@ -5,6 +5,7 @@ network and no quota in the tests."""
 import base64
 import contextlib
 import email.parser
+import http.client
 import io
 import json
 import os
@@ -151,6 +152,13 @@ key_env = "IMAGES_TEST_KEY"
 PNG = b"\x89PNG drawn by the server"
 
 
+class Dropped(io.BytesIO):
+    """An answer whose connection drops while its body is read."""
+
+    def read(self, size: int | None = -1) -> bytes:
+        raise ConnectionResetError(54, "Connection reset by peer")
+
+
 class OpenAICompatibleTest(FakeCodexTest):
     """The openai-compatible Image Provider, chosen in the reelforge.toml of a temporary project,
     with `urllib.request.urlopen` faked and the fake `codex` still on the PATH."""
@@ -178,6 +186,8 @@ class OpenAICompatibleTest(FakeCodexTest):
         answer = self.files.get(request.full_url, self.answer)
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, io.IOBase):
+            return answer
         return io.BytesIO(answer if isinstance(answer, bytes) else answer.encode())
 
     def generate(self, references: list[Path] | None = None, **environment: str) -> Path:
@@ -305,6 +315,11 @@ class OpenAICompatibleTest(FakeCodexTest):
             ),
             f"no answer in {images.TIMEOUT} s": TimeoutError(),
             "no image in the answer": json.dumps({"data": []}),
+            # The connection drops before the answer, or while its body is read.
+            "connection lost (Remote end closed connection without response)": (
+                http.client.RemoteDisconnected("Remote end closed connection without response")
+            ),
+            "connection lost ([Errno 54] Connection reset by peer)": Dropped(),
         }
         for problem, answer in failures.items():
             with self.subTest(problem=problem):

@@ -7,6 +7,7 @@ project root and of the main checkout of its git repository (so it works from a 
 is never printed. The only module that runs `codex` or calls an image API."""
 
 import base64
+import http.client
 import json
 import mimetypes
 import os
@@ -274,7 +275,7 @@ def _multipart(fields: dict[str, object], references: Sequence[Path]) -> tuple[b
 
 def _answer(request: urllib.request.Request, where: str) -> bytes:
     """The answer of the provider; stops with one line, starting with `where`, if it answers with
-    an error, cannot be reached or does not answer in TIMEOUT seconds."""
+    an error, cannot be reached, does not answer in TIMEOUT seconds or drops the connection."""
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
             return answer.read()
@@ -288,6 +289,9 @@ def _answer(request: urllib.request.Request, where: str) -> bytes:
         sys.exit(f"{where}: unreachable ({error.reason})")
     except TimeoutError:
         sys.exit(f"{where}: no answer in {TIMEOUT} s")
+    except (OSError, http.client.HTTPException) as error:
+        # The connection dropped before the answer or while its body was read.
+        sys.exit(f"{where}: connection lost ({error})")
 
 
 def _check_login() -> None:
