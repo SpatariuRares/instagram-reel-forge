@@ -1,17 +1,30 @@
 """The images of the page (the presenter sheets, the illustrations of the explainers, the memes)
-generated with Codex, logged in with the user's ChatGPT account: no paid API. The only module that
-runs `codex`."""
+generated with the project's Image Provider, `providers.images` of reelforge.toml, through its
+adapter in ADAPTERS: `codex` (the default), logged in with the user's ChatGPT account, no paid
+API; or `openai-compatible`, a server with the OpenAI images API and the settings of
+[images.openai-compatible]. Its key is read from the environment or from the .env files of the
+project root and of the main checkout of its git repository (so it works from a worktree), and
+is never printed. The only module that runs `codex` or calls an image API."""
 
+import base64
+import http.client
+import json
+import mimetypes
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
+import uuid
+from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
-from . import brand
+from . import brand, config
 
 # The kinds of image, by their command-line name, and the drafts folder of each one inside the
 # brand pack. The folder names are those of the first release, kept so existing brand packs work;
@@ -23,7 +36,7 @@ KINDS = (*FOLDERS, *FOLDERS.values())
 DRAFTS = "bozze"
 # The character sheet of an outfit, whose drawing style the illustrations copy.
 SHEET = "foglio.webp"
-# An image takes about a minute and a half: past ten, Codex is stuck.
+# An image takes about a minute and a half: past ten, the Image Provider is stuck.
 TIMEOUT = 600
 # The file Codex copies into its working folder, one per image.
 DRAWN = "image.png"
@@ -85,44 +98,210 @@ def illustration(name: str, subject: str, out: Path | None = None) -> Path:
 
 
 def generate(prompt: str, references: Sequence[Path], name: str, out: Path) -> Path:
-    """An image from the `prompt` with the reference images, in `out/<name>.png`. Stops if Codex
-    is missing, if it is not logged in to ChatGPT (an API key would spend) or if it draws
-    nothing."""
+    """An image from the `prompt` with the reference images, in `out/<name>.png`, drawn by the
+    project's Image Provider. Stops with one line, writing nothing, if the provider cannot draw
+    it."""
     if not NAME.fullmatch(name):
         sys.exit(f"«{name}»: the name is lowercase, with digits and dashes (scissors, eu-inc-1)")
-    _check_login()
-    # Without the API keys in the environment Codex can only use the ChatGPT login.
-    environment = {key: value for key, value in os.environ.items() if key not in API_KEYS}
-    with tempfile.TemporaryDirectory() as tmp:
-        request = (
-            "Use your built-in image generation tool to create ONE image. Do not write code and "
-            f"do not call any API.\n\n{prompt}\n\nWhen the image is generated, copy it into the "
-            f"current directory as {DRAWN}."
-        )
-        command = ["codex", "exec", "--skip-git-repo-check", "-s", "workspace-write", "-C", tmp]
-        command += [request, *(arg for reference in references for arg in ("-i", str(reference)))]
-        try:
-            # With stdin open `codex exec` waits for more input, and in the background never
-            # starts.
-            done = subprocess.run(
-                command,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUT,
-                check=False,
-                env=environment,
-            )
-        except subprocess.TimeoutExpired:
-            sys.exit(f"Codex did not finish in {TIMEOUT // 60} minutes: run it again later")
-        drawn = Path(tmp) / DRAWN
-        if not drawn.is_file():
-            answer = "\n".join((done.stdout + done.stderr).strip().splitlines()[-5:])
-            sys.exit(f"Codex did not draw {name}:\n{answer}")
-        out.mkdir(parents=True, exist_ok=True)
-        target = out / f"{name}.png"
-        shutil.move(drawn, target)
+    project = config.project()
+    adapter, settings = ADAPTERS[project.providers["images"]], project.image_settings
+    drawer = adapter() if settings is None else adapter(settings, project.root)
+    image = drawer.draw(prompt, references, name)
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / f"{name}.png"
+    target.write_bytes(image)
     return target
+
+
+class Adapter(ABC):
+    """An Image Provider: its name, the one of `providers.images`, and how it draws one image. A
+    provider with settings (config.IMAGE_SETTINGS) is made with them and the project root, where
+    the .env files of its key are; one without, with nothing."""
+
+    name: ClassVar[str]
+
+    @abstractmethod
+    def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
+        """The PNG of the image `name`; stops with one line if it cannot be drawn."""
+
+
+class Codex(Adapter):
+    """Codex, logged in with the user's ChatGPT account: no paid API."""
+
+    name = "codex"
+
+    def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
+        """Stops if Codex is missing, if it is not logged in to ChatGPT (an API key would spend)
+        or if it draws nothing."""
+        _check_login()
+        # Without the API keys in the environment Codex can only use the ChatGPT login.
+        environment = {key: value for key, value in os.environ.items() if key not in API_KEYS}
+        with tempfile.TemporaryDirectory() as tmp:
+            request = (
+                "Use your built-in image generation tool to create ONE image. Do not write code "
+                f"and do not call any API.\n\n{prompt}\n\nWhen the image is generated, copy it "
+                f"into the current directory as {DRAWN}."
+            )
+            command = ["codex", "exec", "--skip-git-repo-check", "-s", "workspace-write", "-C", tmp]
+            command += [request, *(a for reference in references for a in ("-i", str(reference)))]
+            try:
+                # With stdin open `codex exec` waits for more input, and in the background never
+                # starts.
+                done = subprocess.run(
+                    command,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=TIMEOUT,
+                    check=False,
+                    env=environment,
+                )
+            except subprocess.TimeoutExpired:
+                sys.exit(f"Codex did not finish in {TIMEOUT // 60} minutes: run it again later")
+            drawn = Path(tmp) / DRAWN
+            if not drawn.is_file():
+                answer = "\n".join((done.stdout + done.stderr).strip().splitlines()[-5:])
+                sys.exit(f"Codex did not draw {name}:\n{answer}")
+            return drawn.read_bytes()
+
+
+@dataclass(frozen=True)
+class OpenAICompatible(Adapter):
+    """A server with the OpenAI images API: an edit of the reference images
+    (`POST <url>/v1/images/edits`, multipart), or without them a new image
+    (`POST <url>/v1/images/generations`, JSON), with the settings of [images.openai-compatible]
+    and its key from the .env files of the project `root`."""
+
+    name: ClassVar[str] = "openai-compatible"
+    edits: ClassVar[str] = "/v1/images/edits"  # the path of the edits API
+    generations: ClassVar[str] = "/v1/images/generations"  # the path of the generations API
+    settings: config.ImageSettings
+    root: Path
+
+    def where(self, endpoint: str) -> str:
+        """The provider and the path of its API, at the start of every message about a request."""
+        return f"{self.name} {endpoint}"
+
+    def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
+        """Asks for no answer format, which the gpt-image models refuse: the image comes back in
+        base64 (`b64_json`, always with gpt-image) or as a link (`url`, the default of dall-e),
+        downloaded without the key. Stops if the key is nowhere, if the server or the link
+        answers with an error, or if the answer has no image."""
+        settings = self.settings
+        endpoint = self.edits if references else self.generations
+        where = self.where(endpoint)
+        key = secret(settings.key_env, self.root)
+        if key is None:
+            sys.exit(
+                f"{where}: {settings.key_env} is missing from the environment and from the .env "
+                f"files of {self.root}"
+            )
+        fields = {"model": settings.model, "prompt": prompt, "n": 1}
+        if settings.size:
+            fields["size"] = settings.size
+        if references:
+            body, kind = _multipart(fields, references)
+        else:
+            body, kind = json.dumps(fields).encode(), "application/json"
+        request = urllib.request.Request(
+            settings.url.rstrip("/") + endpoint,
+            data=body,
+            method="POST",
+            headers={"Authorization": "Bearer " + key, "Content-Type": kind},
+        )
+        answer = _answer(request, where)
+        try:
+            image = json.loads(answer)["data"][0]
+            if image.get("b64_json"):
+                return base64.b64decode(image["b64_json"], validate=True)
+            link = image["url"]
+            if not link.startswith(("https://", "http://")):
+                raise ValueError(link)
+        except ValueError, KeyError, IndexError, TypeError, AttributeError:
+            sys.exit(f"{where}: no image in the answer")
+        # The link is not the API of the provider: it gets no key.
+        return _answer(urllib.request.Request(link), where)
+
+
+# The adapter of each Image Provider, by its name in `providers.images`.
+ADAPTERS = {adapter.name: adapter for adapter in (Codex, OpenAICompatible)}
+
+
+def secret(name: str, root: Path) -> str | None:
+    """The value of the variable `name`: from the environment, else from `.env.local` or `.env`
+    in the project root, then in the main checkout of its git repository; None if it is
+    nowhere."""
+    if value := os.environ.get(name):
+        return value
+    for folder in _env_folders(root):
+        for file in (folder / ".env.local", folder / ".env"):
+            if not file.is_file():
+                continue
+            for line in file.read_text().splitlines():
+                if line.startswith(name + "=") and (
+                    value := line.split("=", 1)[1].strip().strip("\"'")
+                ):
+                    return value
+    return None
+
+
+def _env_folders(root: Path) -> list[Path]:
+    """The project root and the main checkout of its git repository (also from a worktree)."""
+    folders = [root]
+    done = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode == 0 and done.stdout.strip():
+        main = Path(done.stdout.strip()).parent
+        if main not in folders:
+            folders.append(main)
+    return folders
+
+
+def _multipart(fields: dict[str, object], references: Sequence[Path]) -> tuple[bytes, str]:
+    """A multipart form with the fields and one `image[]` part per reference image, with the
+    content type of the form."""
+    boundary = uuid.uuid4().hex
+    body = b"".join(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
+        for key, value in fields.items()
+    )
+    for reference in references:
+        kind = mimetypes.guess_type(reference.name)[0] or "application/octet-stream"
+        body += (
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; '
+                f'filename="{reference.name}"\r\nContent-Type: {kind}\r\n\r\n'
+            ).encode()
+            + reference.read_bytes()
+            + b"\r\n"
+        )
+    return body + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
+
+
+def _answer(request: urllib.request.Request, where: str) -> bytes:
+    """The answer of the provider; stops with one line, starting with `where`, if it answers with
+    an error, cannot be reached, does not answer in TIMEOUT seconds or drops the connection."""
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
+            return answer.read()
+    except urllib.error.HTTPError as error:
+        with error:
+            start = " ".join(error.read()[:300].decode(errors="replace").split())
+        sys.exit(f"{where}: HTTP {error.code} {start}")
+    except urllib.error.URLError as error:
+        if isinstance(error.reason, TimeoutError):
+            sys.exit(f"{where}: no answer in {TIMEOUT} s")
+        sys.exit(f"{where}: unreachable ({error.reason})")
+    except TimeoutError:
+        sys.exit(f"{where}: no answer in {TIMEOUT} s")
+    except (OSError, http.client.HTTPException) as error:
+        # The connection dropped before the answer or while its body was read.
+        sys.exit(f"{where}: connection lost ({error})")
 
 
 def _check_login() -> None:

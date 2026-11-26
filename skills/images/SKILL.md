@@ -1,6 +1,6 @@
 ---
 name: images
-description: Generate the images of a reelforge page with Codex and the user's ChatGPT subscription (no paid API) - the illustrations of an explainer's slides, the meme of a cover, or a presenter sheet (an outfit, expressions) - drawn as reusable assets, approved by the user one by one and kept in the project's image library. Use when an explainer asks for an illustration, when a meme was chosen (after find-meme), or when a new outfit or expression sheet of the presenter is needed.
+description: Generate the images of a reelforge page with the project's Image Provider (Codex and the user's ChatGPT subscription by default, or an OpenAI-compatible image server) - the illustrations of an explainer's slides, the meme of a cover, or a presenter sheet (an outfit, expressions) - drawn as reusable assets, approved by the user one by one and kept in the project's image library. Use when an explainer asks for an illustration, when a meme was chosen (after find-meme), or when a new outfit or expression sheet of the presenter is needed.
 argument-hint: "<post id> | meme <post id> | outfit <name> | expressions <outfit> <1-4>"
 ---
 
@@ -15,7 +15,12 @@ show its one line: nothing here works without the configuration. From the JSON:
 
 - `root`, `states` (the post is in the folder of its state, `<state path>/<post id>/`);
 - `page.language`: the language of every word that ends up on an image (titles, captions, meme
-  lettering). Prompts to Codex are in English. Talk to the user in the user's language;
+  lettering). Prompts to the Image Provider are in English. Talk to the user in the user's
+  language;
+- `providers.images`: the Image Provider that draws, `codex` (Codex logged in with the user's
+  ChatGPT account, no paid API) or `openai-compatible` (a server with the OpenAI images API, its
+  settings in `provider_settings.images`). The `reelforge` commands below use it on their own;
+  never call a provider directly;
 - `brand.presenter` and `brand.file`: with a presenter, read its `[presenter]` table in
   `brand.file` (`folder`, relative to `root`; `base_outfit`; `poses`; `expressions`);
 - `knowledge`, the project files this skill reads, each only if `exists` is true:
@@ -36,8 +41,9 @@ some post types, name a reference meme for the lettering, or say how approved im
 `<drafts>/<kind>/`, where `<drafts>` is `bozze/` in the presenter folder (or in the brand folder,
 `folders.brand`, without a presenter) and the kind is `fogli/` (sheets), `meme/` or
 `illustrazioni/`. It goes into a post, the poses or a library **only after the user's yes**.
-Codex draws on the subscription quota: one image at a time, at most three in parallel, never big
-batches. An image takes about a minute.
+Every image spends: the ChatGPT subscription quota with Codex, the server's credits or time with
+`openai-compatible`. One image at a time, at most three in parallel, never big batches. An image
+takes about a minute.
 
 **An image is an asset, not a post.** Draw the concept, so it serves the posts to come too: the
 words, the figures and the reference to the post are the card's job (`title`, `caption`). A meme
@@ -97,8 +103,8 @@ the `find-meme` skill. The cover takes the meme only if the post's model takes a
 1. **Two references only.** The blank template (in `<drafts>/references/`, where `find-meme`
    put it) and, with a presenter, **one** PNG of her in the post's outfit (`outfit` of
    `copy.json`, else `base_outfit`), the pose or expression closest to the reaction:
-   `<presenter folder>/<outfit>/<pose>.png`. The sheet with all the poses stays out: Codex would
-   copy them all.
+   `<presenter folder>/<outfit>/<pose>.png`. The sheet with all the poses stays out: the Image
+   Provider would copy them all.
 2. **The prompt**, in English, in a file in the session's scratch folder. With a presenter:
    "Redraw this meme with this character in place of <the protagonist>, in her drawing style,
    same composition, poses and expressions". Without: "Redraw this meme as a flat 2D

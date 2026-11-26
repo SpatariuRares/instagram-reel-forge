@@ -25,10 +25,12 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     mark-published <name>   # the published post among the published, with commit and push
     motion <reel.mp4>       # still stretches, beats and thresholds of a reel
     loudness <reel.mp4>     # the loudness of a reel (LUFS and peak), as it is
-    illustration <name> "<subject>"  # the illustration of a slide with Codex, among the drafts
-                            # of the brand pack; in the post only once approved
-    image <kind> <name> <prompt.txt> [references…]  # any image, among the drafts of the brand
-                            # pack: sheets (of the presenter), memes or illustrations
+    illustration <name> "<subject>"  # the illustration of a slide with the project's Image
+                            # Provider, among the drafts of the brand pack; in the post only
+                            # once approved
+    image <kind> <name> <prompt.txt> [references…]  # any image with the project's Image
+                            # Provider, among the drafts of the brand pack: sheets (of the
+                            # presenter), memes or illustrations
     outfit <sheet> <name>   # (extra dependencies) from the 3×2 sheet the cut-out poses
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in

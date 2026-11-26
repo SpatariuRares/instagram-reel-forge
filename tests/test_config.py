@@ -6,6 +6,8 @@ The command-line tests run `reelforge` in a separate process, from a subfolder o
 project with folders, states and content language different from those of the test project: the
 configuration is read once, when the command starts, as whoever runs it by hand reads it."""
 
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -368,6 +370,13 @@ DEFAULT_PROVIDERS = {
     "images": "codex",
     "renderer": "hyperframes",
 }
+# The section the openai-compatible Image Provider needs, once it is chosen.
+IMAGE_SECTION = """
+[images.openai-compatible]
+url = "http://localhost:8080"
+model = "gpt-image-1"
+key_env = "IMAGES_TEST_KEY"
+"""
 
 
 class ProvidersTest(ProjectTest):
@@ -376,7 +385,7 @@ class ProvidersTest(ProjectTest):
     def test_without_the_table_or_a_kind_each_kind_takes_its_default(self) -> None:
         self.write_config()
         self.assertEqual(load(self.inside).providers, DEFAULT_PROVIDERS)
-        self.write_config(VALID + '\n[providers]\nimages = "openai-compatible"\n')
+        self.write_config(VALID + '\n[providers]\nimages = "openai-compatible"\n' + IMAGE_SECTION)
         self.assertEqual(
             load(self.inside).providers, {**DEFAULT_PROVIDERS, "images": "openai-compatible"}
         )
@@ -393,6 +402,7 @@ class ProvidersTest(ProjectTest):
                 renderer = "hyperframes"
                 """
             )
+            + IMAGE_SECTION
         )
         self.assertEqual(
             load(self.inside).providers,
@@ -434,3 +444,103 @@ class ProvidersTest(ProjectTest):
                     f"{self.root / 'reelforge.toml'}: providers.speech is «{shown}», but the "
                     "engine knows only elevenlabs, openai-compatible",
                 )
+
+
+# The openai-compatible Image Provider chosen, with its settings, as a project writes them.
+IMAGE_SETTINGS = '\n[providers]\nimages = "openai-compatible"\n' + IMAGE_SECTION
+
+
+class ImageSettingsTest(ProjectTest):
+    """The settings of the Image Provider, [images.<provider>]: required only when the project
+    chooses openai-compatible, the one provider that has settings."""
+
+    def test_the_chosen_provider_takes_its_settings_from_its_section(self) -> None:
+        self.write_config(VALID + IMAGE_SETTINGS + 'size = "1024x1536"\n')
+        settings = load(self.inside).image_settings
+        self.assertEqual(
+            (settings.url, settings.model, settings.key_env, settings.size),
+            ("http://localhost:8080", "gpt-image-1", "IMAGES_TEST_KEY", "1024x1536"),
+        )
+        # The size is optional: without it the server picks.
+        self.write_config(VALID + IMAGE_SETTINGS)
+        self.assertIsNone(load(self.inside).image_settings.size)
+
+    def test_codex_needs_no_section(self) -> None:
+        self.write_config()
+        self.assertIsNone(load(self.inside).image_settings)
+
+    def test_a_missing_section_is_refused_in_one_line(self) -> None:
+        self.write_config(VALID + '\n[providers]\nimages = "openai-compatible"\n')
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        self.assertEqual(
+            str(error.exception),
+            f"{self.root / 'reelforge.toml'}: images.openai-compatible is missing (the settings "
+            "of the Image Provider chosen in providers.images), a table with url, model and "
+            "key_env",
+        )
+
+    def test_a_missing_field_is_refused_in_one_line(self) -> None:
+        meanings = {
+            "url": "the address of the server, without /v1",
+            "model": "the image model of the server",
+            "key_env": "the name of the variable with the key",
+        }
+        lines = IMAGE_SETTINGS.splitlines(keepends=True)
+        for key, meaning in meanings.items():
+            with self.subTest(key=key):
+                self.write_config(VALID + "".join(x for x in lines if not x.startswith(key)))
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertEqual(
+                    str(error.exception),
+                    f"{self.root / 'reelforge.toml'}: images.openai-compatible.{key} is missing "
+                    f"({meaning}), a non-empty string",
+                )
+
+
+class ImageSettingsInfoTest(CommandTest):
+    """`reelforge info` shows the settings of the Image Provider, never its key."""
+
+    def info(self, *argv: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-m", "reelforge", "info", *argv],
+            cwd=self.inside,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+            env={**os.environ, "IMAGES_TEST_KEY": "sk-secret-value"},
+        )
+
+    def test_info_shows_the_settings_and_never_the_key(self) -> None:
+        self.write_config(VALID + IMAGE_SETTINGS)
+        (self.root / ".env").write_text("IMAGES_TEST_KEY=sk-secret-in-file\n")
+        done = self.info("--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            json.loads(done.stdout)["provider_settings"],
+            {
+                "images": {
+                    "url": "http://localhost:8080",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_TEST_KEY",
+                    "size": None,
+                }
+            },
+        )
+        people = self.info()
+        self.assertEqual(people.returncode, 0, people.stderr)
+        self.assertIn(
+            "provider images settings: url http://localhost:8080, model gpt-image-1, key in "
+            "IMAGES_TEST_KEY",
+            people.stdout,
+        )
+        for output in (done.stdout + done.stderr, people.stdout + people.stderr):
+            self.assertNotIn("sk-secret", output)
+
+    def test_codex_has_no_settings(self) -> None:
+        self.write_config()
+        done = self.info("--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["provider_settings"], {})
