@@ -21,10 +21,21 @@ person, a skill and a test.
     brand_from      a brand pack folder to copy instead of the skeleton (name may still change)
     folders         {content, renders, examples, brand}: where they live, relative to the root
     states          {drafts, approved, published}: the names of the state folders
+    providers       {speech, transcription, images, renderer}: the Provider of each kind of work;
+                    a kind not answered takes its default. Flags: --speech, --transcription,
+                    --images, --renderer
+    images_settings {url, model, key_env, size}: the settings of images = "openai-compatible",
+                    size optional; only for it. Flags: --images-url, --images-model,
+                    --images-key-env, --images-size
+
+init always writes the whole [providers] table, every kind in the engine's order, and the
+[images.<name>] section of an Image Provider with settings. The to-do list names the section the
+brand pack voice file needs for the chosen Speech Provider.
 
 If a reelforge.toml already exists here or in a folder above, init prints it (and its brand.toml)
-and changes no file. If one of the files it would write already exists, or an answer is wrong, it
-stops with the reason and writes nothing. It writes the project into a temporary folder first and
+and changes no file. If one of the files it would write already exists, or an answer is wrong (an
+unknown Provider kind or name stops with the line reelforge.toml loading gives), it stops with the
+reason and writes nothing. It writes the project into a temporary folder first and
 loads it there with the engine's own readers, so what it writes is a project the engine reads.
 
 A brand pack copied with `brand_from` names its files from the project root, like any brand pack:

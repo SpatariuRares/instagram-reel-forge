@@ -154,10 +154,18 @@ is in [`examples/brand/`](examples/README.md).
 `reelforge init` writes `reelforge.toml` and a brand pack skeleton in the current folder from
 answers given as flags or as a JSON file (`--answers <file>`): content language, page type,
 formats, name and mark, tokens and fonts, presenter yes or no, post types and their source of
-facts, voice. The `init` skill of the plugin asks these questions one at a time and calls it. On a
-project that already has a `reelforge.toml` (here or above) init prints it and changes no file;
-if a file it would write exists, or an answer is wrong, it stops with the reason and writes
-nothing. What the answers did not give (fonts, logo, presenter poses) comes back as a to-do list.
+facts, voice, and the Provider of each kind of work (`providers`, or `--speech`,
+`--transcription`, `--images`, `--renderer`). The `init` skill of the plugin asks these questions
+one at a time and calls it. On a project that already has a `reelforge.toml` (here or above)
+init prints it and changes no file; if a file it would write exists, or an answer is wrong, it
+stops with the reason and writes nothing. What the answers did not give (fonts, logo, presenter
+poses, the section of the voice file for the chosen Speech Provider) comes back as a to-do list.
+
+init always writes the whole `[providers]` table, every kind with its default unless answered. An
+unknown kind or name stops with the same line `reelforge.toml` loading gives. With
+`--images openai-compatible` it also takes the settings of that Image Provider (`images_settings`,
+or `--images-url`, `--images-model`, `--images-key-env` and the optional `--images-size`) and
+writes `[images.openai-compatible]`; without the required ones it stops naming them.
 All the answers: the docstring of `src/reelforge/init.py`.
 
 ```sh
