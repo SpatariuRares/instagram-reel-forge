@@ -337,6 +337,25 @@ class ProvidersTest(Project):
         )
         self.assertEqual(files(self.root), {})
 
+    def test_the_to_do_names_the_voice_file_section_of_the_speech_provider(self) -> None:
+        cases = {
+            "default": ([], "elevenlabs"),
+            "chosen": (["--speech", "openai-compatible"], "openai-compatible"),
+        }
+        for case, (argv, section) in cases.items():
+            with self.subTest(case=case):
+                root = Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, root)
+                done = self.reelforge("init", "--language", "en", "--name", "X", *argv, cwd=root)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(
+                    f"- for the voice of the reels, write the [{section}] section of the voice "
+                    "file, the speech_voice key of [knowledge] in brand.toml (for example "
+                    "brand/knowledge/speech-voice.toml; template: skills/voice/speech-voice.toml "
+                    "of the plugin)\n",
+                    done.stdout,
+                )
+
     def test_image_settings_for_a_provider_without_settings_stop_and_write_nothing(self) -> None:
         done = self.reelforge(
             "init", "--language", "en", "--name", "X", "--images-url", "http://localhost:8080"

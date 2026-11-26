@@ -348,12 +348,18 @@ def plan(root: Path, answers: dict) -> tuple[dict[str, str], dict[str, Path], li
             folders, states, page_type, language, formats, post_types, providers, image_settings
         ),
     }
+    voice = (
+        f"for the voice of the reels, write the [{providers['speech']}] section of the voice "
+        "file, the speech_voice key of [knowledge] in brand.toml (for example "
+        f"{_knowledge_path(folders['brand'], 'speech_voice')}; template: "
+        "skills/voice/speech-voice.toml of the plugin)"
+    )
     if answers.get("brand_from"):
         copied, pack, todo = _copied_brand(root, answers, folders["brand"])
         files[f"{folders['brand']}/{brand.FILE}"] = pack
-        return files, copied, todo
+        return files, copied, [*todo, voice]
     pack_files, todo = _skeleton(root, answers, folders["brand"], language)
-    return files | pack_files, {}, todo
+    return files | pack_files, {}, [*todo, voice]
 
 
 def _names(answers: dict, key: str, defaults: dict[str, str]) -> dict[str, str]:
