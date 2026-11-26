@@ -193,7 +193,13 @@ the `start` of each block, or starts that would give a scene of no length) or if
 more blocks than the reel scenes. Without the two files the reel is the same as before.
 
 A project that extends the command line with its own commands imports only the public API,
-`reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal.
+`reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal. The API names
+the Renderer, not HyperFrames: `check_render(project, label)` is the Renderer's check of a
+project, `render_reel(project, mp4, label)` its reel as MP4 with the loudness and motion checks.
+
+Deprecated, for the release notes: `reelforge.api.check_hyperframes` is now
+`reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
+`DeprecationWarning` that names the replacement.
 
 ## Claude Code plugin
 

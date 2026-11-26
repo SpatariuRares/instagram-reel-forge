@@ -26,9 +26,11 @@ The states and the content repo
     commit_and_push(repo, files, message[, git])  saves the changed files of the content repo;
                          GIT is the version control command
 
-The render (promotional reels)
-    base(project)        tokens, fonts, brand and sounds of the brand pack in a HyperFrames project
-    check_hyperframes(project, label)  the HyperFrames check
+The render (promotional reels), by the Renderer of the project (`providers.renderer`;
+HyperFrames is the default Renderer)
+    base(project)        tokens, fonts, brand and sounds of the brand pack in a Renderer project
+    check_render(project, label)       the Renderer's check: stops if the project does not
+                         render cleanly
     render_reel(project, mp4, label)   the reel as MP4, with the loudness and motion checks
 
 The brand pack
@@ -45,7 +47,13 @@ The command line (cli.py), which the project extends with its own commands
     options(argv)        the arguments and the folders (--example, --content=, --out=)
     run(args, content, renders)  an engine command; False if it is not one
     checked(name, content)       `check`: the rules of the post, and the line to print
+
+Deprecated names: they still work, with a DeprecationWarning that names the replacement, and go
+away in 0.4.0
+    check_hyperframes    now check_render
 """
+
+import warnings
 
 from reelforge.blocks import CATALOG, Block, Check, Fill, Sound, standard_fill, variable
 
@@ -61,7 +69,7 @@ from .content import composed, first_scene
 from .info import knowledge
 from .models import EXPLAINER, Model
 from .paths import post_folder, post_folders, slug
-from .render import check as check_hyperframes
+from .render import check as check_render
 from .render import render_reel
 from .repository import GIT, commit_and_push
 from .rules import MAX_SLIDES, caption_problems, cover_ms, slide_themes
@@ -85,6 +93,25 @@ def language() -> str:
     return _language.code()
 
 
+# The old names of the API, each with its replacement: they stay for one minor version.
+_DEPRECATED = {"check_hyperframes": "check_render"}
+_REMOVED_IN = "0.4.0"
+
+
+def __getattr__(name: str) -> object:
+    """An old name of the API: its replacement, with a DeprecationWarning that names it."""
+    if name not in _DEPRECATED:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    replacement = _DEPRECATED[name]
+    warnings.warn(
+        f"reelforge.api.{name} is deprecated and will be removed in {_REMOVED_IN}: "
+        f"use reelforge.api.{replacement}",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return globals()[replacement]
+
+
 __all__ = [
     "CATALOG",
     "EXPLAINER",
@@ -104,7 +131,7 @@ __all__ = [
     "brand_texts",
     "by_source",
     "caption_problems",
-    "check_hyperframes",
+    "check_render",
     "checked",
     "commit_and_push",
     "composed",
