@@ -31,9 +31,17 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     images = "codex"               # or "openai-compatible"
     renderer = "hyperframes"
 
+    [images.openai-compatible]     # only with images = "openai-compatible"
+    url = "http://localhost:8080"  # the address of the server, without /v1
+    model = "gpt-image-1"
+    key_env = "IMAGES_API_KEY"     # the name of the variable with the key, never the key
+    size = "1024x1024"             # optional: without it the server picks
+
 The post types and the Providers are the only optional tables. Without post types no type is
 declared and `reelforge facts` says so. Without [providers], or without one of its kinds, the
 kind takes its default, the values above; an unknown kind or name stops with the accepted ones.
+The settings of the Image Provider are required only when the project chooses openai-compatible:
+codex has none.
 Among the folders only `reference` is optional, the reference of the example projects
 (reference.py): without it, `reelforge reference` says it is missing.
 
@@ -77,6 +85,24 @@ PROVIDERS = {
     "images": ("codex", "openai-compatible"),
     "renderer": ("hyperframes",),
 }
+# The settings of the openai-compatible Image Provider, the required ones with their meaning.
+IMAGE_SETTINGS = {
+    "url": "the address of the server, without /v1",
+    "model": "the image model of the server",
+    "key_env": "the name of the variable with the key",
+}
+
+
+@dataclass(frozen=True)
+class ImageSettings:
+    """The settings of the openai-compatible Image Provider, [images.openai-compatible]: its
+    server, its model, the name of the variable with its key (the key itself is never in the
+    file) and the size of the images, None to let the server pick."""
+
+    url: str
+    model: str
+    key_env: str
+    size: str | None = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +138,8 @@ class Config:
     providers: dict[str, str] = field(
         default_factory=lambda: {kind: names[0] for kind, names in PROVIDERS.items()}
     )
+    # The settings of the Image Provider, only when it is openai-compatible.
+    image_settings: ImageSettings | None = None
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -185,6 +213,7 @@ def load(start: Path | None = None) -> Config:
             f"{file}: page.formats (the formats usually produced) is a list without repeats "
             f"among {', '.join(FORMATS)}"
         )
+    providers = _providers(file, data.get("providers", {}))
     return Config(
         root=file.parent,
         **folders,
@@ -194,8 +223,35 @@ def load(start: Path | None = None) -> Config:
         language=language,
         post_types=_post_types(file, data.get("post_types", {})),
         reference=file.parent / reference if reference is not None else None,
-        providers=_providers(file, data.get("providers", {})),
+        providers=providers,
+        image_settings=(
+            _image_settings(file, data.get("images"))
+            if providers["images"] == "openai-compatible"
+            else None
+        ),
     )
+
+
+def _image_settings(file: Path, table: object) -> ImageSettings:
+    """The settings of [images.openai-compatible], each required one present."""
+    where = "images.openai-compatible"
+    section = table.get("openai-compatible") if isinstance(table, dict) else None
+    if not isinstance(section, dict):
+        raise ConfigError(
+            f"{file}: {where} is missing (the settings of the Image Provider chosen in "
+            "providers.images), a table with url, model and key_env"
+        )
+    for key, meaning in IMAGE_SETTINGS.items():
+        value = section.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"{file}: {where}.{key} is missing ({meaning}), a non-empty string")
+    size = section.get("size")
+    if size is not None and (not isinstance(size, str) or not size.strip()):
+        raise ConfigError(
+            f"{file}: {where}.size (the size of the images, like 1024x1024), if present, is a "
+            "non-empty string"
+        )
+    return ImageSettings(**{key: section[key] for key in IMAGE_SETTINGS}, size=size)
 
 
 def _providers(file: Path, table: object) -> dict[str, str]:

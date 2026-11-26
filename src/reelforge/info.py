@@ -15,10 +15,15 @@ the project files of its `[knowledge]` table, all paths absolute.
       "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
       "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
                     "images": "codex", "renderer": "hyperframes"},
+      "provider_settings": {},
       "brand": {"name": "…", "file": "/abs/brand/brand.toml", "voice": "/abs/brand/voice.md",
                 "presenter": false},
       "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …}
     }
+
+`provider_settings` has the settings of the Providers that have some, by kind: with
+`images = "openai-compatible"`, `{"images": {"url": …, "model": …, "key_env": …, "size": …}}`. It
+names the variable with the key, never the key.
 
 `info_version` changes only when a field changes meaning or goes away; new fields may be added.
 A declared knowledge file that does not exist is `"exists": false` in the JSON and one line on
@@ -28,6 +33,7 @@ broken configuration or brand pack stops the command with one line, like the oth
 
 import json
 import sys
+from dataclasses import asdict
 from importlib import metadata
 from pathlib import Path
 
@@ -81,6 +87,9 @@ def describe() -> dict:
             for name, declared in config.post_types.items()
         },
         "providers": dict(config.providers),
+        "provider_settings": (
+            {"images": asdict(config.image_settings)} if config.image_settings else {}
+        ),
         "brand": {
             "name": pack.name,
             "file": str(pack.folder / brand.FILE),
@@ -116,6 +125,11 @@ def text(found: dict) -> str:
             for name, declared in found["post_types"].items()
         ),
         *(f"provider {kind}: {name}" for kind, name in found["providers"].items()),
+        *(
+            f"provider {kind} settings: url {settings['url']}, model {settings['model']}, key in "
+            f"{settings['key_env']}" + (f", size {settings['size']}" if settings["size"] else "")
+            for kind, settings in found["provider_settings"].items()
+        ),
         f"brand pack: {found['brand']['name']}, {found['brand']['file']}"
         f"{', with a presenter' if found['brand']['presenter'] else ', no presenter'}",
         *(f"knowledge {key}: {entry['path']}" for key, entry in found["knowledge"].items()),
