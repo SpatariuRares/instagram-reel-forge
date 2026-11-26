@@ -1,12 +1,16 @@
-"""The catalog of the blocks of a post: one folder per block, with its render in
-the carousel (carousel.html, carousel.css) and in the reel (reel.html, reel.css, reel.js) and, in
-__init__.py, its rules and measures (BLOCK). The page and the rules shared by all the blocks of a
-format live in reelforge/formats/. Adding a block is adding a folder.
+"""The catalog of the blocks of a post: one folder per block, with, in __init__.py, its rules and
+measures (BLOCK) and, in a folder per Renderer named after it (`hyperframes/`), its templates for
+that Renderer: the carousel (carousel.html, carousel.css) and the reel (reel.html, reel.css,
+reel.js, and reel.json for how HyperFrames mixes its sounds). The page and the rules shared by all
+the blocks of a format live in reelforge/formats/, also in a folder per Renderer. Adding a block
+is adding a folder.
 
 The catalog (CATALOG) has the engine blocks, in this folder, and the brand pack blocks
 (`[blocks]` of brand.toml), with the same contract: one folder per block, with `BLOCK` in
 __init__.py importing from here (`from blocks import Block`). A brand pack block cannot have the
-name of an engine block.
+name of an engine block. A brand pack block in an older layout stops every command with one line
+that says what to change: its templates still next to __init__.py (they move into the folder of
+the Renderer, with no fallback), its sounds as a function, or an <audio> in a template.
 
 In the HTML fragments the texts are sample ones: the engine writes the post's texts in the places
 marked by a comment (<!-- tag -->…<!-- /tag -->) and in the elements with data-var-text, the
@@ -35,12 +39,16 @@ from functools import cache
 from pathlib import Path, PurePath
 from urllib.parse import urlsplit
 
-from reelforge import brand
+from reelforge import brand, config
 from reelforge.language import localized, text
 from reelforge.texts import MAX_WORDS, too_long, unknown_numbers
 
 FOLDER = Path(__file__).parent
 FORMATS = ("carousel", "reel")
+# The kinds of template of a block in a format, in the folder of each Renderer.
+SUFFIXES = ("html", "css", "js", "json")
+# A sound written in a template, the layout before the sounds were data of BLOCK.
+AUDIO = re.compile(r"<audio\b", re.IGNORECASE)
 # The backgrounds of a slide (`theme` in copy.json) and their class in the fragments.
 THEME_CLASSES = {
     "lime": "slide--lime",
@@ -175,8 +183,8 @@ class Sound:
 @dataclass(frozen=True)
 class Block:
     """A block of the catalog: its rules, its measures and how a slide is written into its
-    fragment. The HTML, CSS and JS parts live in the folder with its name, with reel.json, the
-    HyperFrames tracks of its sounds."""
+    fragment. Its templates (the HTML, CSS and JS parts, with reel.json, the HyperFrames tracks of
+    its sounds) live in the folder with its name, in a folder per Renderer (`templates`)."""
 
     name: str
     # The background: fixed (`theme`) or, if it is a choice, the first of the preferred ones
@@ -218,15 +226,20 @@ class Block:
         if self.folder is None:
             object.__setattr__(self, "folder", FOLDER / self.name)
 
-    @property
-    def formats(self) -> tuple[str, ...]:
-        """The formats in which the block has a render: the carousel, the reel or both."""
-        return tuple(format for format in FORMATS if (self.folder / f"{format}.html").exists())
+    def templates(self, renderer: str) -> Path:
+        """The folder of the block's templates for a Renderer, named after it (`hyperframes`)."""
+        return self.folder / renderer
 
-    def part(self, format: str, suffix: str) -> str:
-        """A part of the block in a format (html, css or js); empty if there is none. The fixed
-        texts of the HTML are in the project's content language."""
-        path = self.folder / f"{format}.{suffix}"
+    def formats(self, renderer: str) -> tuple[str, ...]:
+        """The formats in which the block has a render for a Renderer: the carousel, the reel or
+        both."""
+        folder = self.templates(renderer)
+        return tuple(format for format in FORMATS if (folder / f"{format}.html").exists())
+
+    def part(self, renderer: str, format: str, suffix: str) -> str:
+        """A template of the block for a Renderer in a format (html, css, js or json); empty if
+        there is none. The fixed texts of the HTML are in the project's content language."""
+        path = self.templates(renderer) / f"{format}.{suffix}"
         if not path.exists():
             return ""
         source = path.read_text()
@@ -290,12 +303,58 @@ def _pack_blocks(folder: Path) -> dict[str, Block]:
     return found
 
 
+def older_layout(block: Block, renderer: str) -> str | None:
+    """What a brand pack block written before the Renderer boundary must change, in one line;
+    None if nothing: its templates next to __init__.py instead of in the folder of the Renderer,
+    its sounds as a function of the scene length instead of Sound items (with `offsets` for those
+    that follow the scene), or an <audio> in a template instead of a sound of BLOCK."""
+    name, target = block.folder.name, block.templates(renderer)
+    old = sorted(
+        path.name
+        for format in FORMATS
+        for suffix in SUFFIXES
+        if (path := block.folder / f"{format}.{suffix}").is_file()
+    )
+    if old:
+        return (
+            f"{block.folder}: the templates of the block «{name}» ({', '.join(old)}) are in the"
+            f" old place, move them into {target}/"
+        )
+    if callable(block.sounds):
+        return (
+            f"{block.folder / '__init__.py'}: BLOCK.sounds of the block «{name}» is a function,"
+            " the old style: list its sounds there as Sound(...), and the times that follow the"
+            " scene in offsets="
+        )
+    for format in FORMATS:
+        path = target / f"{format}.html"
+        if path.is_file() and AUDIO.search(path.read_text()):
+            return (
+                f"{path}: the block «{name}» has an <audio> in its template, the old style:"
+                f" declare the sound in BLOCK.sounds as Sound(...) and its track in"
+                f" {renderer}/reel.json"
+            )
+    return None
+
+
+@cache
+def _checked_pack_blocks(folder: Path, renderer: str) -> dict[str, Block]:
+    """The blocks of the `folder` of a brand pack, each in the layout of the Renderer: a block in
+    an older layout stops with BrandError, in one line (older_layout)."""
+    found = _pack_blocks(folder)
+    for block in found.values():
+        if problem := older_layout(block, renderer):
+            raise brand.BrandError(problem)
+    return found
+
+
 def catalog_of(pack: brand.Brand) -> dict[str, Block]:
     """The catalog with a brand pack: the engine blocks and its own, with the same contract. A
-    brand pack block with the name of an engine block stops with BrandError."""
+    brand pack block with the name of an engine block, or in an older layout for the project's
+    Renderer (`providers.renderer`), stops with BrandError."""
     if pack.blocks is None:
         return ENGINE
-    found = _pack_blocks(pack.blocks)
+    found = _checked_pack_blocks(pack.blocks, config.project().providers["renderer"])
     for name, block in found.items():
         if name in ENGINE:
             raise brand.BrandError(

@@ -8,7 +8,6 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import hyperframes, models, render
-from reelforge.paths import FORMATS
 
 
 def finding(severity: str, time: float) -> dict:
@@ -51,7 +50,7 @@ class SlideTimesTest(unittest.TestCase):
             # No page in the project: the times do not come from the composition.
             carousel = Path(tmp) / "00000000001" / render.CAROUSEL
             carousel.mkdir(parents=True)
-            shutil.copy(FORMATS / "carousel" / "package.json", carousel)
+            shutil.copy(hyperframes.pages("carousel") / "package.json", carousel)
             render.render("00000000001", Path(tmp), Path(tmp), [render.CAROUSEL])
         self.assertEqual(runs[-1][3:6], ["snapshot", "--at", "0.5,1.5,2.5,3.5"])
 
@@ -78,7 +77,7 @@ class PinnedVersionTest(unittest.TestCase):
 
     def test_the_check_runs_the_pinned_version(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            project = self.project(tmp, (FORMATS / "reel" / "package.json").read_text())
+            project = self.project(tmp, (hyperframes.pages("reel") / "package.json").read_text())
             runs = self.commands(lambda: hyperframes.check(project, "x/reel"))
         self.assertEqual(runs, [["npx", "--yes", "hyperframes@0.8.204", "check", "--json"]])
 

@@ -10,7 +10,8 @@ from .config import project
 
 PACKAGE = Path(__file__).resolve().parent
 # The catalog of the blocks (one folder per block, the reelforge.blocks package) and the page of
-# the two formats, carousel and reel, with the rules shared by the blocks.
+# the two formats, carousel and reel, with the rules shared by the blocks: both with their
+# templates in a folder per Renderer (`formats/reel/hyperframes/`).
 BLOCKS = PACKAGE / "blocks"
 FORMATS = PACKAGE / "formats"
 # One example post per engine model, with all the blocks: `reelforge sync` renders them in

@@ -35,10 +35,10 @@ rest is internal (tests/test_engine.py).
                social level
     images     the brand pack images with Codex: illustrations, memes, presenter sheets
 
-Package data: the catalog of the blocks, reelforge.blocks (one folder per block, with its render,
-its rules and its measures), to which the brand pack blocks are added; the page of each
-format, formats/; one example post per engine model, examples/; the shared CSS and the sound
-effects, assets/.
+Package data: the catalog of the blocks, reelforge.blocks (one folder per block, with its rules
+and its measures and, in a folder per Renderer, its templates), to which the brand pack blocks are
+added; the page of each format, formats/<format>/<renderer>/; one example post per engine model,
+examples/; the shared CSS and the sound effects, assets/.
 
 One-off, with extra dependencies (`instagram-reel-forge[outfit]`): outfit (the presenter poses
 from a ChatGPT sheet).

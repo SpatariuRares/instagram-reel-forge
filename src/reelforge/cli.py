@@ -48,7 +48,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import brand, hook, images, info, init, loudness, motion, outfit, paths, states
+from . import blocks, brand, hook, images, info, init, loudness, motion, outfit, paths, states
 from .config import ConfigError, project
 from .content import composed
 from .facts import FactsError
@@ -71,11 +71,12 @@ ALIASES = {
 
 
 def ready() -> None:
-    """Reads reelforge.toml and the brand pack before any command: without them, or with a
-    missing field, the command stops with one line and writes nothing."""
+    """Reads reelforge.toml, the brand pack and its blocks before any command: without them, with
+    a missing field or with a block in an older layout, the command stops with one line and writes
+    nothing."""
     try:
         project()
-        brand.current()
+        blocks.catalog_of(brand.current())
     except ConfigError as error:
         sys.exit(str(error))
 

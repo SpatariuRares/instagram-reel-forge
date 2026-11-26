@@ -70,8 +70,8 @@ class EngineBoundaryTest(unittest.TestCase):
     def test_the_engine_says_nothing_of_italy_its_regions_or_the_registry(self) -> None:
         files = engine_files()
         self.assertIn(PACKAGE / "render.py", files)
-        self.assertIn(PACKAGE / "blocks/copertina/carousel.html", files)
-        self.assertIn(PACKAGE / "formats/reel/index.html", files)
+        self.assertIn(PACKAGE / "blocks/copertina/hyperframes/carousel.html", files)
+        self.assertIn(PACKAGE / "formats/reel/hyperframes/index.html", files)
         self.assertIn(PACKAGE / "examples/spiegazione/copy.json", files)
         for path in files:
             text = path.read_bytes().decode("utf-8", "ignore")

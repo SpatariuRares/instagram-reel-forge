@@ -38,9 +38,9 @@ class ReferenceTest(unittest.TestCase):
     def test_a_changed_fixed_text_of_a_block_fails_with_its_file_and_lines(self) -> None:
         original = Block.part
 
-        def changed(block: Block, format: str, suffix: str) -> str:
+        def changed(block: Block, renderer: str, format: str, suffix: str) -> str:
             """The closing fragment with one extra word in its last fixed text."""
-            source = original(block, format, suffix)
+            source = original(block, renderer, format, suffix)
             if block.name != "chiusura" or suffix != "html":
                 return source
             head, _, tail = source.rpartition("</span>")

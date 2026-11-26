@@ -1,7 +1,8 @@
 """HyperFrames, the Renderer of `providers.renderer = "hyperframes"` (renderer.py): from the Scene
 Plans of a post to the HyperFrames projects of its two formats, each in the page of its format
-(reelforge/formats/) with the fragments of its blocks (reelforge/blocks/), the theme and the
-composition variables; then the HyperFrames check, the reel as MP4 and the slides as JPEG. The
+(reelforge/formats/<format>/hyperframes/) with the fragments of its blocks (the templates in
+reelforge/blocks/<block>/hyperframes/ and in the brand pack's), the theme and the composition
+variables; then the HyperFrames check, the reel as MP4 and the slides as JPEG. The
 only module that writes HyperFrames pages or runs `npx hyperframes`."""
 
 import html
@@ -36,7 +37,6 @@ ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
 # The start and the duration of the scene, on the root element of the fragment.
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
-CUT = FORMATS / "reel/cut.html"
 # The tracks of the sounds of the reel format: HyperFrames mixes the sounds in page order, which
 # the writer sets by track, and another order changes the audio. The music of the explainer
 # plays after the whooshes of its cuts, that of the other models with them; the sounds of a block
@@ -80,7 +80,18 @@ class HyperFrames:
 
 def copy_project_files(project: Path, format: str) -> None:
     for name in PROJECT_FILES:
-        shutil.copy(FORMATS / format / name, project / name)
+        shutil.copy(pages(format) / name, project / name)
+
+
+def pages(format: str) -> Path:
+    """The folder of the HyperFrames page of a format and of its project files, named after the
+    Renderer like the templates of the blocks."""
+    return FORMATS / format / HyperFrames.name
+
+
+def template(block: Block, format: str, suffix: str) -> str:
+    """A HyperFrames template of a block in a format (html, css, js or json); empty if none."""
+    return block.part(HyperFrames.name, format, suffix)
 
 
 def write_carousel(project: Path, post: dict, plan: CarouselPlan) -> None:
@@ -110,7 +121,7 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     slides = [scene.slide for scene in plan.scenes]
     used = blocks_of(slides)
     fill = Fill("reel", project, post)
-    page = (FORMATS / "reel/index.html").read_text()
+    page = (pages("reel") / "index.html").read_text()
     parts = []
     for scene in plan.scenes:
         source = CATALOG[scene.block].fill(part(scene.slide, "reel"), scene.slide, fill)
@@ -118,7 +129,8 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         parts.append(TIMES.sub(times, source, count=1))
     for cut in plan.cuts:
         parts.append(
-            CUT.read_text()
+            (pages("reel") / "cut.html")
+            .read_text()
             .replace('data-start="0"', f'data-start="{cut.start:g}"')
             .replace("--color-action", f"--color-{cut.colour}")
         )
@@ -163,8 +175,8 @@ def mixing(block: Block, sound: Sound) -> tuple[int, str | None]:
     """The track and the element id of a sound of `block`, from the reel.json of the block:
     `{"sounds": {"<id>": {"track": 5, "hf_id": "hf-1tf1"}}}`, the id optional. Stops if the sound
     has no track there."""
-    file = block.folder / "reel.json"
-    found = json.loads(block.part("reel", "json") or "{}").get("sounds", {}).get(sound.id)
+    file = block.templates(HyperFrames.name) / "reel.json"
+    found = json.loads(template(block, "reel", "json") or "{}").get("sounds", {}).get(sound.id)
     if not isinstance(found, dict) or not isinstance(found.get("track"), int):
         sys.exit(f"{file}: the sound «{sound.id}» has no HyperFrames track (sounds.<id>.track)")
     return found["track"], found.get("hf_id")
@@ -193,7 +205,7 @@ def blocks_of(slides: list[dict]) -> list[Block]:
 
 def part(slide: dict, format: str) -> str:
     """The fragment of the block of the slide, with the presenter poses of the brand pack."""
-    return staged(CATALOG[slide["kind"]].part(format, "html"), brand.current().presenter)
+    return staged(template(CATALOG[slide["kind"]], format, "html"), brand.current().presenter)
 
 
 def assemble(format: str, used: list[Block], parts: list[str], page: str | None = None) -> str:
@@ -201,18 +213,18 @@ def assemble(format: str, used: list[Block], parts: list[str], page: str | None 
     block, its CSS inside :where([data-block="…"]) (its rules hold only in its slides, with their
     specificity) and its script; then the fonts and the logo of the brand pack and, in every
     block, the brand slot. The fixed texts of the page (its `lang`) in the content language."""
-    page = localized(page or (FORMATS / format / "index.html").read_text())
+    page = localized(page or (pages(format) / "index.html").read_text())
     styles = "".join(
         textwrap.indent(
             f':where([data-block="{block.name}"]) {{\n'
-            + textwrap.indent(block.part(format, "css"), "  ")
+            + textwrap.indent(template(block, format, "css"), "  ")
             + "}\n",
             "      ",
         )
         for block in used
-        if block.part(format, "css")
+        if template(block, format, "css")
     )
-    scripts = "".join(textwrap.indent(block.part(format, "js"), "      ") for block in used)
+    scripts = "".join(textwrap.indent(template(block, format, "js"), "      ") for block in used)
     shown = "".join(textwrap.indent(source, "      ") for source in parts)
     pack = brand.current()
     source = (

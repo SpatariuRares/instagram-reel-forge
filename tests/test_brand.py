@@ -16,7 +16,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from reelforge import blocks, brand, models, render
+from reelforge import blocks, brand, cli, models, render
 from reelforge.blocks import CATALOG, Check
 from reelforge.brand import BrandError
 
@@ -153,11 +153,12 @@ MODEL = Model(
 
 def write_fake_blocks(folder: Path) -> None:
     """The «faro» block and the «vetrina» model in the fake brand pack in `folder`, declared in
-    brand.toml."""
+    brand.toml: its BLOCK in the block folder, its templates in the folder of the Renderer."""
     block = folder / "blocchi/faro"
-    block.mkdir(parents=True)
+    (block / "hyperframes").mkdir(parents=True)
     for name, text in LIGHTHOUSE.items():
-        (block / name).write_text(textwrap.dedent(text))
+        target = block if name == "__init__.py" else block / "hyperframes"
+        (target / name).write_text(textwrap.dedent(text))
     (folder / "modelli").mkdir()
     (folder / "modelli/vetrina.py").write_text(SHOWCASE)
     (folder / "brand.toml").write_text(FAKE_TOML + FAKE_BLOCKS)
@@ -277,7 +278,7 @@ class FakeBrandBlocksTest(unittest.TestCase):
     def test_the_block_of_the_brand_pack_is_in_the_catalog_with_the_engine_ones(self) -> None:
         self.assertIn("faro", CATALOG)
         self.assertIn("punto", CATALOG)
-        self.assertEqual(CATALOG["faro"].formats, ("carousel", "reel"))
+        self.assertEqual(CATALOG["faro"].formats("hyperframes"), ("carousel", "reel"))
         self.assertEqual(CATALOG["faro"].folder, self.root / "marca/blocchi/faro")
 
     def test_a_post_without_format_uses_the_default_model_of_the_brand_pack(self) -> None:
@@ -301,6 +302,46 @@ class FakeBrandBlocksTest(unittest.TestCase):
         # The engine cover (3 seconds) and the lighthouse (2).
         self.assertRegex(reel, r'id="faro-scene"[^>]*data-start="3" data-duration="2"')
         self.assertRegex(reel, r'id="root"[^>]*data-duration="5"')
+
+    def stop(self) -> str:
+        """The line every command stops with, before reading its arguments (cli.ready)."""
+        with self.assertRaises(SystemExit) as stop:
+            cli.ready()
+        return str(stop.exception)
+
+    def test_a_block_with_its_templates_in_the_old_place_stops_every_command(self) -> None:
+        block = self.root / "marca/blocchi/faro"
+        for template in (block / "hyperframes").iterdir():
+            template.rename(block / template.name)
+        (block / "hyperframes").rmdir()
+        self.assertEqual(
+            self.stop(),
+            f"{block}: the templates of the block «faro» (carousel.css, carousel.html, reel.html,"
+            f" reel.js) are in the old place, move them into {block / 'hyperframes'}/",
+        )
+
+    def test_a_block_with_its_sounds_in_a_function_stops_every_command(self) -> None:
+        init = self.root / "marca/blocchi/faro/__init__.py"
+        old_style = '    sounds=lambda seconds: {"sfx-pop": seconds / 2},\n)'
+        init.write_text(init.read_text().replace("\n)", "\n" + old_style))
+        self.assertEqual(
+            self.stop(),
+            f"{init}: BLOCK.sounds of the block «faro» is a function, the old style: list its"
+            " sounds there as Sound(...), and the times that follow the scene in offsets=",
+        )
+
+    def test_a_block_with_an_audio_in_its_template_stops_every_command(self) -> None:
+        reel = self.root / "marca/blocchi/faro/hyperframes/reel.html"
+        audio = (
+            '  <audio id="sfx-pop" class="clip" data-start="0.4" data-duration="0.72"'
+            ' data-track-index="6" src="assets/sfx/pop.mp3" data-volume="0.7"></audio>\n'
+        )
+        reel.write_text(reel.read_text().replace("</section>", audio + "</section>"))
+        self.assertEqual(
+            self.stop(),
+            f"{reel}: the block «faro» has an <audio> in its template, the old style: declare the"
+            " sound in BLOCK.sounds as Sound(...) and its track in hyperframes/reel.json",
+        )
 
     def test_a_block_of_the_brand_pack_cannot_take_the_name_of_an_engine_block(self) -> None:
         shutil.copytree(self.root / "marca/blocchi/faro", self.root / "marca/blocchi/punto")

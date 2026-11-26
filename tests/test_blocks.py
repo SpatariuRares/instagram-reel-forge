@@ -6,12 +6,15 @@ import unittest
 
 from reelforge import brand, content, models, presenter, render
 from reelforge.blocks import CATALOG, FOLDER, FORMATS, Check
+from reelforge.hyperframes import HyperFrames
 from reelforge.language import localized
 from reelforge.rules import stale
 
 from .examples import FACTS, FIGURE
 
 ROOT = re.compile(r"<(section|div) data-block=\"([^\"]+)\"")
+# The templates the tests read: those of the HyperFrames Renderer.
+RENDERER = HyperFrames.name
 
 
 class CatalogTest(unittest.TestCase):
@@ -33,35 +36,35 @@ class CatalogTest(unittest.TestCase):
     def test_every_block_renders_in_a_format_with_its_root_tagged(self) -> None:
         for name, block in CATALOG.items():
             with self.subTest(name):
-                self.assertTrue(block.formats, "no render")
-                for format in block.formats:
-                    roots = ROOT.findall(block.part(format, "html"))
+                self.assertTrue(block.formats(RENDERER), "no render")
+                for format in block.formats(RENDERER):
+                    roots = ROOT.findall(block.part(RENDERER, format, "html"))
                     self.assertEqual([root[1] for root in roots], [name])
                 # CSS and JS only next to its render, and the reel script with the block name.
                 for format in FORMATS:
-                    if format not in block.formats:
-                        self.assertEqual(block.part(format, "css"), "")
-                        self.assertEqual(block.part(format, "js"), "")
-                if "reel" in block.formats:
-                    self.assertIn(f"blocks.{name} = (scene) =>", block.part("reel", "js"))
+                    if format not in block.formats(RENDERER):
+                        self.assertEqual(block.part(RENDERER, format, "css"), "")
+                        self.assertEqual(block.part(RENDERER, format, "js"), "")
+                if "reel" in block.formats(RENDERER):
+                    self.assertIn(f"blocks.{name} = (scene) =>", block.part(RENDERER, "reel", "js"))
 
     def test_no_block_shows_a_phrase_that_is_no_longer_true(self) -> None:
         for name, block in CATALOG.items():
-            for format in block.formats:
+            for format in block.formats(RENDERER):
                 with self.subTest(f"{name} ({format})"):
-                    self.assertEqual(stale(block.part(format, "html")), [])
+                    self.assertEqual(stale(block.part(RENDERER, format, "html")), [])
 
     def test_a_block_in_the_reel_knows_how_long_it_lasts(self) -> None:
         for name, block in CATALOG.items():
             with self.subTest(name):
-                self.assertEqual(block.seconds is not None, "reel" in block.formats)
+                self.assertEqual(block.seconds is not None, "reel" in block.formats(RENDERER))
 
     def test_the_variables_of_a_block_are_the_texts_of_its_parts(self) -> None:
         for name, block in CATALOG.items():
             for variable in block.variables:
                 shown = re.compile(rf'data-var-text="{variable["id"]}"[^>]*>([^<]*)<')
-                for format in block.formats:
-                    for text in shown.findall(block.part(format, "html")):
+                for format in block.formats(RENDERER):
+                    for text in shown.findall(block.part(RENDERER, format, "html")):
                         with self.subTest(name, variable=variable["id"], format=format):
                             self.assertEqual(text, localized(variable["default"]))
 
@@ -106,7 +109,7 @@ class ModelsTest(unittest.TestCase):
             for format in FORMATS:
                 for slide in getattr(model, format)(post):
                     with self.subTest(model.name, format=format, kind=slide["kind"]):
-                        self.assertIn(format, CATALOG[slide["kind"]].formats)
+                        self.assertIn(format, CATALOG[slide["kind"]].formats(RENDERER))
 
     def test_a_post_without_format_has_the_default_model_of_the_brand_pack(self) -> None:
         self.assertEqual(models.model_of({}).name, "scheda")

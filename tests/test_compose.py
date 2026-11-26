@@ -9,7 +9,7 @@ from pathlib import Path
 
 from reelforge import compose, content, hyperframes, models
 from reelforge.blocks import CATALOG, Sound
-from reelforge.paths import FORMATS
+from reelforge.hyperframes import HyperFrames
 
 from .examples import FIGURE
 
@@ -243,8 +243,13 @@ class ReelSoundsTest(unittest.TestCase):
 
     def test_the_templates_of_the_reel_declare_no_sound(self) -> None:
         # The engine blocks, those of the test brand pack and the page and the cut of the reel.
-        folders = [FORMATS / "reel", *(block.folder for block in CATALOG.values())]
-        for path in sorted(path for folder in folders for path in folder.glob("*.html")):
+        folders = [
+            hyperframes.pages("reel"),
+            *(block.templates(HyperFrames.name) for block in CATALOG.values()),
+        ]
+        found = sorted(path for folder in folders for path in folder.glob("*.html"))
+        self.assertIn(hyperframes.pages("reel") / "cut.html", found)
+        for path in found:
             self.assertNotIn("<audio", path.read_text(), path)
 
     def test_the_writer_puts_each_sound_of_the_plan_at_its_time_and_volume(self) -> None:
@@ -288,7 +293,9 @@ class ReelSoundsTest(unittest.TestCase):
         plan = replace(plan, scenes=(replace(cover, sounds=(new,)), *plan.scenes[1:]))
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as stop:
             hyperframes.write_reel(Path(tmp), post, plan)
-        self.assertIn(str(CATALOG["copertina"].folder / "reel.json"), str(stop.exception))
+        self.assertIn(
+            str(CATALOG["copertina"].folder / "hyperframes/reel.json"), str(stop.exception)
+        )
         self.assertIn("«sfx-new»", str(stop.exception))
 
 
