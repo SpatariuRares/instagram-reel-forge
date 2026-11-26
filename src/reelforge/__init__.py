@@ -21,11 +21,13 @@ rest is internal (tests/test_engine.py).
     models     the models: the explainer and those of the brand pack, sequences of blocks
     rules      the rules of the models (order, how many slides, neighbouring backgrounds, reel
                length)
-    compose    a post in the two formats, from the blocks: variables, slides, scenes, timing,
-               sounds
+    compose    the Scene Plans of a post, as data: slides, scenes, timing, cuts, sounds
+    renderer   the Renderer of the project (`providers.renderer`), which gets the Scene Plans
+    hyperframes  the HyperFrames Renderer: pages, check, MP4 and slides of the projects
     assets     tokens, fonts, sounds and music of the brand pack copied into the projects
     presenter  the presenter of the explainers: poses by role, outfits, fallback without one
-    render     from copy.json to HyperFrames projects, then MP4, JPEG and caption; the preview
+    render     from copy.json to the projects, through the Renderer, then MP4, JPEG and
+               caption; the preview
     reference  the reference of the example projects: comparison with a diff and update
     motion     the still stretches and the beats of a reel, and the thresholds under which it is
                slow
@@ -33,10 +35,10 @@ rest is internal (tests/test_engine.py).
                social level
     images     the brand pack images with Codex: illustrations, memes, presenter sheets
 
-Package data: the catalog of the blocks, reelforge.blocks (one folder per block, with its render,
-its rules and its measures), to which the brand pack blocks are added; the page of each
-format, formats/; one example post per engine model, examples/; the shared CSS and the sound
-effects, assets/.
+Package data: the catalog of the blocks, reelforge.blocks (one folder per block, with its rules
+and its measures and, in a folder per Renderer, its templates), to which the brand pack blocks are
+added; the page of each format, formats/<format>/<renderer>/; one example post per engine model,
+examples/; the shared CSS and the sound effects, assets/.
 
 One-off, with extra dependencies (`instagram-reel-forge[outfit]`): outfit (the presenter poses
 from a ChatGPT sheet).

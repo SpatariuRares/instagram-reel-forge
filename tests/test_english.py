@@ -72,7 +72,7 @@ class EnglishTest(unittest.TestCase):
             if path.suffix in (".py", ".html", ".css", ".js") and "__pycache__" not in path.parts
         )
         self.assertIn(PACKAGE / "cli.py", files)
-        self.assertIn(PACKAGE / "formats/reel/index.html", files)
+        self.assertIn(PACKAGE / "formats/reel/hyperframes/index.html", files)
         for path in files:
             for text in documentation(path):
                 for line in italian_lines(text):

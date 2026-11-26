@@ -1,0 +1,12 @@
+{
+  "sounds": {
+    "sfx-name": {
+      "track": 6,
+      "hf_id": "hf-8qog"
+    },
+    "sfx-pose": {
+      "track": 11,
+      "hf_id": "hf-m7q3"
+    }
+  }
+}

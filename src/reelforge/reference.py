@@ -1,9 +1,11 @@
-"""The reference of the HyperFrames projects of the examples: one example post per model (the
+"""The reference of the Renderer projects of the examples: one example post per model (the
 engine ones in reelforge/examples/, the brand pack ones in `[models].examples`), with all the
 blocks, composed in its formats, without MP4, and a versioned copy in the `folders.reference`
-folder of reelforge.toml to compare them with. It protects the assembly: a block, a format or a
-model that changes the HTML, the CSS or the copied assets makes the reference test fail with the
-diff; if the change is intended, `reelforge reference` rewrites the copy."""
+folder of reelforge.toml to compare them with. The projects are the Renderer's, so the folder
+names it (tests/riferimento/hyperframes/ in the test project). It protects the assembly: a
+block, a format or a model that changes the HTML, the CSS or the copied assets makes the
+reference test fail with the diff; if the change is intended, `reelforge reference` rewrites the
+copy."""
 
 import difflib
 import hashlib

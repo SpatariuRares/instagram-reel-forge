@@ -1,0 +1,364 @@
+"""HyperFrames, the Renderer of `providers.renderer = "hyperframes"` (renderer.py): from the Scene
+Plans of a post to the HyperFrames projects of its two formats, each in the page of its format
+(reelforge/formats/<format>/hyperframes/) with the fragments of its blocks (the templates in
+reelforge/blocks/<block>/hyperframes/ and in the brand pack's), the theme and the composition
+variables; then the HyperFrames check, the reel as MP4 and the slides as JPEG. The
+only module that writes HyperFrames pages or runs `npx hyperframes`."""
+
+import html
+import json
+import re
+import shutil
+import subprocess
+import sys
+import textwrap
+from dataclasses import dataclass
+from pathlib import Path
+
+from reelforge.blocks import CATALOG, Block, Fill, Sound
+
+from . import brand
+from .compose import CarouselPlan, CarouselSlide, ReelPlan
+from .language import localized
+from .paths import FORMATS
+from .presenter import staged
+
+# The HyperFrames files of a format, copied into the project; the writer makes the page.
+PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
+# The HyperFrames version a script of package.json pins: `npx --yes hyperframes@0.8.204 check`.
+PINNED = re.compile(r"\bhyperframes@(\d[\w.+-]*)")
+# Between apostrophes in hand-written pages, between quotes when the HyperFrames app saves them.
+VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
+SECTION_START = re.compile(r'(<section\b[^>]*?data-start=")\d+(")')
+COUNT = re.compile(r'(class="count">)[^<]*(<)')
+ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
+# The start and the duration of the scene, on the root element of the fragment.
+TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
+TRACK = re.compile(r'data-track-index="(\d+)"')
+# A sound written in a template, the layout before the sounds were data of BLOCK.
+AUDIO = re.compile(r"<audio\b", re.IGNORECASE)
+# The tracks of the sounds of the reel format: HyperFrames mixes the sounds in page order, which
+# the writer sets by track, and another order changes the audio. The whooshes of the cuts on one
+# track, the music on theirs before them or on the next one after them, as the Scene Plan says;
+# the sounds of a block have their tracks in its reel.json (mixing), the Voiceover one above all
+# the others.
+CUT_TRACK = 3
+# The ids the HyperFrames app gave the music and the whoosh, kept so the projects do not change.
+MUSIC_ID, WHOOSH_ID = "hf-o2hm", "hf-9x5y"
+# Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
+STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
+# Where the @font-face rules and the logo of the brand pack go in the page.
+FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
+# The brand slot of the blocks; brand pack blocks written before the English engine use the
+# second spelling, which still works.
+HEADERS = ("<!-- brand -->", "<!-- marchio -->")
+
+
+@dataclass(frozen=True)
+class HyperFrames:
+    """The HyperFrames Renderer: a project per format, at the HyperFrames version the format
+    pins. Without settings, every instance is the same Renderer."""
+
+    name = "hyperframes"
+
+    def carousel(self, project: Path, post: dict, plan: CarouselPlan) -> None:
+        copy_project_files(project, "carousel")
+        write_carousel(project, post, plan)
+
+    def reel(self, project: Path, post: dict, plan: ReelPlan) -> None:
+        copy_project_files(project, "reel")
+        write_reel(project, post, plan)
+
+    def check(self, project: Path, label: str) -> None:
+        """The HyperFrames check, and the cut texts it reports only as warnings."""
+        done = subprocess.run(
+            hyperframes_command(project, "check", "--json"),
+            cwd=project,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if done.returncode != 0:
+            sys.exit(f"{label}: the HyperFrames check fails (.hyperframes/artifacts/checks/)")
+        problems = layout_problems(json.loads(done.stdout))
+        if problems:
+            sys.exit(f"{label}: something goes out of its box\n" + "\n".join(problems))
+
+    def video(self, project: Path, target: Path) -> None:
+        hyperframes(project, "render", "--output", str(target))
+
+    def slides(self, project: Path, plan: CarouselPlan) -> list[Path]:
+        """The slides of the carousel as JPEG, in their order: each is captured halfway through
+        its seconds in the Scene Plan, then turned into a JPEG next to its capture."""
+        snapshots = project / ".hyperframes/slides"
+        times = ",".join(f"{slide.start + slide.seconds / 2:g}" for slide in plan.slides)
+        hyperframes(project, "snapshot", "--at", times, "--no-end", "--output", str(snapshots))
+        images = []
+        for png in sorted(snapshots.glob("frame-*.png")):
+            image = png.with_suffix(".jpg")
+            subprocess.run(
+                ["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)],
+                check=True,
+            )
+            images.append(image)
+        return images
+
+    def block_problem(self, block: Block) -> str | None:
+        """An <audio> in a template of the block, the layout before the sounds were data of
+        BLOCK; or a sound of the block without its track in reel.json (mixing)."""
+        name, folder = block.folder.name, block.templates(self.name)
+        for format in block.formats(self.name):
+            path = folder / f"{format}.html"
+            if AUDIO.search(path.read_text()):
+                return (
+                    f"{path}: the block «{name}» has an <audio> in its template, the old style:"
+                    f" declare the sound in BLOCK.sounds as Sound(...) and its track in"
+                    f" {self.name}/reel.json"
+                )
+        if block.sounds and not (folder / "reel.json").is_file():
+            ids = ", ".join(sound.id for sound in block.sounds)
+            return (
+                f"{folder / 'reel.json'}: missing, and the block «{name}» has sounds ({ids}):"
+                ' give each its HyperFrames track there, as {"sounds": {"<id>": {"track": <n>}}}'
+            )
+        for sound in block.sounds:
+            if track_of(block, sound) is None:
+                return untracked(block, sound)
+        return None
+
+
+def copy_project_files(project: Path, format: str) -> None:
+    for name in PROJECT_FILES:
+        shutil.copy(pages(format) / name, project / name)
+
+
+def pages(format: str) -> Path:
+    """The folder of the HyperFrames page of a format and of its project files, named after the
+    Renderer like the templates of the blocks."""
+    return FORMATS / format / HyperFrames.name
+
+
+def template(block: Block, format: str, suffix: str) -> str:
+    """A HyperFrames template of a block in a format (html, css, js or json); empty if none."""
+    return block.part(HyperFrames.name, format, suffix)
+
+
+def write_carousel(project: Path, post: dict, plan: CarouselPlan) -> None:
+    """The slides of the carousel from its Scene Plan: each in its order, at its second, with its
+    number «n/N»; then the duration of the carousel."""
+    slides = [planned.slide for planned in plan.slides]
+    used = blocks_of(slides)
+    fill = Fill("carousel", project, post)
+    parts = [
+        numbered(
+            CATALOG[planned.block].fill(part(planned.slide, "carousel"), planned.slide, fill),
+            planned,
+            plan.total,
+        )
+        for planned in plan.slides
+    ]
+    source = with_variables(assemble("carousel", used, parts), used, post)
+    source = ROOT_DURATION.sub(lambda m: f'{m[1]}{plan.seconds:g}"', source, count=1)
+    (project / "index.html").write_text(source)
+
+
+def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
+    """The HyperFrames composition of a Scene Plan of the reel: each scene in the fragment of its
+    block at the start and for the length of the plan, and the wipe of each cut; then every sound
+    of the plan as a clip, at the end in the order of their tracks (HyperFrames mixes them in page
+    order), the Voiceover on a track above all the others; then the duration."""
+    slides = [scene.slide for scene in plan.scenes]
+    used = blocks_of(slides)
+    fill = Fill("reel", project, post)
+    page = (pages("reel") / "index.html").read_text()
+    parts = []
+    for scene in plan.scenes:
+        source = CATALOG[scene.block].fill(part(scene.slide, "reel"), scene.slide, fill)
+        times = f'data-start="{scene.start:g}" data-duration="{scene.seconds:g}"'
+        parts.append(TIMES.sub(times, source, count=1))
+    for cut in plan.cuts:
+        parts.append(
+            (pages("reel") / "cut.html")
+            .read_text()
+            .replace('data-start="0"', f'data-start="{cut.start:g}"')
+            .replace("--color-action", f"--color-{cut.colour}")
+        )
+    music_track = CUT_TRACK + 1 if plan.music_after_cuts else CUT_TRACK
+    music = Clip(plan.music, music_track, MUSIC_ID)
+    clips = [
+        music,
+        *(
+            Clip(sound, *mixing(CATALOG[scene.block], sound))
+            for scene in plan.scenes
+            for sound in scene.sounds
+        ),
+        *(Clip(cut.whoosh, CUT_TRACK, WHOOSH_ID) for cut in plan.cuts),
+    ]
+    if plan.voiceover:
+        tracks = [
+            *(int(n) for n in TRACK.findall("".join([page, *parts]))),
+            *(c.track for c in clips),
+        ]
+        clips.append(Clip(plan.voiceover, 1 + max(tracks)))
+    clips.sort(key=lambda c: c.track)
+    # The music keeps the indentation it had in the page, so the projects do not change.
+    audio = [("      " if c is music else "") + clip(c) for c in clips]
+    source = assemble("reel", used, parts + audio, page)
+    source = ROOT_DURATION.sub(
+        lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
+    )
+    (project / "index.html").write_text(source)
+
+
+@dataclass(frozen=True)
+class Clip:
+    """A sound of the Scene Plan as HyperFrames mixes it: on its track and, if it has one, with
+    the id the HyperFrames app gave its element."""
+
+    sound: Sound
+    track: int
+    hf_id: str | None = None
+
+
+def mixing(block: Block, sound: Sound) -> tuple[int, str | None]:
+    """The track and the element id of a sound of `block` (track_of); stops if it has none."""
+    found = track_of(block, sound)
+    if found is None:
+        sys.exit(untracked(block, sound))
+    return found
+
+
+def track_of(block: Block, sound: Sound) -> tuple[int, str | None] | None:
+    """The track and the element id of a sound of `block`, from the reel.json of the block:
+    `{"sounds": {"<id>": {"track": 5, "hf_id": "hf-1tf1"}}}`, the id optional; None if the sound
+    has no track there."""
+    found = json.loads(template(block, "reel", "json") or "{}").get("sounds", {}).get(sound.id)
+    if not isinstance(found, dict) or not isinstance(found.get("track"), int):
+        return None
+    return found["track"], found.get("hf_id")
+
+
+def untracked(block: Block, sound: Sound) -> str:
+    """The line that says a sound of `block` has no track in its reel.json."""
+    file = block.templates(HyperFrames.name) / "reel.json"
+    return f"{file}: the sound «{sound.id}» has no HyperFrames track (sounds.<id>.track)"
+
+
+def clip(mixed: Clip) -> str:
+    """A sound of the Scene Plan as a HyperFrames clip: an <audio> at its time, on its track."""
+    sound = mixed.sound
+    hf_id = f'data-hf-id="{mixed.hf_id}" ' if mixed.hf_id else ""
+    fades = "".join(
+        f' data-fade-{name}="{seconds:g}"'
+        for name, seconds in (("in", sound.fade_in), ("out", sound.fade_out))
+        if seconds is not None
+    )
+    return (
+        f'<audio {hf_id}id="{html.escape(sound.id)}" class="clip" data-start="{sound.at:g}"'
+        f' data-duration="{sound.seconds:g}" data-track-index="{mixed.track}"'
+        f' src="{html.escape(sound.src)}" data-volume="{sound.volume:g}"{fades}></audio>\n'
+    )
+
+
+def blocks_of(slides: list[dict]) -> list[Block]:
+    """The blocks of the slides, once each, in the order they appear."""
+    return [CATALOG[name] for name in dict.fromkeys(slide["kind"] for slide in slides)]
+
+
+def part(slide: dict, format: str) -> str:
+    """The fragment of the block of the slide, with the presenter poses of the brand pack."""
+    return staged(template(CATALOG[slide["kind"]], format, "html"), brand.current().presenter)
+
+
+def assemble(format: str, used: list[Block], parts: list[str], page: str | None = None) -> str:
+    """The page of the format with the fragments of the slides in their place and, once per
+    block, its CSS inside :where([data-block="…"]) (its rules hold only in its slides, with their
+    specificity) and its script; then the fonts and the logo of the brand pack and, in every
+    block, the brand slot. The fixed texts of the page (its `lang`) in the content language."""
+    page = localized(page or (pages(format) / "index.html").read_text())
+    styles = "".join(
+        textwrap.indent(
+            f':where([data-block="{block.name}"]) {{\n'
+            + textwrap.indent(template(block, format, "css"), "  ")
+            + "}\n",
+            "      ",
+        )
+        for block in used
+        if template(block, format, "css")
+    )
+    scripts = "".join(textwrap.indent(template(block, format, "js"), "      ") for block in used)
+    shown = "".join(textwrap.indent(source, "      ") for source in parts)
+    pack = brand.current()
+    source = (
+        page.replace(STYLES, STYLES + styles, 1)
+        .replace(PARTS, PARTS + shown, 1)
+        .replace(SCRIPTS, SCRIPTS + scripts, 1)
+        .replace(FONTS, textwrap.indent(pack.font_faces, "      "), 1)
+        .replace(SYMBOL, textwrap.indent(pack.symbol, "      "), 1)
+    )
+    for header in HEADERS:
+        source = source.replace(header, pack.header)
+    return source
+
+
+def with_variables(source: str, used: list[Block], post: dict) -> str:
+    """The composition variables of the blocks with the values of the post (those the post does
+    not have, the tags, keep the sample value, in the content language), in the attribute of the
+    page and in the elements that show them (data-var-text)."""
+    variables = {}
+    for block in used:
+        for variable in block.variables:
+            variables.setdefault(
+                variable["id"],
+                dict(
+                    variable,
+                    label=localized(variable["label"]),
+                    default=localized(variable["default"]),
+                ),
+            )
+    for variable in variables.values():
+        variable["default"] = value = post.get(variable["id"], variable["default"])
+        shown = re.compile(rf'(data-var-text="{re.escape(variable["id"])}"[^>]*>)[^<]*(<)')
+        text = html.escape(value, quote=False)
+        source = shown.sub(lambda m, text=text: f"{m[1]}{text}{m[2]}", source)
+    attribute = html.escape(json.dumps(list(variables.values()), ensure_ascii=False), quote=True)
+    return VARIABLES.sub(lambda _: f"data-composition-variables='{attribute}'", source, count=1)
+
+
+def numbered(source: str, planned: CarouselSlide, total: int) -> str:
+    """The fragment of a slide at its start in the Scene Plan, with its number «n/N»."""
+    source = SECTION_START.sub(lambda m: f"{m[1]}{planned.start:g}{m[2]}", source, count=1)
+    return COUNT.sub(lambda m: f"{m[1]}{planned.number}/{total}{m[2]}", source, count=1)
+
+
+def hyperframes_command(project: Path, *args: str) -> list[str]:
+    """`npx hyperframes` at the version the scripts of the project's package.json pin (copied
+    from the format): without it npx would take the latest, whose check may judge differently.
+    Stops if the pin is missing or if the scripts pin different versions."""
+    package = project / "package.json"
+    text = package.read_text() if package.is_file() else ""
+    versions = sorted(set(PINNED.findall(text)))
+    if len(versions) != 1:
+        found = ", ".join(versions) or "none"
+        sys.exit(
+            f"{package}: the scripts must pin one HyperFrames, as hyperframes@<version>"
+            f" (found: {found})"
+        )
+    return ["npx", "--yes", f"hyperframes@{versions[0]}", *args]
+
+
+def hyperframes(project: Path, *args: str) -> None:
+    subprocess.run(
+        hyperframes_command(project, *args), cwd=project, check=True, capture_output=True
+    )
+
+
+def layout_problems(report: dict) -> list[str]:
+    """The cut or misplaced texts that the HyperFrames check reports as warnings, not only as
+    errors: for example the card of the reel of an explainer that does not fit its band, above
+    the presenter. The `info` ones are the animated entrances, which pass."""
+    return [
+        f"{finding['time']:.1f} s, {finding.get('selector', '')}: {finding['message']}"
+        for finding in report.get("layout", {}).get("findings", [])
+        if finding["severity"] in ("warning", "error")
+    ]

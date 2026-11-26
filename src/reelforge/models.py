@@ -7,6 +7,7 @@ background, the side of the presenter) and composes the post from texts and fact
 are made is up to the blocks."""
 
 import importlib.util
+import re
 import sys
 import zlib
 from collections.abc import Callable
@@ -27,6 +28,14 @@ POINT = "punto"
 POINT_THEMES = ("chiaro", "nero", "tenue")
 SIDES = ("destra", "sinistra")
 COVER_THEME = "lime"
+# The fields a brand pack model of before the Renderer boundary may still pass, with what to do
+# instead: they were the HyperFrames tracks of the music and of the cuts.
+REMOVED = {
+    "music_track": "drop it, and write music_after_cuts=True if the music was on a track above"
+    " that of the cuts (the explainer's 4)",
+    "cut_track": "drop it, the Renderer places the cuts' whooshes",
+}
+UNEXPECTED = re.compile(r"Model\.__init__\(\) got an unexpected keyword argument '(\w+)'")
 
 
 @dataclass(frozen=True)
@@ -41,10 +50,9 @@ class Model:
     compose: Callable[[str, Path, dict], dict]
     # The blocks the slides of copy.json can pick, in the order of the messages.
     kinds: tuple[str, ...] = ()
-    # The tracks of the music and of the whoosh of each cut: HyperFrames mixes the sounds in
-    # page order, which the engine sets by track, and another order changes the audio.
-    music_track: int = 3
-    cut_track: Callable[[int], int] = lambda n: 3
+    # In the reel, the music mixes after the whooshes of the cuts instead of before them: the
+    # sounds are mixed in order, and another order changes the audio.
+    music_after_cuts: bool = False
 
     def reel_seconds(self, post: dict) -> float:
         """How long the reel lasts: the sum of its scenes."""
@@ -89,21 +97,29 @@ SPIEGAZIONE = Model(
     reel=explained,
     compose=_explainer,
     kinds=(POINT, "immagine"),
-    music_track=4,
+    music_after_cuts=True,
 )
 
 
 @cache
 def _pack_models(folder: Path) -> tuple[Model, ...]:
     """The models of the `folder` of a brand pack, one per file with `MODEL`, read once per
-    process."""
+    process. A model passing a field that is gone (REMOVED) stops with BrandError, in one line."""
     prefix = f"_brand_models_{zlib.crc32(str(folder).encode()):08x}"
     found = []
     for file in sorted(folder.glob("*.py")):
         spec = importlib.util.spec_from_file_location(f"{prefix}.{file.stem}", file)
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except TypeError as error:
+            old = UNEXPECTED.search(str(error))
+            if not old or old[1] not in REMOVED:
+                raise
+            raise brand.BrandError(
+                f"{file}: Model({old[1]}=…) is the old style, {old[1]} is gone: {REMOVED[old[1]]}"
+            ) from None
         if not isinstance(getattr(module, "MODEL", None), Model):
             raise brand.BrandError(f"{file}: a brand pack model has MODEL, a Model")
         if module.MODEL.name == SPIEGAZIONE.name:

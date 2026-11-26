@@ -82,9 +82,9 @@ If one fails, the reel is **to redo**.
   places, the link) stay out of the red in every frame: there Instagram puts the username, the
   caption and the buttons. Only decoration may go in the red (mark, sticker, background, the
   presenter).
-- **Text size** of at least 40 px in the CSS of the blocks (the block's `reel.css`: the engine's
-  in `src/reelforge/blocks/<block>/` of the engine, the brand pack's in
-  `<folders.brand>/blocks/<block>/`), on a width of 1080.
+- **Text size** of at least 40 px in the CSS of the blocks (the block's `reel.css`, in the folder
+  of the Renderer: the engine's in `src/reelforge/blocks/<block>/hyperframes/` of the engine, the
+  brand pack's in `<folders.brand>/blocks/<block>/hyperframes/`), on a width of 1080.
 
 ## The thumb
 
@@ -111,11 +111,22 @@ For every problem say where the cause is, because it changes who has to be touch
 - **model**: the block of the scene, among the engine's generic blocks
   (`src/reelforge/blocks/<block>/` of the engine repository: a change there is a new engine
   version, which the project then pins) or the brand pack's in `<folders.brand>/blocks/<block>/`
-  (`reel.html`, `reel.css`, `reel.js`; measures such as the duration in `__init__.py`), or the
-  engine's reel page (`src/reelforge/formats/reel/`) for what holds in every scene (scene times,
+  (`hyperframes/reel.html`, `hyperframes/reel.css`, `hyperframes/reel.js`; measures such as the
+  duration in `__init__.py`), or the engine's reel page
+  (`src/reelforge/formats/reel/hyperframes/`) for what holds in every scene (scene times,
   animations, positions, sizes). It holds for every reel that uses that block: list the approved
   posts (`states.approved.path`) whose reel uses it (their `<renders>/<post>/reel/index.html`), and
-  say that those already scheduled would have to be replaced (`reel_taste` may say how).
+  say that those already scheduled would have to be replaced (`reel_taste` may say how). Breaking
+  changes, each stopping every command with one line: a brand pack block with its templates still
+  next to `__init__.py` (the move, from its folder, whatever templates it has, is below); a block
+  with sounds and no `hyperframes/reel.json` (write the track of each:
+  `{"sounds": {"<id>": {"track": <n>}}}`); a model passing `music_track=` or `cut_track=` (drop
+  them, and write `music_after_cuts=True` if the music was on a track above that of the cuts).
+
+  ```sh
+  mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+    -exec git mv {} hyperframes/ \;
+  ```
 
 A problem that comes back identical in two reels with the same block belongs to the block
 ("model").

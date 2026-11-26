@@ -1,8 +1,8 @@
-"""The reference of the HyperFrames projects of the examples: one example post per model, with
+"""The reference of the Renderer projects of the examples: one example post per model, with
 every block (the engine's explainer, reelforge/examples/, and the profile post of the test brand
 pack, tests/fixture/brand/esempi/), regenerated in its formats and compared with the versioned copy
-in tests/riferimento/ (`folders.reference` of the root reelforge.toml). No MP4, no network, no real
-HyperFrames.
+in tests/riferimento/hyperframes/, the folder of the Renderer (`folders.reference` of the root
+reelforge.toml). No MP4, no network, no real HyperFrames.
 
 Before the comparison only what changes without meaning is removed (reelforge/reference.py): the
 brand pack fonts, which in a real project may live outside the repo, come in as placeholders with
@@ -20,12 +20,18 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from reelforge import brand, cli, models, paths, reference, render
+from reelforge import brand, cli, models, paths, reference, render, renderer
 from reelforge.blocks import Block
 from reelforge.config import project
 
 
 class ReferenceTest(unittest.TestCase):
+    def test_the_reference_is_kept_in_the_folder_of_the_renderer(self) -> None:
+        folder = reference.folder()
+        self.assertEqual(folder.name, renderer.current().name)
+        self.assertTrue((folder / "spiegazione/reel/index.html").is_file())
+        self.assertTrue((folder / reference.BINARIES).is_file())
+
     def test_the_preview_projects_match_the_reference(self) -> None:
         differences = reference.differences()
         if differences:
@@ -38,9 +44,9 @@ class ReferenceTest(unittest.TestCase):
     def test_a_changed_fixed_text_of_a_block_fails_with_its_file_and_lines(self) -> None:
         original = Block.part
 
-        def changed(block: Block, format: str, suffix: str) -> str:
+        def changed(block: Block, renderer: str, format: str, suffix: str) -> str:
             """The closing fragment with one extra word in its last fixed text."""
-            source = original(block, format, suffix)
+            source = original(block, renderer, format, suffix)
             if block.name != "chiusura" or suffix != "html":
                 return source
             head, _, tail = source.rpartition("</span>")

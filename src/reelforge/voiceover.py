@@ -1,8 +1,8 @@
 """The Voiceover of a post, as the `voice` skill writes it in the voices folder of the post:
 voice.wav, the whole spoken audio, and timings.json, where each block of the script starts and
 ends. One script block is one scene of the reel: the voiceover sets how long the scenes last and
-becomes a track of the reel (compose.reel). A post without the two files has no voiceover and its
-reel stays as it was."""
+becomes a track of the reel (compose.reel_plan). A post without the two files has no voiceover
+and its reel stays as it was."""
 
 import json
 import shutil

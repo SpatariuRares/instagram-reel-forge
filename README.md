@@ -80,6 +80,16 @@ or in the main checkout of its git repository (so it works from a worktree), and
 printed: `reelforge info` shows the settings and the variable's name under
 `"provider_settings"`, never its value.
 
+The Renderer turns a post into its projects, its video and its images. The engine works out the
+Scene Plan of each format (the slides of the carousel, the scenes of the reel with their timing,
+cuts and sounds, the voiceover) and hands it to the Renderer of `providers.renderer`; the Renderer
+writes the projects in `<renders>/<post>/carousel/` and `<renders>/<post>/reel/`, checks them,
+renders the reel as MP4 and takes the slides as JPEG. The engine then brings the MP4 to the social
+level and checks its motion. `hyperframes`, the default and for now the only one, writes
+[HyperFrames](https://www.npmjs.com/package/hyperframes) projects from the pages in
+`src/reelforge/formats/` and the fragments of the blocks; how it mixes the sounds (their tracks)
+is its own, in the `reel.json` of each block with sounds (`{"sounds": {"<id>": {"track": 5}}}`).
+
 ### The content language
 
 `page.language` is required and has no default, so a project never gets posts in a language it
@@ -101,11 +111,43 @@ the two fonts, `display` and `body`) and `[texts]`; the others are optional: `[p
 `[blocks]`, `[models]` (with `examples`, one example post per brand pack model), `[cover]`,
 `[facts]`, `[knowledge]` (see [For skills](#for-skills)). A brand pack without `[cover]` gets an
 empty cover art. A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
-`__init__.py` and its parts (`carousel.html`, `reel.html`, CSS and JS), with the brand slot
-`<!-- brand -->` (the older `<!-- marchio -->` still works); a model is a Python file with
-`MODEL`. All the fields: `src/reelforge/brand.py` and `src/reelforge/brand_texts.py`. A minimal
-brand pack is the test one, in `tests/fixture/brand/`; a documented one, with real fonts and no
-presenter, is in [`examples/brand/`](examples/README.md).
+`__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`
+(`carousel.html`, `reel.html`, CSS and JS, and `reel.json` with the tracks of its sounds), with
+the brand slot `<!-- brand -->` (the older `<!-- marchio -->` still works); its sounds are
+`Sound(...)` items of `BLOCK.sounds`, never an `<audio>` in a template. A model is a Python file
+with `MODEL`; `music_after_cuts=True` mixes the music of its reel after the whooshes of the cuts,
+as the explainer does.
+
+```text
+<folders.brand>/blocks/closing/
+  __init__.py          # BLOCK: rules, measures, sounds
+  hyperframes/         # the templates of the HyperFrames Renderer
+    carousel.html  carousel.css  reel.html  reel.css  reel.js  reel.json
+```
+
+**Breaking changes** for brand packs written before the Renderer boundary. There is no fallback:
+each stops every command with one line that names the file and what to change.
+
+- The templates used to sit next to `__init__.py`. The move, from the block's folder, whatever
+  templates it has (a block only in the reel has no `carousel.*`):
+
+  ```sh
+  mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+    -exec git mv {} hyperframes/ \;
+  ```
+
+- A block whose `sounds` is still a function: list its `Sound(...)` items, with `offsets=` for
+  the times that follow the scene. A template with an `<audio>`: declare the sound in
+  `BLOCK.sounds` instead.
+- A block with sounds needs `hyperframes/reel.json` with the track of each sound:
+  `{"sounds": {"<id>": {"track": <n>}}}`.
+- A model no longer takes `music_track=` or `cut_track=` (they were HyperFrames tracks): drop
+  them, and write `music_after_cuts=True` if the music was on a track above that of the cuts (the
+  explainer's 4).
+
+All the fields: `src/reelforge/brand.py` and `src/reelforge/brand_texts.py`. A minimal brand pack
+is the test one, in `tests/fixture/brand/`; a documented one, with real fonts and no presenter,
+is in [`examples/brand/`](examples/README.md).
 
 ## From init to the first post
 
@@ -144,7 +186,7 @@ reelforge                     # the list of the commands
 reelforge init [answers…]     # a new project here, from the answers (see above)
 reelforge info [--json]       # the resolved project, for people or for skills
 reelforge check <post>        # only the rules on copy.json and facts.json
-reelforge fill <post>         # the HyperFrames projects in <renders>/<post>/
+reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
 reelforge render <post>       # then reel.mp4, post-N.jpg and caption.txt
 reelforge render <post> reel|carousel|caption  # only that piece
 reelforge sync                # the preview of the models from their examples, <renders>/preview/
@@ -166,11 +208,11 @@ The command names of the first release still work as aliases: `riferimento` (ref
 `meme`, `illustrazioni`), `espressioni` (expressions), the render pieces `carosello` and
 `didascalia`, and the option `--esempio` (`--example`).
 
-The render needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version that the scripts of
-the format's `package.json` pin (`hyperframes@<version>`), never the latest, and stops if the pin
-is missing. The reel goes to the social level (-15 LUFS, peak at most -1 dBTP) and the render
-stops if it stays off; a silent reel (no music in the brand pack and no voiceover, only the sound
-effects) is not brought to a level, only its peak is checked.
+The render with HyperFrames needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version
+that the scripts of the format's `package.json` pin (`hyperframes@<version>`), never the latest,
+and stops if the pin is missing. The reel goes to the social level (-15 LUFS, peak at most
+-1 dBTP) and the render stops if it stays off; a silent reel (no music in the brand pack and no
+voiceover, only the sound effects) is not brought to a level, only its peak is checked.
 
 A post with a voiceover (`voice.wav` and `timings.json` in `voices/` of its folder, written by the
 `voice` skill; `[files]` of `speech_voice` may rename them) gets a reel aligned on it: one block of
@@ -183,7 +225,13 @@ the `start` of each block, or starts that would give a scene of no length) or if
 more blocks than the reel scenes. Without the two files the reel is the same as before.
 
 A project that extends the command line with its own commands imports only the public API,
-`reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal.
+`reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal. The API names
+the Renderer, not HyperFrames: `check_render(project, label)` is the Renderer's check of a
+project, `render_reel(project, mp4, label)` its reel as MP4 with the loudness and motion checks.
+
+Deprecated, for the release notes: `reelforge.api.check_hyperframes` is now
+`reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
+`DeprecationWarning` that names the replacement.
 
 ## Claude Code plugin
 
@@ -313,7 +361,8 @@ is skipped where `npx`, `ffmpeg` or `ffprobe` are missing, like the CI; alone,
 `uv run python -m unittest tests.test_e2e`. The other tests run on the test project of this repo
 (`reelforge.toml` at the root, in Italian, with the brand pack of `tests/fixture/brand/`);
 `tests/test_language.py` composes the same examples in English. The reference test compares the
-example projects with the copy in `tests/riferimento/`: after an intended change of the assembly,
+example projects with the copy in `tests/riferimento/hyperframes/`, the folder of the Renderer
+that made them: after an intended change of the assembly,
 `uv run reelforge reference` rewrites it, to reread in the diff.
 
 `tests/test_english.py` keeps the engine in English: it fails if a comment or docstring of `src/`

@@ -128,12 +128,24 @@ of them cannot be read or if the script has more blocks than the reel scenes.
 
 ## 6. Blocks and render
 
-A post is composed from blocks (a folder per block: its carousel and reel parts, its rules and
-measures), the engine ones and those of the brand pack, picked by the post's model. A new block is
-a new folder in the brand pack, to have approved: colours, fonts and shapes come from the tokens
-of the brand pack, never copied values. An engine block is not changed from a project: if the
-problem is there, report it. `reelforge sync` renders the preview of every model in
-`<renders>/preview/`.
+A post is composed from blocks (a folder per block: its rules and measures in `__init__.py`, its
+carousel and reel templates in `hyperframes/`, the folder of the Renderer), the engine ones and
+those of the brand pack, picked by the post's model. A new block is a new folder in the brand
+pack, to have approved: colours, fonts and shapes come from the tokens of the brand pack, never
+copied values. Breaking changes, each stopping every command with one line naming the file: a
+brand pack block with its templates still next to `__init__.py` (the move, from its folder,
+whatever templates it has, is below); a block with sounds and no `hyperframes/reel.json` (write
+the track of each: `{"sounds": {"<id>": {"track": <n>}}}`); a model passing `music_track=` or
+`cut_track=` (drop them, and write `music_after_cuts=True` if the music was on a track above that
+of the cuts).
+
+```sh
+mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+  -exec git mv {} hyperframes/ \;
+```
+
+An engine block is not changed from a project: if the problem is there, report it.
+`reelforge sync` renders the preview of every model in `<renders>/preview/`.
 
 `reelforge render <id>` composes the blocks in `<renders>/<id>/` (`carousel/`, `reel/`), checks
 them with the HyperFrames check, then writes `reel.mp4`, `post-N.jpg` and `caption.txt`. If it

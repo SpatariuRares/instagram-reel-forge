@@ -1,10 +1,15 @@
-"""A post in its formats: the carousel slides and the reel scenes from the blocks."""
+"""A post in its formats, written by HyperFrames from its Scene Plans: the carousel slides and the
+reel scenes from the blocks."""
 
+import re
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
-from reelforge import compose, content, models
+from reelforge import compose, content, hyperframes, models
+from reelforge.blocks import CATALOG, Sound
+from reelforge.hyperframes import HyperFrames
 
 from .examples import FIGURE
 
@@ -17,7 +22,8 @@ def carousel(post: dict) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         (project / "assets").mkdir()
-        compose.carousel(project, post, models.model_of(post).carousel(post))
+        plan = compose.carousel_plan(models.model_of(post).carousel(post))
+        hyperframes.write_carousel(project, post, plan)
         return (project / "index.html").read_text()
 
 
@@ -25,8 +31,9 @@ def reel(post: dict) -> tuple[float, str]:
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         model = models.model_of(post)
-        total = compose.reel(project, post, model.reel(post), model)
-        return total, (project / "index.html").read_text()
+        plan = compose.reel_plan(post, model.reel(post))
+        hyperframes.write_reel(project, post, plan)
+        return plan.seconds, (project / "index.html").read_text()
 
 
 def explainer(*slides: dict) -> dict:
@@ -52,11 +59,11 @@ class ExplainTest(unittest.TestCase):
             )
         )
         # Cover, the two slides and the closing: four seconds, numbered from 1/4 to 4/4.
-        self.assertEqual(compose.ROOT_DURATION.search(source)[2], "4")
+        self.assertEqual(hyperframes.ROOT_DURATION.search(source)[2], "4")
         for n in range(1, 5):
             self.assertIn(f'class="count">{n}/4<', source)
         self.assertEqual(
-            [m[0].split('data-start="')[1] for m in compose.SECTION_START.finditer(source)],
+            [m[0].split('data-start="')[1] for m in hyperframes.SECTION_START.finditer(source)],
             ['0"', '1"', '2"', '3"'],
         )
         self.assertIn('<p class="card">Una legge &amp; un registro.</p>', source)
@@ -229,6 +236,78 @@ class ExplainReelTest(unittest.TestCase):
         self.assertNotIn("Un pezzo dell'azienda", source)
         # The script of each block, only once.
         self.assertEqual(source.count("blocks.punto = "), 1)
+
+
+class ReelSoundsTest(unittest.TestCase):
+    """The sounds are data of the Scene Plan: the writer makes their clips."""
+
+    def test_the_templates_of_the_reel_declare_no_sound(self) -> None:
+        # The engine blocks, those of the test brand pack and the page and the cut of the reel.
+        folders = [
+            hyperframes.pages("reel"),
+            *(block.templates(HyperFrames.name) for block in CATALOG.values()),
+        ]
+        found = sorted(path for folder in folders for path in folder.glob("*.html"))
+        self.assertIn(hyperframes.pages("reel") / "cut.html", found)
+        for path in found:
+            self.assertNotIn("<audio", path.read_text(), path)
+
+    def test_the_writer_puts_each_sound_of_the_plan_at_its_time_and_volume(self) -> None:
+        post = explainer()
+        model = models.model_of(post)
+        plan = compose.reel_plan(post, model.reel(post))
+        cover = plan.scenes[0]
+        sticker = replace(cover.sounds[0], at=1.5, volume=0.5)
+        plan = replace(plan, scenes=(replace(cover, sounds=(sticker,)), *plan.scenes[1:]))
+        with tempfile.TemporaryDirectory() as tmp:
+            hyperframes.write_reel(Path(tmp), post, plan)
+            source = (Path(tmp) / "index.html").read_text()
+        self.assertRegex(
+            source, r'<audio [^>]*id="sfx-sticker"[^>]*data-start="1.5"[^>]*data-volume="0.5"'
+        )
+        self.assertRegex(source, r'<audio [^>]*id="sfx-end"[^>]*data-start="3.4"')
+        self.assertRegex(source, r'<audio [^>]*id="whoosh-1"[^>]*data-start="2.75"')
+
+    def test_the_writer_mixes_on_the_hyperframes_tracks_in_their_order(self) -> None:
+        # The explainer: the whoosh of the cut, then its music, then the sticker of the cover
+        # and the «pop» of the closing of the test brand pack, each with its element id.
+        _, source = reel(explainer())
+        clips = re.findall(
+            r'<audio (?:data-hf-id="([^"]+)" )?id="([^"]+)"[^>]*index="(\d+)"', source
+        )
+        self.assertEqual(
+            clips,
+            [
+                ("hf-9x5y", "whoosh-1", "3"),
+                ("hf-o2hm", "bgm", "4"),
+                ("hf-1tf1", "sfx-sticker", "5"),
+                ("hf-lrfg", "sfx-end", "6"),
+            ],
+        )
+
+    def test_the_writer_takes_the_place_of_the_music_from_the_plan_not_the_model(self) -> None:
+        # The same explainer with a plan that mixes the music before the whooshes: the music
+        # shares their track and comes first, as in a model that says nothing.
+        post = explainer()
+        plan = compose.reel_plan(post, models.model_of(post).reel(post))
+        with tempfile.TemporaryDirectory() as tmp:
+            hyperframes.write_reel(Path(tmp), post, replace(plan, music_after_cuts=False))
+            source = (Path(tmp) / "index.html").read_text()
+        clips = re.findall(r'<audio [^>]*id="([^"]+)"[^>]*index="(\d+)"', source)
+        self.assertEqual(clips[:2], [("bgm", "3"), ("whoosh-1", "3")])
+
+    def test_a_block_sound_without_its_hyperframes_track_stops_naming_the_file(self) -> None:
+        post = explainer()
+        plan = compose.reel_plan(post, models.model_of(post).reel(post))
+        cover = plan.scenes[0]
+        new = Sound("sfx-new", "assets/sfx/pop.mp3", 0.72, 0.7)
+        plan = replace(plan, scenes=(replace(cover, sounds=(new,)), *plan.scenes[1:]))
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as stop:
+            hyperframes.write_reel(Path(tmp), post, plan)
+        self.assertIn(
+            str(CATALOG["copertina"].folder / "hyperframes/reel.json"), str(stop.exception)
+        )
+        self.assertIn("«sfx-new»", str(stop.exception))
 
 
 if __name__ == "__main__":
