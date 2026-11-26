@@ -8,7 +8,8 @@ account of four thousand it is a discovery. Here the reels are sorted by the mul
 Input: a TSV file with a header. Required columns: account, median, views, hook. Optional:
 metric (views or likes: which number is in `views`), type (news, story, explainer, hiring, meme,
 interview, other), motion (yes/no: something moves in the first second), url, and a pair of
-columns for each other metric: `saves` with `saves_median`, `shares` with `shares_median`.
+columns for each other metric: `saves` with `saves_median`, `shares` with `shares_median`,
+`profile_visits` with `profile_visits_median`.
 
 The ranking metric is the main metric of the page type (`page.preset.metric`): saves on an
 educational page, so the multiplier is saves / saves_median. Without its two columns the reels are

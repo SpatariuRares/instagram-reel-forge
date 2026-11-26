@@ -78,7 +78,7 @@ All the fields, with the allowed values: `src/reelforge/config.py`.
 | default formats | reel, carousel | image, reel | reel, carousel |
 | critiques | copywriter, substance, find-meme, director, reel-critic | copywriter, find-meme, director, reel-critic (no substance: a meme carries no facts) | copywriter, substance (claims must be checked), director, reel-critic |
 | copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` | the hook is the punchline; the caption is short | a CTA is required in the caption; the proof's figures and sources are in `facts.json` |
-| main metric | saves | shares | profile visits / clicks |
+| main metric | `saves` | `shares` | `profile_visits` |
 
 The `promo` model is built like the explainer: its `copy.json` has `"format": "promo"`, `name`,
 `hook`, `emoji`, `caption`, `reel_seconds` and three slides in place of `slides`, `offer`,

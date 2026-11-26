@@ -77,8 +77,9 @@ second), `url`. Without the median you are back to ranking by account size, exac
 skill wants to avoid.
 
 When the main metric (`page.preset.metric`) is not views, add its two columns when you can see the
-number: the metric itself (for example `saves`) and its median over the same 12 reels (for example
-`saves_median`). Not every metric is public on other people's reels: without the two columns the
+number: the metric itself, named exactly as `page.preset.metric` (for example `saves` or
+`profile_visits`), and its median over the same 12 reels (for example `saves_median` or
+`profile_visits_median`). Not every metric is public on other people's reels: without the two columns the
 script ranks by views and says so, and you say it to the user too.
 
 What you can really see: **views show only on the grid of some accounts** (the eye icon); on

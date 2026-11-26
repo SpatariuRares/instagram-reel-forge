@@ -182,6 +182,27 @@ class ProjectTest(unittest.TestCase):
             done.stdout,
         )
 
+    def test_a_promotional_page_ranks_by_its_profile_visits_column(self) -> None:
+        settings = self.root / "reelforge.toml"
+        settings.write_text(
+            settings.read_text().replace('type = "educational"', 'type = "promotional"')
+        )
+        header = "account\tmedian\tviews\thook\tprofile_visits\tprofile_visits_median"
+        # The accounts of SAVED, with their profile visits in place of the saves.
+        rows = [
+            "money.daily\t1000\t5000\tHow much do you really need to save?\t20\t40",
+            "cash.club\t200\t100\tShe used to work two jobs\t90\t30",
+        ]
+        tsv = write_tsv(scratch_dir(self), rows, header=header)
+        done = self.script(str(tsv), "--print")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, "")
+        self.assertIn(
+            "## Above 3x the median of their own account\n"
+            "- 3.0x cash.club (90 profile_visits): «She used to work two jobs» [number, story]\n\n",
+            done.stdout,
+        )
+
     def test_without_a_column_for_the_main_metric_it_ranks_by_views_and_says_so(self) -> None:
         done = self.script(str(self.tsv), "--print")
         self.assertEqual(done.returncode, 0, done.stderr)

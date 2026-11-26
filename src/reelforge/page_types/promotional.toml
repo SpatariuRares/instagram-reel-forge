@@ -8,4 +8,4 @@ copy_rules = [
     "The caption has a CTA: it asks for one action (visit the profile, open the link, write).",
     "The proof is a claim the post can hold up: its figures and sources are in facts.json.",
 ]
-metric = "profile visits / clicks"
+metric = "profile_visits"

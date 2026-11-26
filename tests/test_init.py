@@ -609,7 +609,7 @@ class PageTypeTest(Project):
         "post_type": "promo",
         "formats": ["reel", "carousel"],
         "critiques": ["copywriter", "substance", "director", "reel-critic"],
-        "metric": "profile visits / clicks",
+        "metric": "profile_visits",
     }
 
     def info(self) -> dict:
