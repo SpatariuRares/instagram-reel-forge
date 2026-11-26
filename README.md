@@ -185,12 +185,12 @@ python_path = ["social"]        # social/auxio/cover.py is the module auxio.cove
 
 The folders go in front of the module path, in the order given, before the brand pack is loaded,
 for every command and for the plugin hook, with no editable install and nothing on PATH. Only the
-folders listed are added: the brand pack folder is not added on its own. A `python_path` that is
-not a list of folders, or a folder that does not exist, stops every command with one line that
-names it. Without `python_path` the modules must already be importable (installed next to the
-engine), or the command stops with "a module that cannot be imported". That error, the same for
-`[cover] art` and `[texts] rules`, names the module, the original import error and the folders
-searched, the `python_path` ones first.
+folders listed are added: neither the brand pack folder nor the project root is added on its own.
+A `python_path` that is not a list of folders, or a folder that does not exist, stops every
+command with one line that names it. Without `python_path` the modules must already be importable
+(installed next to the engine), or the command stops with "a module that cannot be imported".
+That error, the same for `[cover] art` and `[texts] rules`, names the module, the original import
+error and the folders searched, the `python_path` ones first.
 
 ## From init to the first post
 

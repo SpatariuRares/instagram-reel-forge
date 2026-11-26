@@ -190,6 +190,20 @@ class HookTest(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("fakepack.rules: no «vietato»", done.stderr)
 
+    def test_a_module_in_the_project_root_needs_python_path_too(self) -> None:
+        # The check runs from the project root: the hook loads the modules as the command does,
+        # so that folder is not on the module path unless python_path lists it.
+        write_fake_modules(self.root)
+        name_fake_modules(self.root / "marca")
+        copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
+        done = self.hook(copy)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("«fakepack.cover», a module that cannot be imported", done.stderr)
+        (self.root / "reelforge.toml").write_text(
+            'python_path = ["."]\n\n' + CONFIG.format(content="testi")
+        )
+        self.assertSilent(self.hook(copy))
+
     def test_a_broken_configuration_is_reported(self) -> None:
         copy = self.add_post(self.root / "testi" / "da-rivedere" / POST)
         (self.root / "reelforge.toml").write_text("[folders\n")
