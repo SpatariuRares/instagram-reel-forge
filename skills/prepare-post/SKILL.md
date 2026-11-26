@@ -128,10 +128,13 @@ of them cannot be read or if the script has more blocks than the reel scenes.
 
 ## 6. Blocks and render
 
-A post is composed from blocks (a folder per block: its carousel and reel parts, its rules and
-measures), the engine ones and those of the brand pack, picked by the post's model. A new block is
-a new folder in the brand pack, to have approved: colours, fonts and shapes come from the tokens
-of the brand pack, never copied values. An engine block is not changed from a project: if the
+A post is composed from blocks (a folder per block: its rules and measures in `__init__.py`, its
+carousel and reel templates in `hyperframes/`, the folder of the Renderer), the engine ones and
+those of the brand pack, picked by the post's model. A new block is a new folder in the brand
+pack, to have approved: colours, fonts and shapes come from the tokens of the brand pack, never
+copied values. Breaking change: a brand pack block with its templates still next to
+`__init__.py` stops every command with one line naming the block; the move, from its folder, is
+`mkdir hyperframes && git mv carousel.* reel.* hyperframes/`. An engine block is not changed from a project: if the
 problem is there, report it. `reelforge sync` renders the preview of every model in
 `<renders>/preview/`.
 

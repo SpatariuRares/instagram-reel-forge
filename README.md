@@ -111,9 +111,26 @@ the two fonts, `display` and `body`) and `[texts]`; the others are optional: `[p
 `[blocks]`, `[models]` (with `examples`, one example post per brand pack model), `[cover]`,
 `[facts]`, `[knowledge]` (see [For skills](#for-skills)). A brand pack without `[cover]` gets an
 empty cover art. A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
-`__init__.py` and its parts (`carousel.html`, `reel.html`, CSS and JS), with the brand slot
-`<!-- brand -->` (the older `<!-- marchio -->` still works); a model is a Python file with
-`MODEL`. All the fields: `src/reelforge/brand.py` and `src/reelforge/brand_texts.py`. A minimal
+`__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`
+(`carousel.html`, `reel.html`, CSS and JS, and `reel.json` with the tracks of its sounds), with
+the brand slot `<!-- brand -->` (the older `<!-- marchio -->` still works); its sounds are
+`Sound(...)` items of `BLOCK.sounds`, never an `<audio>` in a template. A model is a Python file
+with `MODEL`.
+
+```text
+<folders.brand>/blocks/closing/
+  __init__.py          # BLOCK: rules, measures, sounds
+  hyperframes/         # the templates of the HyperFrames Renderer
+    carousel.html  carousel.css  reel.html  reel.css  reel.js  reel.json
+```
+
+**Breaking change:** the templates used to sit next to `__init__.py`. There is no fallback: a
+brand pack block with its templates in the old place stops every command with one line naming
+the block and the folder to move them into. The move, from the block's folder:
+`mkdir hyperframes && git mv carousel.* reel.* hyperframes/` (without `reel.*` for a block that
+is only in the carousel). The same one-line stop names a block
+whose `sounds` is still a function (list its `Sound(...)` items, with `offsets=` for the times
+that follow the scene) or whose template still has an `<audio>`. All the fields: `src/reelforge/brand.py` and `src/reelforge/brand_texts.py`. A minimal
 brand pack is the test one, in `tests/fixture/brand/`; a documented one, with real fonts and no
 presenter, is in [`examples/brand/`](examples/README.md).
 

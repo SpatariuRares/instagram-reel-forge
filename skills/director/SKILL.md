@@ -34,10 +34,11 @@ recorded by whoever shows them to the user.
 
 - **Block reels** (`reelforge render`). The camera is still: every scene is a fixed shot and only
   the elements inside move, with the common entrances (`tag`, `slam`, `rise`, `pop`, `enter`,
-  `hop`, `repose`) of the engine's reel page (`src/reelforge/formats/reel/index.html` of the engine
-  repository) and the animations of each block's `reel.js` (the engine's in
-  `src/reelforge/blocks/<block>/`, the brand pack's in `<folders.brand>/blocks/<block>/`). The cut
-  is always the same, the engine's `src/reelforge/formats/reel/cut.html`. From `copy.json` one
+  `hop`, `repose`) of the engine's reel page (`src/reelforge/formats/reel/hyperframes/index.html`
+  of the engine repository) and the animations of each block's `reel.js`, in the folder of the
+  Renderer (the engine's in `src/reelforge/blocks/<block>/hyperframes/`, the brand pack's in
+  `<folders.brand>/blocks/<block>/hyperframes/`). The cut is always the same, the engine's
+  `src/reelforge/formats/reel/hyperframes/cut.html`. From `copy.json` one
   chooses only the texts, `what_key`, the outfit and, where the model has them, pose and side of
   the presenter: a camera movement is therefore a proposal on the **model**.
 - **Hand-made reels** (films), if the project makes them (`reel_taste` says where and how). Each
@@ -121,8 +122,11 @@ generic defaults:
      rendered again.
    - **model**: the block, among the engine's generic blocks (`src/reelforge/blocks/<block>/` of
      the engine repository: a change there is a new engine version, which the project then pins)
-     or the brand pack's in `<folders.brand>/blocks/<block>/`, or the engine's reel page
-     (`src/reelforge/formats/reel/`). List the approved posts (`states.approved.path`) whose reel
+     or the brand pack's in `<folders.brand>/blocks/<block>/` (its measures in `__init__.py`, its
+     templates in `hyperframes/`), or the engine's reel page
+     (`src/reelforge/formats/reel/hyperframes/`). Breaking change: a brand pack block with its
+     templates still next to `__init__.py` stops every command with one line; the move, from its
+     folder, is `mkdir hyperframes && git mv carousel.* reel.* hyperframes/`. List the approved posts (`states.approved.path`) whose reel
      uses that block (their `<renders>/<post>/reel/index.html`): with a yes they are rendered
      again, and those already scheduled replaced (`reel_taste` may say how).
 5. **Write** the verdict in `direction/direction.md`, in the format below, in the user's language,
