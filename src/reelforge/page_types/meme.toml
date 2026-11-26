@@ -1,0 +1,11 @@
+# The meme page: one joke per post, a setup and its punchline on one image, no facts to check.
+description = "One joke per post: a setup and its punchline on one image, with no facts to check."
+model = "meme"
+post_type = "meme"
+formats = ["image", "reel"]
+critiques = ["copywriter", "find-meme", "director", "reel-critic"]
+copy_rules = [
+    "The hook is the punchline: it lands the joke the setup opens.",
+    "The caption is short: the image carries the joke.",
+]
+metric = "shares"

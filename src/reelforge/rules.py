@@ -1,7 +1,7 @@
 """The rules the engine checks before composing: those of each
 slide come from its block (reelforge/blocks/), here those of the explainer (the blocks, the reel
-length), the neighbouring backgrounds and the caption; the rules of a brand pack model live in the
-brand pack. Each one stops with the list of those that do not hold."""
+length), of the meme (its image), the neighbouring backgrounds and the caption; the rules of a
+brand pack model live in the brand pack. Each one stops with the list of those that do not hold."""
 
 from reelforge.blocks import CATALOG, THEME_CLASSES, Check
 
@@ -45,6 +45,14 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
             "shorten the texts or remove a slide"
         )
     return problems
+
+
+def meme_problems(slide: dict) -> list[str]:
+    """The rules of the «meme» model: those of its image block, with the setup named as copy.json
+    names it (the block calls it its title). A meme carries no facts: no research to check a
+    figure against."""
+    problems = CATALOG[slide["kind"]].problems_of(slide, Check("the image", {}))
+    return [problem.replace("«title»", "«setup»") for problem in problems]
 
 
 def slide_themes(slides: list[dict]) -> list[str]:

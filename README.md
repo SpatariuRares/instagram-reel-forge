@@ -15,7 +15,7 @@ engine as a dependency at a tag.
 
 | Level | Where | What it says |
 | --- | --- | --- |
-| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel and carousel), the explainer model («spiegazione»), the text rules, composition, render and checks, the fixed texts of each content language |
+| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel and carousel), the explainer model («spiegazione») and the meme model («meme»), the text rules, composition, render and checks, the fixed texts of each content language |
 | **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
 
@@ -70,21 +70,27 @@ All the fields, with the allowed values: `src/reelforge/config.py`.
 
 `[page] type` names a Page Type Preset of the Engine, and the preset switches what gets produced:
 
-| | educational |
-| --- | --- |
-| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts |
-| default model | `spiegazione` (the explainer) |
-| default post type | `explainer`, with the default model |
-| default formats | reel, carousel |
-| critiques | copywriter, substance, find-meme, director, reel-critic |
-| copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` |
-| main metric | saves |
+| | educational | meme |
+| --- | --- | --- |
+| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts | one joke per post: a setup and its punchline on one image, with no facts to check |
+| default model | `spiegazione` (the explainer) | `meme` (a setup and a punchline on one image) |
+| default post type | `explainer`, with the default model | `meme`, with the default model |
+| default formats | reel, carousel | image, reel |
+| critiques | copywriter, substance, find-meme, director, reel-critic | copywriter, find-meme, director, reel-critic (no substance: a meme carries no facts) |
+| copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` | the hook is the punchline; the caption is short |
+| main metric | saves | shares |
 
 The page types the engine accepts are its presets; another type stops every command with one
 line naming the accepted ones. Without `page.formats` the preset's formats apply; with it, it
 wins. `init` takes its default formats, post type and model from the preset, and
 `reelforge init --help` lists the page types with their description. `reelforge info --json`
 gives the resolved preset as `page.preset`: the skills read what to run from there.
+
+A meme post has `"format": "meme"` in its `copy.json`, with `name`, `setup`, `hook` (the
+punchline), `image` (the picture, with its lettering, next to `copy.json`) and `caption`. The
+`meme` model makes it one image block (`immagine`), the setup on the line above the picture: the
+image post and the carousel are that one slide, and the reel adds the closing block of the brand
+pack. A brand pack model cannot be named `meme` or `spiegazione`.
 
 The `[providers]` table chooses one Provider per kind of work. Without the table, or without one
 of its kinds, the kind takes the default shown above, so a project that never wrote it keeps
