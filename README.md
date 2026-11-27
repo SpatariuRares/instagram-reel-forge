@@ -325,6 +325,8 @@ reelforge reference           # rewrites the reference of the example projects
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
+reelforge handoff <post> [--json]      # live Handoff contract for one post, with state and readiness
+reelforge handoff --approved [--json]  # live Handoff contract for every approved post
 reelforge report [checkpoint] [--json]  # metrics from insights.json joined with creative choices
 reelforge motion|loudness <reel.mp4>  # the motion or the loudness of a reel
 reelforge illustration <name> "<subject>"  # an illustration with the project's Image
@@ -456,6 +458,16 @@ All media and caption paths are resolved absolute paths, and carousel files are 
 intentionally omits mutable folder state (`drafts`/`approved`/`published`) so `approve` and
 `mark-published` never leave a stale state on disk; `handoff_version` changes only on breaking
 field changes or removals, and new optional fields may be added.
+
+To inspect live state and render readiness without relying on a cached file, run
+`reelforge handoff <post> [--json]` (honouring `--example`, `--content=` and `--out=`). It
+composes the post and resolves the live Handoff payload plus canonical `state` (`"drafts"`,
+`"approved"`, `"published"`, or `null` in stateless folders), `ready` and `missing` (missing
+pieces among `reel`, `carousel` and `caption` based on `[page] formats`), so state transitions
+via `approve` and `mark-published` show up immediately without re-rendering. To discover the
+approved batch ready for publishing, `reelforge handoff --approved [--json]` inspects every post
+under `states.approved` sorted by folder name (returning `[]` with `--json`, or `"no approved
+posts"` without it, when none exist).
 
 ## Claude Code plugin
 

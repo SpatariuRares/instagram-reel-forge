@@ -279,6 +279,7 @@ class HelpTest(unittest.TestCase):
             "fill",
             "facts",
             "approve",
+            "handoff",
             "report",
             "hook-check",
             "livello",
@@ -321,3 +322,5 @@ class HelpTest(unittest.TestCase):
 
     def test_the_command_list_documents_help(self) -> None:
         self.assertIn("--help", engine.USAGE)
+        self.assertIn("handoff <post> [--json]", engine.USAGE)
+        self.assertIn("handoff --approved [--json]", engine.USAGE)

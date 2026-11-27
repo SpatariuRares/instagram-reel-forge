@@ -403,5 +403,328 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
         )
 
 
+class HandoffCliTest(HandoffProjectTest):
+    def test_handoff_json_reports_live_state_and_readiness_across_transitions(self) -> None:
+        self.write_explainer("post-01", slide_count=2)
+        out_folder = (self.root / "out" / "post-01").resolve()
+
+        raw, code = run_cli("handoff", "post-01", "--json")
+        self.assertEqual(code, 0, code)
+        initial = json.loads(raw)
+        self.assertEqual(initial["handoff_version"], 1)
+        self.assertEqual(initial["post"], "post-01")
+        self.assertEqual(initial["name"], "Compound interest")
+        self.assertEqual(initial["model"], "spiegazione")
+        self.assertEqual(initial["language"], "en")
+        self.assertEqual(initial["state"], "drafts")
+        self.assertFalse(initial["ready"])
+        self.assertEqual(initial["missing"], ["reel", "carousel", "caption"])
+        self.assertIsNone(initial["reel"])
+        self.assertIsNone(initial["carousel"])
+        self.assertIsNone(initial["caption_file"])
+        self.assertEqual(
+            initial["caption"],
+            "Saving every month? Here is what happens. 📈\n\nDetails inside.",
+        )
+
+        _, render_partial_code = run_cli("render", "post-01", "carousel")
+        self.assertEqual(render_partial_code, 0, render_partial_code)
+        partial = json.loads(run_cli("handoff", "post-01", "--json")[0])
+        self.assertEqual(partial["state"], "drafts")
+        self.assertFalse(partial["ready"])
+        self.assertEqual(partial["missing"], ["reel", "caption"])
+        self.assertIsNotNone(partial["carousel"])
+
+        _, render_code = run_cli("render", "post-01")
+        self.assertEqual(render_code, 0, render_code)
+        rendered = json.loads(run_cli("handoff", "post-01", "--json")[0])
+        self.assertEqual(rendered["state"], "drafts")
+        self.assertTrue(rendered["ready"])
+        self.assertEqual(rendered["missing"], [])
+        self.assertIsNotNone(rendered["reel"])
+        self.assertIsNotNone(rendered["carousel"])
+        self.assertEqual(rendered["caption_file"], str((out_folder / "caption.txt").resolve()))
+
+        _, approve_code = run_cli("approve", "post-01")
+        self.assertEqual(approve_code, 0, approve_code)
+        approved_data = json.loads(run_cli("handoff", "post-01", "--json")[0])
+        self.assertEqual(approved_data["state"], "approved")
+        self.assertTrue(approved_data["ready"])
+        self.assertEqual(approved_data["missing"], [])
+
+        on_disk = json.loads((out_folder / "handoff.json").read_text())
+        self.assertNotIn("state", on_disk)
+        self.assertNotIn("ready", on_disk)
+        self.assertNotIn("missing", on_disk)
+
+        _, pub_code = run_cli("mark-published", "post-01")
+        self.assertEqual(pub_code, 0, pub_code)
+        published_data = json.loads(run_cli("handoff", "post-01", "--json")[0])
+        self.assertEqual(published_data["state"], "published")
+        self.assertTrue(published_data["ready"])
+        self.assertEqual(published_data["missing"], [])
+
+    def test_handoff_human_summary_example_and_folder_overrides(self) -> None:
+        self.write_explainer("post-01", slide_count=2)
+
+        summary_before, code_before = run_cli("handoff", "post-01")
+        self.assertEqual(code_before, 0, code_before)
+        self.assertIn("post: post-01", summary_before)
+        self.assertIn("state: drafts", summary_before)
+        self.assertIn("ready: no (missing reel, carousel, caption)", summary_before)
+
+        _, render_code = run_cli("render", "post-01")
+        self.assertEqual(render_code, 0, render_code)
+        _, approve_code = run_cli("approve", "post-01")
+        self.assertEqual(approve_code, 0, approve_code)
+
+        summary_after, code_after = run_cli("handoff", "post-01")
+        self.assertEqual(code_after, 0, code_after)
+        self.assertIn("post: post-01", summary_after)
+        self.assertIn("name: Compound interest", summary_after)
+        self.assertIn("state: approved", summary_after)
+        self.assertIn("model: spiegazione, in en", summary_after)
+        self.assertIn("ready: yes", summary_after)
+        self.assertIn("reel.mp4", summary_after)
+        self.assertIn("carousel: 4 slides", summary_after)
+        self.assertIn("caption.txt", summary_after)
+
+        trial_dir = self.root / "examples" / "trial-post"
+        trial_dir.mkdir(parents=True)
+        (trial_dir / "copy.json").write_text(
+            json.dumps(
+                {
+                    "format": "explainer",
+                    "name": "Trial explainer",
+                    "hook": "Quick question about savings? 💡",
+                    "emoji": "💡",
+                    "reel_seconds": 30,
+                    "caption": "Trial caption.",
+                    "slides": [
+                        {
+                            "tag": "Idea",
+                            "title": "First point",
+                            "text": "Short body.",
+                            "pose": "spiega",
+                        }
+                    ],
+                }
+            )
+        )
+        _, trial_render_code = run_cli("render", "trial-post", "--example")
+        self.assertEqual(trial_render_code, 0, trial_render_code)
+
+        trial_raw, trial_code = run_cli("handoff", "trial-post", "--example", "--json")
+        self.assertEqual(trial_code, 0, trial_code)
+        trial_data = json.loads(trial_raw)
+        self.assertIsNone(trial_data["state"])
+        self.assertTrue(trial_data["ready"])
+        self.assertEqual(trial_data["missing"], [])
+
+        trial_text, trial_text_code = run_cli("handoff", "trial-post", "--example")
+        self.assertEqual(trial_text_code, 0, trial_text_code)
+        self.assertIn("state: none", trial_text)
+        self.assertIn("ready: yes", trial_text)
+
+        custom_content = self.root / "external-content"
+        custom_out = self.root / "external-out"
+        write_post(custom_content, "scheda-ext", "approved")
+        _, ext_render_code = run_cli(
+            "render",
+            "scheda-ext",
+            f"--content={custom_content}",
+            f"--out={custom_out}",
+        )
+        self.assertEqual(ext_render_code, 0, ext_render_code)
+        ext_raw, ext_code = run_cli(
+            "handoff",
+            "scheda-ext",
+            f"--content={custom_content}",
+            f"--out={custom_out}",
+            "--json",
+        )
+        self.assertEqual(ext_code, 0, ext_code)
+        ext_data = json.loads(ext_raw)
+        self.assertEqual(ext_data["state"], "approved")
+        self.assertTrue(ext_data["ready"])
+        self.assertEqual(
+            ext_data["reel"]["file"],
+            str((custom_out / "scheda-ext/reel.mp4").resolve()),
+        )
+
+    def test_handoff_approved_lists_sorted_approved_posts_and_empty_folder(self) -> None:
+        empty_json, code_json = run_cli("handoff", "--approved", "--json")
+        self.assertEqual(code_json, 0, code_json)
+        self.assertEqual(json.loads(empty_json), [])
+
+        empty_text, code_text = run_cli("handoff", "--approved")
+        self.assertEqual(code_text, 0, code_text)
+        self.assertEqual(empty_text, "no approved posts\n")
+
+        shutil.rmtree(self.root / "content" / "approved")
+        missing_dir_json, code_missing = run_cli("handoff", "--approved", "--json")
+        self.assertEqual(code_missing, 0, code_missing)
+        self.assertEqual(json.loads(missing_dir_json), [])
+
+        for post_id in ("zeta-02", "alpha-01", "beta-03", "draft-only", "pub-only"):
+            self.write_explainer(post_id, slide_count=1, name=f"Post {post_id}")
+        for post_id in ("zeta-02", "alpha-01", "beta-03"):
+            self.assertEqual(run_cli("approve", post_id)[1], 0)
+        self.assertEqual(run_cli("mark-published", "pub-only")[1], 0)
+
+        self.assertEqual(run_cli("render", "alpha-01")[1], 0)
+        self.assertEqual(run_cli("render", "beta-03", "carousel")[1], 0)
+
+        raw, code = run_cli("handoff", "--approved", "--json")
+        self.assertEqual(code, 0, code)
+        items = json.loads(raw)
+        self.assertEqual([item["post"] for item in items], ["alpha-01", "beta-03", "zeta-02"])
+        self.assertTrue(all(item["state"] == "approved" for item in items))
+        self.assertEqual(items[0]["ready"], True)
+        self.assertEqual(items[0]["missing"], [])
+        self.assertEqual(items[1]["ready"], False)
+        self.assertEqual(items[1]["missing"], ["reel", "caption"])
+        self.assertEqual(items[2]["ready"], False)
+        self.assertEqual(items[2]["missing"], ["reel", "carousel", "caption"])
+
+        summary, summary_code = run_cli("handoff", "--approved")
+        self.assertEqual(summary_code, 0, summary_code)
+        lines = summary.strip().splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(lines[0].startswith("alpha-01:"), lines[0])
+        self.assertIn("ready", lines[0])
+        self.assertTrue(lines[1].startswith("beta-03:"), lines[1])
+        self.assertIn("reel, caption", lines[1])
+        self.assertTrue(lines[2].startswith("zeta-02:"), lines[2])
+        self.assertIn("reel, carousel, caption", lines[2])
+
+    def test_handoff_respects_page_formats_and_localized_state_folder_names(self) -> None:
+        config_text = (self.root / "reelforge.toml").read_text()
+        config_text = (
+            config_text.replace('drafts = "drafts"', 'drafts = "bozze"')
+            .replace('approved = "approved"', 'approved = "approvati"')
+            .replace('published = "published"', 'published = "pubblicati"')
+            .replace('formats = ["reel", "carousel", "image"]', 'formats = ["image"]')
+        )
+        (self.root / "reelforge.toml").write_text(config_text)
+        from reelforge import config as cfg
+
+        cfg.project.cache_clear()
+
+        (self.root / "content" / "approvati").mkdir(parents=True, exist_ok=True)
+        write_post(self.root / "content", "scheda-img", "approvati")
+
+        before_raw, before_code = run_cli("handoff", "--approved", "--json")
+        self.assertEqual(before_code, 0, before_code)
+        [before] = json.loads(before_raw)
+        self.assertEqual(before["state"], "approved")
+        self.assertFalse(before["ready"])
+        self.assertEqual(before["missing"], ["carousel", "caption"])
+
+        out_dir = self.root / "out" / "scheda-img"
+        out_dir.mkdir(parents=True)
+        (out_dir / "post-1.jpg").write_bytes(b"jpg")
+        (out_dir / "caption.txt").write_text("Caption.\n")
+        after = json.loads(run_cli("handoff", "scheda-img", "--json")[0])
+        self.assertTrue(after["ready"])
+        self.assertEqual(after["missing"], [])
+
+        # Reel-only page requires only reel.mp4 and caption.txt, never carousel slides.
+        (self.root / "reelforge.toml").write_text(
+            config_text.replace('formats = ["image"]', 'formats = ["reel"]')
+        )
+        cfg.project.cache_clear()
+        self.write_explainer("reel-only", slide_count=1)
+        (self.root / "content" / "bozze" / "reel-only").mkdir(parents=True, exist_ok=True)
+        shutil.copytree(
+            self.root / "content" / "drafts" / "reel-only",
+            self.root / "content" / "bozze" / "reel-only",
+            dirs_exist_ok=True,
+        )
+        shutil.rmtree(self.root / "content" / "drafts")
+        reel_out = self.root / "out" / "reel-only"
+        reel_out.mkdir(parents=True)
+        (reel_out / "caption.txt").write_text("Caption.\n")
+        partial_reel = json.loads(run_cli("handoff", "reel-only", "--json")[0])
+        self.assertFalse(partial_reel["ready"])
+        self.assertEqual(partial_reel["missing"], ["reel"])
+        (reel_out / "reel.mp4").write_bytes(b"mp4")
+        ready_reel = json.loads(run_cli("handoff", "reel-only", "--json")[0])
+        self.assertTrue(ready_reel["ready"])
+        self.assertEqual(ready_reel["missing"], [])
+
+    def test_handoff_errors_exit_nonzero_with_one_line_message(self) -> None:
+        # Unknown post
+        out, code = run_cli("handoff", "missing-post")
+        self.assertEqual(out, "")
+        self.assertIsInstance(code, str)
+        self.assertNotIn("\n", code)
+        self.assertTrue(code.startswith("missing-post: not found in "), code)
+
+        # Duplicate state
+        self.write_explainer("dup-post", slide_count=1)
+        shutil.copytree(
+            self.root / "content" / "drafts" / "dup-post",
+            self.root / "content" / "approved" / "dup-post",
+        )
+        dup_out, dup_code = run_cli("handoff", "dup-post")
+        self.assertEqual(dup_out, "")
+        self.assertIsInstance(dup_code, str)
+        self.assertNotIn("\n", dup_code)
+        self.assertIn("dup-post: in more than one state", dup_code)
+        self.assertIn(str((self.root / "content" / "drafts" / "dup-post").resolve()), dup_code)
+        self.assertIn(str((self.root / "content" / "approved" / "dup-post").resolve()), dup_code)
+
+        # Duplicate state also stops --approved
+        dup_app_out, dup_app_code = run_cli("handoff", "--approved", "--json")
+        self.assertEqual(dup_app_out, "")
+        self.assertEqual(dup_app_code, dup_code)
+
+        # Missing copy.json (stateful and stateless)
+        empty_draft = self.root / "content" / "drafts" / "no-copy"
+        empty_draft.mkdir(parents=True)
+        nc_out, nc_code = run_cli("handoff", "no-copy")
+        self.assertEqual(nc_out, "")
+        self.assertEqual(nc_code, f"no-copy: copy.json is missing in {empty_draft}")
+
+        empty_example = self.root / "examples" / "no-copy-ex"
+        empty_example.mkdir(parents=True)
+        ex_out, ex_code = run_cli("handoff", "no-copy-ex", "--example")
+        self.assertEqual(ex_out, "")
+        self.assertEqual(ex_code, f"no-copy-ex: copy.json is missing in {empty_example}")
+
+        # Unsafe identifiers
+        for bad in ("", "..", "../x"):
+            with self.subTest(bad=bad):
+                bad_out, bad_code = run_cli("handoff", bad)
+                self.assertEqual(bad_out, "")
+                self.assertIsInstance(bad_code, str)
+                self.assertNotIn("\n", bad_code)
+                self.assertEqual(
+                    bad_code,
+                    f"«{bad}» is not a post identifier: it needs a folder name of letters, "
+                    "digits, «.», «_» and «-», starting with a letter or a digit",
+                )
+
+        # Malformed copy.json
+        bad_json_dir = self.root / "content" / "drafts" / "broken-json"
+        bad_json_dir.mkdir(parents=True)
+        (bad_json_dir / "copy.json").write_text("{broken")
+        bj_out, bj_code = run_cli("handoff", "broken-json")
+        self.assertEqual(bj_out, "")
+        self.assertIsInstance(bj_code, str)
+        self.assertNotIn("\n", bj_code)
+        self.assertIn(str(bad_json_dir / "copy.json"), bj_code)
+
+        # Unknown option / missing argument prints usage
+        from reelforge import cli as engine
+
+        for argv in (["handoff"], ["handoff", "--bogus"], ["handoff", "post-01", "--bogus"]):
+            with self.subTest(argv=argv):
+                u_out, u_code = run_cli(*argv)
+                self.assertEqual(u_out, "")
+                self.assertEqual(u_code, engine.USAGE)
+
+
 if __name__ == "__main__":
     unittest.main()

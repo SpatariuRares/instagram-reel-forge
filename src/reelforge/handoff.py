@@ -3,9 +3,11 @@ external publishing app can consume rendered media and metadata without importin
 
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
-from . import brand, config
+from . import brand, config, facts
+from .content import composed
 from .models import ENGINE, Model, model_of
 from .rules import cover_ms
 from .texts import hook_text
@@ -14,6 +16,11 @@ HANDOFF_VERSION = 1
 FILE = "handoff.json"
 SLIDE_FILE = re.compile(r"^post-(\d+)\.jpg$")
 _ENGINE_MODELS = tuple(model.name for model in ENGINE.values())
+_CANONICAL_STATES = ("drafts", "approved", "published")
+
+
+class HandoffError(Exception):
+    """Raised when a post's Handoff contract cannot be resolved or validated."""
 
 
 def slide_files(folder: Path) -> list[Path]:
@@ -94,3 +101,95 @@ def write(cf: str, post: dict, out_folder: Path) -> Path:
     target = out_folder / FILE
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
     return target
+
+
+def locate(cf: str, content: Path) -> tuple[str | None, Path]:
+    """Resolve the canonical state and folder of post `cf` inside `content`."""
+    if problem := facts.post_id_problem(cf):
+        raise HandoffError(problem)
+    found = [
+        (canonical, folder)
+        for canonical, state_dir in zip(_CANONICAL_STATES, config.project().states, strict=True)
+        if (folder := content / state_dir / cf).is_dir()
+    ]
+    if len(found) > 1:
+        folders = ", ".join(str(folder) for _, folder in found)
+        raise HandoffError(f"{cf}: in more than one state ({folders})")
+    if len(found) == 1:
+        state, folder = found[0]
+    elif (folder := content / cf).is_dir():
+        state = None
+    else:
+        raise HandoffError(f"{cf}: not found in {content}")
+    if not (folder / "copy.json").is_file():
+        raise HandoffError(f"{cf}: copy.json is missing in {folder}")
+    return state, folder
+
+
+def missing_pieces(out_folder: Path, formats: Sequence[str]) -> list[str]:
+    """Return missing rendered pieces (`reel`, `carousel`, `caption`) for `formats`."""
+    missing: list[str] = []
+    if "reel" in formats and not (out_folder / "reel.mp4").is_file():
+        missing.append("reel")
+    if ("carousel" in formats or "image" in formats) and not slide_files(out_folder):
+        missing.append("carousel")
+    if not (out_folder / "caption.txt").is_file():
+        missing.append("caption")
+    return missing
+
+
+def inspect(cf: str, content: Path, out: Path) -> dict:
+    """Build the live Handoff contract for post `cf` with state and readiness."""
+    state, folder = locate(cf, content)
+    try:
+        post = composed(cf, content)
+    except (OSError, json.JSONDecodeError) as error:
+        raise HandoffError(f"{folder / 'copy.json'}: {error}") from None
+    payload = build(cf, post, out / cf)
+    missing = missing_pieces(out / cf, config.project().formats)
+    return payload | {"state": state, "ready": not missing, "missing": missing}
+
+
+def text(item: dict) -> str:
+    """Concise human-readable summary of one post's live Handoff contract."""
+    readiness = "yes" if item["ready"] else f"no (missing {', '.join(item['missing'])})"
+    lines = [
+        f"post: {item['post']}",
+        f"name: {item['name']}",
+        f"state: {item['state'] or 'none'}",
+        f"model: {item['model']}, in {item['language']}",
+        f"ready: {readiness}",
+    ]
+    if item["reel"]:
+        lines.append(f"reel: {item['reel']['file']}")
+    if item["carousel"]:
+        count = len(item["carousel"]["files"])
+        lines.append(f"carousel: {count} {'slide' if count == 1 else 'slides'}")
+    if item["caption_file"]:
+        lines.append(f"caption: {item['caption_file']}")
+    if item["creative"]["hook"]:
+        lines.append(f"hook: {item['creative']['hook']}")
+    return "\n".join(lines)
+
+
+def approved(content: Path, out: Path) -> list[dict]:
+    """Return live Handoff contracts for every approved post in `content`, sorted by folder name."""
+    folder = content / config.project().approved
+    if not folder.is_dir():
+        return []
+    posts = sorted(
+        (copy_file.parent for copy_file in folder.glob("*/copy.json") if copy_file.is_file()),
+        key=lambda post_dir: post_dir.name,
+    )
+    return [inspect(post_dir.name, content, out) for post_dir in posts]
+
+
+def approved_text(items: list[dict]) -> str:
+    """Concise human-readable summary of approved posts."""
+    if not items:
+        return "no approved posts"
+    lines = []
+    for item in items:
+        status = "ready" if item["ready"] else f"not ready (missing {', '.join(item['missing'])})"
+        lines.append(f"{item['post']}: {item['name']} ({item['model']}), {status}")
+    return "\n".join(lines)
