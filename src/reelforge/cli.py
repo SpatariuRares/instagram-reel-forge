@@ -23,13 +23,16 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     check <name>            # the rules on copy.json and facts.json, without composing, then any
                             # project checks declared in [checks] of reelforge.toml
     fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
-    render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg and
-                            # caption.txt; audio at the social level, stops if the reel is slow
+    render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg,
+                            # caption.txt and handoff.json; audio at social level, stops if slow
     render <name> reel|carousel|caption  # only that piece
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just
                             # moves)
     mark-published <name>   # the published post among the published, with commit and push
+    handoff <post> [--json]  # live Handoff contract for one post, with state and readiness
+    handoff --approved [--json]  # live Handoff contract for every approved post
+    report [checkpoint] [--json]  # metrics from insights.json joined with post creative choices
     motion <reel.mp4>       # still stretches, beats and thresholds of a reel
     loudness <reel.mp4>     # the loudness of a reel (LUFS and peak), as it is
     illustration <name> "<subject>"  # the illustration of a slide with the project's Image
@@ -54,6 +57,7 @@ The names of the first release still work as aliases: riferimento (reference), l
 illustrazioni), espressioni (expressions), render parts carosello and didascalia, and --esempio.
 """
 
+import json
 import re
 import sys
 from collections.abc import Callable
@@ -63,6 +67,7 @@ from . import (
     blocks,
     brand,
     checks,
+    handoff,
     hook,
     images,
     info,
@@ -72,6 +77,7 @@ from . import (
     outfit,
     paths,
     provider,
+    report,
     states,
 )
 from .config import ConfigError, project
@@ -181,6 +187,16 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             _state(states.approve, name, content)
         case ["mark-published", name]:
             _state(states.mark_published, name, content)
+        case ["handoff", "--approved"] | ["handoff", "--approved", "--json"]:
+            _handoff(None, as_json=args[2:] == ["--json"], content=content, out=out)
+        case ["handoff", cf] | ["handoff", cf, "--json"] if not cf.startswith("-"):
+            _handoff(cf, as_json=args[2:] == ["--json"], content=content, out=out)
+        case ["report"] | ["report", "--json"]:
+            _report(None, as_json=args[1:] == ["--json"], content=content)
+        case ["report", day] | ["report", day, "--json"] if not (
+            day.startswith("-") and not (day[1:].isascii() and day[1:].isdigit())
+        ):
+            _report(day, as_json=args[2:] == ["--json"], content=content)
         case ["motion", reel]:
             print(motion.report(motion.motion(Path(reel))))
         case ["loudness", reel]:
@@ -248,3 +264,33 @@ def _state(command: Callable[[str, Path], states.Move], name: str, content: Path
     if move.unsaved:
         sys.exit(move.note(name))
     print(move.note(name))
+
+
+def _handoff(cf: str | None, *, as_json: bool, content: Path, out: Path) -> None:
+    """Prints the live Handoff contract for one post or approved posts as text or JSON."""
+    try:
+        if cf is None:
+            found = handoff.approved(content, out)
+            output = (
+                json.dumps(found, ensure_ascii=False, indent=2)
+                if as_json
+                else handoff.approved_text(found)
+            )
+        else:
+            item = handoff.inspect(cf, content, out)
+            output = (
+                json.dumps(item, ensure_ascii=False, indent=2) if as_json else handoff.text(item)
+            )
+    except handoff.HandoffError as error:
+        sys.exit(str(error))
+    print(output)
+
+
+def _report(checkpoint: str | None, *, as_json: bool, content: Path) -> None:
+    """Prints metrics from `insights.json` joined with creative choices as TSV or JSON."""
+    try:
+        day = None if checkpoint is None else report.parse_checkpoint(checkpoint)
+        found = report.rows(content, day)
+    except report.ReportError as error:
+        sys.exit(str(error))
+    print(report.format_json(found) if as_json else report.tsv(found))

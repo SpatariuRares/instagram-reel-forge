@@ -318,13 +318,16 @@ reelforge provider            # each kind of work with its Provider and the know
 reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
 reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
-reelforge render <post>       # then reel.mp4, post-N.jpg and caption.txt
+reelforge render <post>       # then reel.mp4, post-N.jpg, caption.txt and handoff.json
 reelforge render <post> reel|carousel|caption  # only that piece
 reelforge sync                # the preview of the models from their examples, <renders>/preview/
 reelforge reference           # rewrites the reference of the example projects
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
+reelforge handoff <post> [--json]      # live Handoff contract for one post, with state and readiness
+reelforge handoff --approved [--json]  # live Handoff contract for every approved post
+reelforge report [checkpoint] [--json]  # metrics from insights.json joined with creative choices
 reelforge motion|loudness <reel.mp4>  # the motion or the loudness of a reel
 reelforge illustration <name> "<subject>"  # an illustration with the project's Image
                               # Provider, among the drafts
@@ -355,6 +358,54 @@ there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timing
 the `start` of each block, or starts that would give a scene of no length) or if the script has
 more blocks than the reel scenes. Without the two files the reel is the same as before.
 
+### Inbound insights contract (`insights.json`)
+
+The Engine never holds social API credentials or calls Instagram directly. Instead, an external
+publishing app writes `insights.json` beside a published post
+(`<content>/<state>/<post>/insights.json`, or `<content>/<post>/insights.json` in stateless
+folders):
+
+```json
+{
+  "reel": {
+    "id": "17900000001",
+    "permalink": "https://www.instagram.com/reel/...",
+    "published": "2026-11-20T12:30:00+01:00",
+    "readings": {
+      "7": {
+        "at": "2026-11-27T12:30:00+00:00",
+        "age_days": 7.0,
+        "metrics": {
+          "views": 1200,
+          "reach": 950,
+          "likes": 80,
+          "comments": 5,
+          "saved": 42,
+          "shares": 18,
+          "total_interactions": 145,
+          "ig_reels_avg_watch_time": 11400,
+          "reels_skip_rate": 38.2,
+          "follows": 9,
+          "profile_visits": 24
+        }
+      }
+    }
+  }
+}
+```
+
+Checkpoint keys inside `readings` are positive integer day strings (`"2"`, `"7"`, `"28"`). An
+entry saved before its first reading (`"readings": {}`) may omit `published` and is skipped
+cleanly; optional or unavailable metrics may be `null` or omitted.
+
+`reelforge report [checkpoint] [--json]` scans every `insights.json` under `content` (honouring
+`--content=` and `--example`), selects the given integer `checkpoint` (or the highest recorded day
+per entry without one), joins each reading with the post's composed creative choices (`model`,
+`hook`, `outfit`, `slides`), derives `published` (`YYYY-MM-DD`), `weekday` and `hour` (`HH:MM`)
+from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_watch_s` and
+`skip_pct`, and prints a TSV table (or JSON array with `--json`) sorted newest-first. Malformed
+`insights.json` files or invalid checkpoint arguments stop with a one-line error.
+
 A project that extends the command line with its own commands imports only the public API,
 `reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal. The API names
 the Renderer, not HyperFrames: `check_render(project, label)` is the Renderer's check of a
@@ -363,6 +414,60 @@ project, `render_reel(project, mp4, label)` its reel as MP4 with the loudness an
 Deprecated, for the release notes: `reelforge.api.check_hyperframes` is now
 `reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
 `DeprecationWarning` that names the replacement.
+
+### Publishing boundary and Handoff
+
+Publishing infrastructure — queue, object storage, posting calendar, review studio, publishing
+workers and Instagram Graph API calls — stays outside the Engine in an external publishing
+application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). Every
+`reelforge render <post>` (full render or single piece `reel`, `carousel` or `caption`) writes
+`handoff.json` (`handoff_version: 1`) in `<renders>/<post>/` (or `<examples>/<post>/` with
+`--example`) while preserving metadata for sibling pieces already rendered in that folder:
+
+```json
+{
+  "handoff_version": 1,
+  "post": "post-01",
+  "name": "Compound interest",
+  "model": "spiegazione",
+  "language": "en",
+  "caption": "Stripped caption text",
+  "caption_file": "/abs/path/out/post-01/caption.txt",
+  "reel": {
+    "file": "/abs/path/out/post-01/reel.mp4",
+    "cover_ms": 2700,
+    "first_scene_seconds": 3.0
+  },
+  "carousel": {
+    "files": [
+      "/abs/path/out/post-01/post-1.jpg",
+      "/abs/path/out/post-01/post-2.jpg"
+    ]
+  },
+  "creative": {
+    "hook": "Composed hook text",
+    "outfit": "base",
+    "slides": ["copertina", "punto", "chiusura"]
+  }
+}
+```
+
+All media and caption paths are resolved absolute paths, and carousel files are ordered numerically
+(`post-2.jpg` before `post-10.jpg`). Unrendered pieces (`reel`, `carousel`, `caption_file`) are
+`null`, and `creative.outfit` is `null` when the brand pack has no presenter. `handoff.json`
+intentionally omits mutable folder state (`drafts`/`approved`/`published`) so `approve` and
+`mark-published` never leave a stale state on disk; `handoff_version` changes only on breaking
+field changes or removals, and new optional fields may be added.
+
+To inspect live state and render readiness without relying on a cached file, run
+`reelforge handoff <post> [--json]` (honouring `--example`, `--content=` and `--out=`). It
+composes the post and resolves the live Handoff payload plus canonical `state` (`"drafts"`,
+`"approved"`, `"published"`, or `null` in stateless folders), `ready` and `missing` (missing
+pieces among `reel`, `carousel` and `caption` based on `[page] formats`), so state transitions
+via `approve` and `mark-published` show up immediately without re-rendering. To discover the
+approved batch ready for publishing, `reelforge handoff --approved [--json]` inspects every post
+under `states.approved` sorted by folder name (returning `[]` with `--json`, or `"no approved
+posts"` without it, when none exist).
 
 ## Claude Code plugin
 
@@ -448,7 +553,7 @@ skills and agents of the plugin that read them (*writes*: the skill also writes 
 | Key | What the skills expect | Read by |
 | --- | --- | --- |
 | `voice` | voice and tone of the page; without, the `texts.voice` file of `[texts]` | `prepare-post`, `post-writer`, `copywriter`, `substance`, `find-meme`, `voice`, `viral` |
-| `lessons` | what worked and what did not, from the numbers of the published posts | `prepare-post`, `post-writer`, `copywriter`, `director`, `find-meme`, `viral` |
+| `lessons` | what worked and what did not, from the numbers of the published posts | `prepare-post`, `post-writer`, `copywriter`, `director`, `find-meme`, `viral`, `analyze` (*writes*) |
 | `swipe` | the hooks that work now in the niche, to try | `prepare-post`, `post-writer`, `viral` (*writes*) |
 | `niche` | the niche: who the page talks to, the field and its roles | `prepare-post`, `post-writer`, `copywriter`, `substance`, `find-meme`, `viral` |
 | `hook_examples` | examples of good and bad hooks of the page | `prepare-post`, `post-writer`, `copywriter` |
@@ -481,7 +586,7 @@ in `bozze/references/`, where the `images` skill reads them.
 
 A declared file that does not exist is `"exists": false` in the JSON and one line on stderr
 (`knowledge.lessons: … does not exist`); the command still succeeds, because a skill may be the
-one that writes it (the analysis skill writes `lessons`). A skill that needs a file says which key
+one that writes it (the `analyze` skill writes `lessons`). A skill that needs a file says which key
 to declare, or skips that calibration, as its own instructions say. In Python, a project reads the
 same through `reelforge.api.knowledge()`.
 

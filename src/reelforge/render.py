@@ -12,7 +12,7 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
 
-from . import brand, compose, loudness, motion, paths, renderer, voiceover
+from . import brand, compose, handoff, loudness, motion, paths, renderer, voiceover
 from .assets import music, sync
 from .content import composed
 from .models import Model, all_models, model_of
@@ -135,7 +135,9 @@ def render(
     if CAROUSEL in parts:
         slides(folder, compose.carousel_plan(model_of(post).carousel(post)))
     if CAPTION in parts:
+        folder.mkdir(parents=True, exist_ok=True)
         (folder / "caption.txt").write_text(post["caption"] + "\n")
+    handoff.write(cf, post, folder)
 
 
 def check(project: Path, label: str) -> None:

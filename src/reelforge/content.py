@@ -6,7 +6,8 @@ import json
 import sys
 from pathlib import Path
 
-from .models import EXPLAINER, PROMO_PARTS, all_models, meme_slides, model_of
+from . import brand
+from .models import EXPLAINER, PROMO_PARTS, Model, all_models, meme_slides, model_of
 from .paths import post_folder
 from .rules import caption_problems, explainer_problems, meme_problems
 from .texts import hook_text
@@ -41,8 +42,41 @@ def composed(cf: str, folder: Path | None = None, copy: dict | None = None) -> d
     writing it."""
     saved = post_folder(cf, folder)
     if copy is None:
-        copy = json.loads((saved / "copy.json").read_text())
+        return composed_in(cf, saved)
     return model_of(copy).compose(cf, saved, copy)
+
+
+def composed_in(cf: str, folder: Path) -> dict:
+    """Compose post `cf` directly from its known `folder`, avoiding state-order ambiguity."""
+    copy = json.loads((folder / "copy.json").read_text())
+    return model_of(copy).compose(cf, folder, copy)
+
+
+def outfit_of(post: dict) -> str | None:
+    """Outfit name for `post`, falling back to the presenter's base outfit or None."""
+    if outfit := post.get("outfit"):
+        return outfit
+    presenter = brand.current().presenter
+    return presenter.base_outfit if presenter else None
+
+
+def slide_kinds(post: dict, model: Model) -> list[str]:
+    """Ordered carousel block names for `post`, returning empty for minimal stubbed dicts."""
+    try:
+        return [slide["kind"] for slide in model.carousel(post)]
+    except KeyError, IndexError:
+        return []
+
+
+def creative_summary(post: dict, model: Model | None = None) -> dict:
+    """Model name, composed hook, outfit and slide kinds shared by Handoff and report."""
+    resolved = model_of(post) if model is None else model
+    return {
+        "model": resolved.name,
+        "hook": post.get("hook_text") or hook_text(str(post.get("hook") or "")),
+        "outfit": outfit_of(post),
+        "slides": slide_kinds(post, resolved),
+    }
 
 
 def explainer(cf: str, saved: Path, copy: dict) -> dict:
