@@ -28,6 +28,13 @@ The provider-neutral description of a reel or carousel: its scenes, their durati
 Voiceover, from which the Renderer makes the files.
 _Avoid_: composition, timeline, HyperFrames project
 
+**Handoff**:
+The self-contained, versioned contract (`handoff.json`, `handoff_version: 1`) written by
+`reelforge render` in a post's render folder with its identity, stripped caption, media paths, reel
+cover timing and creative choices, so an external publishing app can consume rendered posts without
+importing Engine code.
+_Avoid_: queue manifest, bundle
+
 ### AI services
 
 **Provider**:

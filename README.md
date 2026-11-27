@@ -318,7 +318,7 @@ reelforge provider            # each kind of work with its Provider and the know
 reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
 reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
-reelforge render <post>       # then reel.mp4, post-N.jpg and caption.txt
+reelforge render <post>       # then reel.mp4, post-N.jpg, caption.txt and handoff.json
 reelforge render <post> reel|carousel|caption  # only that piece
 reelforge sync                # the preview of the models from their examples, <renders>/preview/
 reelforge reference           # rewrites the reference of the example projects
@@ -363,6 +363,50 @@ project, `render_reel(project, mp4, label)` its reel as MP4 with the loudness an
 Deprecated, for the release notes: `reelforge.api.check_hyperframes` is now
 `reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
 `DeprecationWarning` that names the replacement.
+
+### Publishing boundary and Handoff
+
+Publishing infrastructure — queue, object storage, posting calendar, review studio, publishing
+workers and Instagram Graph API calls — stays outside the Engine in an external publishing
+application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). Every
+`reelforge render <post>` (full render or single piece `reel`, `carousel` or `caption`) writes
+`handoff.json` (`handoff_version: 1`) in `<renders>/<post>/` (or `<examples>/<post>/` with
+`--example`) while preserving metadata for sibling pieces already rendered in that folder:
+
+```json
+{
+  "handoff_version": 1,
+  "post": "post-01",
+  "name": "Compound interest",
+  "model": "spiegazione",
+  "language": "en",
+  "caption": "Stripped caption text",
+  "caption_file": "/abs/path/out/post-01/caption.txt",
+  "reel": {
+    "file": "/abs/path/out/post-01/reel.mp4",
+    "cover_ms": 2700,
+    "first_scene_seconds": 3.0
+  },
+  "carousel": {
+    "files": [
+      "/abs/path/out/post-01/post-1.jpg",
+      "/abs/path/out/post-01/post-2.jpg"
+    ]
+  },
+  "creative": {
+    "hook": "Composed hook text",
+    "outfit": "base",
+    "slides": ["copertina", "punto", "chiusura"]
+  }
+}
+```
+
+All media and caption paths are resolved absolute paths, and carousel files are ordered numerically
+(`post-2.jpg` before `post-10.jpg`). Unrendered pieces (`reel`, `carousel`, `caption_file`) are
+`null`, and `creative.outfit` is `null` when the brand pack has no presenter. `handoff.json`
+intentionally omits mutable folder state (`drafts`/`approved`/`published`) so `approve` and
+`mark-published` never leave a stale state on disk; `handoff_version` changes only on breaking
+field changes or removals, and new optional fields may be added.
 
 ## Claude Code plugin
 
