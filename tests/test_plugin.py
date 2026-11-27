@@ -24,6 +24,7 @@ SKILLS = (
     "find-meme",
     "voice",
     "viral",
+    "analyze",
     "init",
 )
 
@@ -121,3 +122,94 @@ class KnowledgeKeysTest(unittest.TestCase):
         for key in KNOWLEDGE:
             with self.subTest(key=key):
                 self.assertIn(f"`{key}`", skill)
+
+
+class AnalyzeSkillTest(unittest.TestCase):
+    """The analyze skill turns `reelforge report` output into `knowledge.lessons` (#50)."""
+
+    def test_valid_frontmatter(self) -> None:
+        skill = (ROOT / "skills" / "analyze" / "SKILL.md").read_text()
+        front, sep, _ = skill.removeprefix("---\n").partition("\n---\n")
+        self.assertEqual(sep, "\n---\n")
+        fields = dict(line.split(": ", 1) for line in front.splitlines())
+        self.assertEqual(fields["name"], "analyze")
+        self.assertTrue(fields["description"])
+        self.assertTrue(fields["argument-hint"])
+
+    def test_reads_project_context_from_reelforge_info(self) -> None:
+        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        self.assertIn("reelforge info --json", body)
+        for field in (
+            "page.language",
+            "page.preset.metric",
+            "knowledge.lessons",
+            "folders.renders",
+            "states",
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, body)
+        self.assertIn("[knowledge]", body)
+        self.assertIn("brand.toml", body)
+        self.assertRegex(body, r"stop and ask.*declare")
+
+    def test_runs_report_with_fallback_and_empty_guidance(self) -> None:
+        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        self.assertIn("reelforge report", body)
+        self.assertIn("7", body)
+        self.assertIn("insights.json", body)
+        self.assertRegex(body, r"external publishing app")
+
+    def test_cross_references_copy_and_critiques_and_compares_within_kind(self) -> None:
+        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        self.assertIn("copy.json", body)
+        self.assertIn("critique/", body)
+        self.assertRegex(body, r"top\s+3.*bottom\s+3|top\s+3.*and.*bottom\s+3")
+        self.assertRegex(body, r"reels\s+against\s+reels")
+        self.assertRegex(body, r"carousels/images\s+against\s+carousels/images")
+        for metric in ("skip_pct", "avg_watch_s", "saved_pct", "shares_pct"):
+            with self.subTest(metric=metric):
+                self.assertIn(metric, body)
+        for group in ("hook formula", "model", "slides", "outfit", "weekday", "hour"):
+            with self.subTest(group=group):
+                self.assertIn(group, body)
+
+    def test_enforces_prudence_no_pii_and_no_auto_commit(self) -> None:
+        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        lower = body.lower()
+        self.assertRegex(lower, r"<5|fewer than 5")
+        self.assertIn("signal", lower)
+        self.assertRegex(lower, r"outlier.*not\s+a\s+trend")
+        self.assertRegex(lower, r"never\s+invent\s+causal")
+        self.assertRegex(lower, r"aggregate\s+post\s+metrics")
+        for pii in ("handles", "profiles", "comments"):
+            with self.subTest(pii=pii):
+                self.assertIn(pii, lower)
+        self.assertRegex(lower, r"never\s+(auto-)?commit|do\s+not\s+commit")
+
+    def test_defines_lessons_structure_and_prior_lesson_handling(self) -> None:
+        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        lower = body.lower()
+        self.assertRegex(lower, r"(at\s+most\s+3|max(imum)?\s+3).*lessons")
+        self.assertRegex(lower, r"(1|one)\s+concrete\s+experiment")
+        self.assertRegex(lower, r"keep.*still\s+supports")
+        self.assertRegex(lower, r"drop.*contradict")
+        for header_part in ("date", "checkpoint day", "counts per kind"):
+            with self.subTest(header_part=header_part):
+                self.assertIn(header_part, lower)
+
+    def test_contains_no_instagram_api_token_or_auxio_references(self) -> None:
+        skill = (ROOT / "skills" / "analyze" / "SKILL.md").read_text()
+        for forbidden in (
+            "graph.instagram.com",
+            "graph.facebook.com",
+            "INSTAGRAM_ACCESS_TOKEN",
+            "token.json",
+            "auxio",
+            "build.py",
+            "lezioni.md",
+            "da-pubblicare",
+            "spiegazione",
+            "startup",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden.lower(), skill.lower())
