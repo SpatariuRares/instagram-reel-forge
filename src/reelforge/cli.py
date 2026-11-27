@@ -30,6 +30,7 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # commit and push in the content repo (without a git repo it just
                             # moves)
     mark-published <name>   # the published post among the published, with commit and push
+    report [checkpoint] [--json]  # metrics from insights.json joined with post creative choices
     motion <reel.mp4>       # still stretches, beats and thresholds of a reel
     loudness <reel.mp4>     # the loudness of a reel (LUFS and peak), as it is
     illustration <name> "<subject>"  # the illustration of a slide with the project's Image
@@ -72,6 +73,7 @@ from . import (
     outfit,
     paths,
     provider,
+    report,
     states,
 )
 from .config import ConfigError, project
@@ -181,6 +183,12 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             _state(states.approve, name, content)
         case ["mark-published", name]:
             _state(states.mark_published, name, content)
+        case ["report"] | ["report", "--json"]:
+            _report(None, as_json=args[1:] == ["--json"], content=content)
+        case ["report", day] | ["report", day, "--json"] if not (
+            day.startswith("-") and not (day[1:].isascii() and day[1:].isdigit())
+        ):
+            _report(day, as_json=args[2:] == ["--json"], content=content)
         case ["motion", reel]:
             print(motion.report(motion.motion(Path(reel))))
         case ["loudness", reel]:
@@ -248,3 +256,13 @@ def _state(command: Callable[[str, Path], states.Move], name: str, content: Path
     if move.unsaved:
         sys.exit(move.note(name))
     print(move.note(name))
+
+
+def _report(checkpoint: str | None, *, as_json: bool, content: Path) -> None:
+    """Prints metrics from `insights.json` joined with creative choices as TSV or JSON."""
+    try:
+        day = None if checkpoint is None else report.parse_checkpoint(checkpoint)
+        found = report.rows(content, day)
+    except report.ReportError as error:
+        sys.exit(str(error))
+    print(report.format_json(found) if as_json else report.tsv(found))

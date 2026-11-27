@@ -325,6 +325,7 @@ reelforge reference           # rewrites the reference of the example projects
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
+reelforge report [checkpoint] [--json]  # metrics from insights.json joined with creative choices
 reelforge motion|loudness <reel.mp4>  # the motion or the loudness of a reel
 reelforge illustration <name> "<subject>"  # an illustration with the project's Image
                               # Provider, among the drafts
@@ -354,6 +355,54 @@ lower under it. `fill` and `render` stop before writing anything if only one of 
 there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timings.json` without
 the `start` of each block, or starts that would give a scene of no length) or if the script has
 more blocks than the reel scenes. Without the two files the reel is the same as before.
+
+### Inbound insights contract (`insights.json`)
+
+The Engine never holds social API credentials or calls Instagram directly. Instead, an external
+publishing app writes `insights.json` beside a published post
+(`<content>/<state>/<post>/insights.json`, or `<content>/<post>/insights.json` in stateless
+folders):
+
+```json
+{
+  "reel": {
+    "id": "17900000001",
+    "permalink": "https://www.instagram.com/reel/...",
+    "published": "2026-11-20T12:30:00+01:00",
+    "readings": {
+      "7": {
+        "at": "2026-11-27T12:30:00+00:00",
+        "age_days": 7.0,
+        "metrics": {
+          "views": 1200,
+          "reach": 950,
+          "likes": 80,
+          "comments": 5,
+          "saved": 42,
+          "shares": 18,
+          "total_interactions": 145,
+          "ig_reels_avg_watch_time": 11400,
+          "reels_skip_rate": 38.2,
+          "follows": 9,
+          "profile_visits": 24
+        }
+      }
+    }
+  }
+}
+```
+
+Checkpoint keys inside `readings` are positive integer day strings (`"2"`, `"7"`, `"28"`). An
+entry saved before its first reading (`"readings": {}`) may omit `published` and is skipped
+cleanly; optional or unavailable metrics may be `null` or omitted.
+
+`reelforge report [checkpoint] [--json]` scans every `insights.json` under `content` (honouring
+`--content=` and `--example`), selects the given integer `checkpoint` (or the highest recorded day
+per entry without one), joins each reading with the post's composed creative choices (`model`,
+`hook`, `outfit`, `slides`), derives `published` (`YYYY-MM-DD`), `weekday` and `hour` (`HH:MM`)
+from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_watch_s` and
+`skip_pct`, and prints a TSV table (or JSON array with `--json`) sorted newest-first. Malformed
+`insights.json` files or invalid checkpoint arguments stop with a one-line error.
 
 A project that extends the command line with its own commands imports only the public API,
 `reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal. The API names
