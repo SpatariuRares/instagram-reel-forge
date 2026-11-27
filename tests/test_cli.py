@@ -272,7 +272,17 @@ class HelpTest(unittest.TestCase):
 
     def test_the_help_of_an_engine_command_is_the_command_list(self) -> None:
         # With the help, hook-check and the older names are engine commands too.
-        commands = ("check", "render", "info", "fill", "facts", "approve", "hook-check", "livello")
+        commands = (
+            "check",
+            "render",
+            "info",
+            "fill",
+            "facts",
+            "approve",
+            "report",
+            "hook-check",
+            "livello",
+        )
         for command in commands:
             for flag in ("--help", "-h"):
                 with self.subTest(command=command, flag=flag):

@@ -35,6 +35,12 @@ cover timing and creative choices, so an external publishing app can consume ren
 importing Engine code.
 _Avoid_: queue manifest, bundle
 
+**Insights**:
+The `insights.json` file written beside a published post by an external publishing app (with each
+published kind's timestamp and reading checkpoints) and read by `reelforge report` to join
+performance metrics with creative choices, with no Instagram API calls inside the Engine.
+_Avoid_: analytics API, Meta stats
+
 ### AI services
 
 **Provider**:
