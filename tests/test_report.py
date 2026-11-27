@@ -526,6 +526,13 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 }
             },
         )
+        # Sibling copy next to insights.json wins even if the same post id still exists in drafts/.
+        write_explainer(
+            self.content,
+            "expl-01",
+            state="drafts",
+            hook="Stale draft hook that must not appear.",
+        )
 
         out, code = run_cli("report", "--json")
         self.assertEqual(code, 0)
@@ -540,6 +547,92 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                     "copertina-punto-punto-chiusura",
                     "How does vesting work? Three facts.",
                 ),
+            ],
+        )
+
+    def test_joins_meme_and_promo_models(self) -> None:
+        meme_dir = self.content / "published" / "meme-01"
+        meme_dir.mkdir(parents=True)
+        (meme_dir / "pic.png").write_bytes(b"png")
+        (meme_dir / "copy.json").write_text(
+            json.dumps(
+                {
+                    "format": "meme",
+                    "name": "Meme 01",
+                    "setup": "Friday release",
+                    "hook": "Why did it work?",
+                    "image": "pic.png",
+                    "caption": "Caption here.",
+                }
+            )
+        )
+        (meme_dir / "insights.json").write_text(
+            json.dumps(
+                {
+                    "post": {
+                        "published": "2026-11-26T10:00:00+01:00",
+                        "readings": {"2": {"metrics": {"views": 900, "reach": 600, "shares": 60}}},
+                    }
+                }
+            )
+        )
+
+        promo_dir = self.content / "published" / "promo-01"
+        promo_dir.mkdir(parents=True)
+        (promo_dir / "facts.json").write_text(
+            json.dumps({"research": [{"url": "https://example.org/p", "fact": "42 teams"}]})
+        )
+        (promo_dir / "copy.json").write_text(
+            json.dumps(
+                {
+                    "format": "promo",
+                    "name": "Promo 01",
+                    "hook": "Cut your filing time in half?",
+                    "emoji": "⚡",
+                    "reel_seconds": 45,
+                    "offer": {
+                        "tag": "Offer",
+                        "title": "Fast setup",
+                        "text": "Start in minutes.",
+                        "pose": "spiega",
+                    },
+                    "proof": {
+                        "tag": "Proof",
+                        "title": "Teams onboard",
+                        "value": "42",
+                        "label": "teams running in production",
+                        "source": "https://example.org/p",
+                        "pose": "presenta",
+                    },
+                    "cta": {
+                        "tag": "Next",
+                        "title": "Try it now",
+                        "text": "Link in bio.",
+                        "pose": "indica",
+                    },
+                    "caption": "Try it today.",
+                }
+            )
+        )
+        (promo_dir / "insights.json").write_text(
+            json.dumps(
+                {
+                    "reel": {
+                        "published": "2026-11-25T10:00:00+01:00",
+                        "readings": {"2": {"metrics": {"views": 500, "profile_visits": 19}}},
+                    }
+                }
+            )
+        )
+
+        out, code = run_cli("report", "--json")
+        self.assertEqual(code, 0, code)
+        rows = json.loads(out)
+        self.assertEqual(
+            [(r["post"], r["model"], r["slides"], r["profile_visits"]) for r in rows],
+            [
+                ("meme-01", "meme", "immagine", None),
+                ("promo-01", "promo", "copertina-punto-punto-punto-chiusura", 19),
             ],
         )
 
@@ -687,6 +780,45 @@ class ReportErrorsTest(unittest.TestCase):
                     {"reel": {"published": "2026-11-20T10:00:00+00:00", "readings": {"7": {}}}}
                 ),
             ),
+            (
+                "date-only-published",
+                json.dumps(
+                    {"reel": {"published": "2026-11-20", "readings": {"7": {"metrics": {}}}}}
+                ),
+            ),
+            (
+                "naive-published",
+                json.dumps(
+                    {
+                        "reel": {
+                            "published": "2026-11-20T10:00:00",
+                            "readings": {"7": {"metrics": {}}},
+                        }
+                    }
+                ),
+            ),
+            (
+                "non-numeric-metric",
+                json.dumps(
+                    {
+                        "reel": {
+                            "published": "2026-11-20T10:00:00+00:00",
+                            "readings": {"7": {"metrics": {"reach": 100, "saved": "bad"}}},
+                        }
+                    }
+                ),
+            ),
+            (
+                "bool-metric",
+                json.dumps(
+                    {
+                        "reel": {
+                            "published": "2026-11-20T10:00:00+00:00",
+                            "readings": {"7": {"metrics": {"views": True}}},
+                        }
+                    }
+                ),
+            ),
         ]
         for label, payload in cases:
             with self.subTest(case=label):
@@ -700,6 +832,26 @@ class ReportErrorsTest(unittest.TestCase):
                 self.assertIsInstance(code, str)
                 self.assertNotIn("\n", code)
                 self.assertIn(str(insights_file), code)
+
+        # Malformed non-selected reading must still fail when filtering by checkpoint.
+        filtered_bad = self.root / "bad-unselected" / "published" / "p1"
+        filtered_bad.mkdir(parents=True)
+        bad_file = filtered_bad / "insights.json"
+        bad_file.write_text(
+            json.dumps(
+                {
+                    "reel": {
+                        "published": "2026-11-20T10:00:00+00:00",
+                        "readings": {"2": "corrupt", "7": {"metrics": {"views": 10}}},
+                    }
+                }
+            )
+        )
+        f_out, f_code = run_cli("report", "7", f"--content={self.root / 'bad-unselected'}")
+        self.assertEqual(f_out, "")
+        self.assertIsInstance(f_code, str)
+        self.assertNotIn("\n", f_code)
+        self.assertIn(str(bad_file), f_code)
 
     def test_missing_copy_json_stops_with_one_line_naming_insights_file(self) -> None:
         folder = self.content / "published" / "orphan"

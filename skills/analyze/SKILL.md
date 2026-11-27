@@ -40,7 +40,7 @@ Within each `kind` separately, rank the posts by `page.preset.metric` (using its
 
 ## 3. Compare
 
-Always compare **reels against reels** and **carousels/images against carousels/images** (keep `carousel` and `image` separate when both appear). Never pool different kinds together.
+Always compare each `kind` separately — **reels against reels** (`reel`) and **carousels/images against carousels/images** (`post`, keeping different `model`/`slides` formats distinct when both appear). Never pool different kinds together.
 
 - **Use rates rather than raw `views` or `reach`**: raw `views` and `reach` shift as follower count and distribution change across weeks, so comparing posts from different dates requires rates (`saved_pct`, `shares_pct`, `skip_pct`, `avg_watch_s`, or `page.preset.metric` divided by `reach`), not raw totals.
 - **Anchor on `page.preset.metric`**: evaluate every post first on the metric declared in `page.preset.metric` (for example `saved_pct` for saves, `shares_pct` for shares, or `profile_visits` relative to `reach`), alongside kind-specific retention signals:

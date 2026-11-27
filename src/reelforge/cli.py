@@ -23,8 +23,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     check <name>            # the rules on copy.json and facts.json, without composing, then any
                             # project checks declared in [checks] of reelforge.toml
     fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
-    render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg and
-                            # caption.txt; audio at the social level, stops if the reel is slow
+    render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg,
+                            # caption.txt and handoff.json; audio at social level, stops if slow
     render <name> reel|carousel|caption  # only that piece
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just

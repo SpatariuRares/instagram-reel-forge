@@ -5,11 +5,8 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import brand, brand_texts
 from .config import ConfigError, project
-from .content import composed
-from .models import model_of
-from .texts import hook_text
+from .content import composed_in, creative_summary
 
 FILE = "insights.json"
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -87,11 +84,15 @@ def _load_insights(path: Path) -> dict[str, dict]:
         readings = entry.get("readings")
         if not isinstance(readings, dict):
             raise ReportError(f"{path}: «{kind}».readings must be a JSON object")
-        for day in readings:
+        for day, reading in readings.items():
             if not _is_positive_day(day):
                 raise ReportError(
                     f"{path}: «{kind}».readings key «{day}» must be a positive integer day"
                 )
+            if not isinstance(reading, dict):
+                raise ReportError(f"{path}: «{kind}».readings.{day} must be a JSON object")
+            if not isinstance(reading.get("metrics"), dict):
+                raise ReportError(f"{path}: «{kind}».readings.{day}.metrics must be a JSON object")
     return data
 
 
@@ -114,32 +115,52 @@ def _selected_reading(
         raise ReportError(
             f"{path}: «{kind}».published «{published}» is not valid ISO 8601 ({error})"
         ) from None
-    reading = readings[day]
-    if not isinstance(reading, dict):
-        raise ReportError(f"{path}: «{kind}».readings.{day} must be a JSON object")
-    metrics = reading.get("metrics")
-    if not isinstance(metrics, dict):
-        raise ReportError(f"{path}: «{kind}».readings.{day}.metrics must be a JSON object")
-    return day, dt, metrics
+    if dt.tzinfo is None:
+        raise ReportError(
+            f"{path}: «{kind}».published «{published}» must include a timezone offset"
+        )
+    return day, dt, readings[day]["metrics"]
 
 
-def _compose_post(path: Path, post_id: str, content: Path) -> dict:
-    """Load composed post creative data for `post_id` or raise `ReportError` on I/O/JSON errors."""
+def _compose_post(path: Path, post_id: str) -> dict:
+    """Load composed post creative data from `path`'s folder or raise `ReportError`."""
     try:
-        return composed(post_id, content)
-    except (OSError, json.JSONDecodeError, ConfigError, brand_texts.BrandError) as error:
+        return composed_in(post_id, path.parent)
+    except (OSError, json.JSONDecodeError, ConfigError) as error:
         raise ReportError(f"{path}: cannot compose post «{post_id}» ({error})") from None
+    except SystemExit as error:
+        raw = str(error.code).strip() if error.code is not None else "invalid post"
+        reason = "; ".join(line.strip() for line in raw.splitlines() if line.strip()).replace(
+            ":; ", ": "
+        )
+        raise ReportError(f"{path}: cannot compose post «{post_id}» ({reason})") from None
+
+
+def _number(path: Path, kind: str, day: str, metrics: dict, name: str) -> int | float | None:
+    """Return numeric metric `name` (or None) and reject non-numeric values cleanly."""
+    value = metrics.get(name)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ReportError(
+            f"{path}: «{kind}».readings.{day}.metrics.{name} must be a number or null"
+        )
+    return value
 
 
 def _build_row(
-    post_id: str, kind: str, day: str, dt: datetime, metrics: dict, creative: dict
+    path: Path, post_id: str, kind: str, day: str, dt: datetime, metrics: dict, creative: dict
 ) -> dict:
     """Join one selected reading with composed post creative fields and derived rates."""
-    views = metrics.get("views")
-    reach = metrics.get("reach")
-    saved = metrics.get("saved")
-    shares = metrics.get("shares")
-    watch = metrics.get("ig_reels_avg_watch_time")
+    views = _number(path, kind, day, metrics, "views")
+    reach = _number(path, kind, day, metrics, "reach")
+    saved = _number(path, kind, day, metrics, "saved")
+    shares = _number(path, kind, day, metrics, "shares")
+    interactions = _number(path, kind, day, metrics, "total_interactions")
+    watch = _number(path, kind, day, metrics, "ig_reels_avg_watch_time")
+    skip_pct = _number(path, kind, day, metrics, "reels_skip_rate")
+    follows = _number(path, kind, day, metrics, "follows")
+    profile_visits = _number(path, kind, day, metrics, "profile_visits")
     return {
         "post": post_id,
         "kind": kind,
@@ -150,25 +171,24 @@ def _build_row(
         "reading": int(day),
         "hook": creative["hook"],
         "outfit": creative["outfit"],
-        "slides": creative["slides"],
+        "slides": "-".join(creative["slides"]),
         "views": views,
         "reach": reach,
         "saved": saved,
         "shares": shares,
-        "interactions": metrics.get("total_interactions"),
+        "interactions": interactions,
         "saved_pct": round(100 * saved / reach, 1) if saved is not None and reach else None,
         "shares_pct": round(100 * shares / reach, 1) if shares is not None and reach else None,
         "avg_watch_s": round(watch / 1000, 1) if watch is not None else None,
-        "skip_pct": metrics.get("reels_skip_rate"),
-        "follows": metrics.get("follows"),
-        "profile_visits": metrics.get("profile_visits"),
+        "skip_pct": skip_pct,
+        "follows": follows,
+        "profile_visits": profile_visits,
     }
 
 
 def rows(content: Path, checkpoint: int | None = None) -> list[dict]:
     """Collect joined report rows from `insights.json` files under `content`, newest first."""
     collected: list[tuple[datetime, dict]] = []
-    presenter = brand.current().presenter
     for path in insights_files(content):
         data = _load_insights(path)
         selected: list[tuple[str, str, datetime, dict]] = []
@@ -180,17 +200,12 @@ def rows(content: Path, checkpoint: int | None = None) -> list[dict]:
         if not selected:
             continue
         post_id = path.parent.name
-        post = _compose_post(path, post_id, content)
-        model = model_of(post)
-        creative = {
-            "model": model.name,
-            "hook": post.get("hook_text") or hook_text(post.get("hook", "")),
-            "outfit": post.get("outfit") or (presenter.base_outfit if presenter else None),
-            "slides": "-".join(slide["kind"] for slide in model.carousel(post)),
-        }
+        post = _compose_post(path, post_id)
+        creative = creative_summary(post)
         for kind, day, dt, metrics in selected:
-            instant = dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
-            collected.append((instant, _build_row(post_id, kind, day, dt, metrics, creative)))
+            collected.append(
+                (dt.astimezone(UTC), _build_row(path, post_id, kind, day, dt, metrics, creative))
+            )
     collected.sort(key=lambda item: (item[1]["post"], item[1]["kind"]))
     collected.sort(key=lambda item: item[0], reverse=True)
     return [row for _, row in collected]

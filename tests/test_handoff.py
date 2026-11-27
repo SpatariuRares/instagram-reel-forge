@@ -370,6 +370,32 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
         self.assertEqual(data["reel"]["first_scene_seconds"], 3.0)
         self.assertEqual(data["reel"]["cover_ms"], 2700)
 
+    def test_brand_pack_model_without_slides_key_still_records_slide_kinds(self) -> None:
+        self.write_explainer("no-slides-model", slide_count=1)
+        out_folder = self.root / "out" / "no-slides-model"
+        out_folder.mkdir(parents=True)
+        (out_folder / "post-1.jpg").write_bytes(b"jpg")
+
+        custom_model = models.Model(
+            name="custom-card",
+            carousel=lambda post: [{"kind": "copertina"}, {"kind": "punto"}],
+            reel=lambda post: [{"kind": "copertina"}],
+            compose=lambda *a: {},
+        )
+        with (
+            mock.patch.object(
+                render, "composed", lambda *a: {"name": "Custom", "hook": "Hook?", "caption": "Cap"}
+            ),
+            mock.patch("reelforge.handoff.model_of", lambda _: custom_model),
+        ):
+            render.render(
+                "no-slides-model", self.root / "content", self.root / "out", [render.CAPTION]
+            )
+
+        data = json.loads((out_folder / "handoff.json").read_text())
+        self.assertEqual(data["model"], "custom-card")
+        self.assertEqual(data["creative"]["slides"], ["copertina", "punto"])
+
     def test_minimal_stub_post_with_existing_reel_does_not_fail(self) -> None:
         # Matches render tests where composed() is stubbed as {"caption": "Nuova"} without slides.
         out_folder = self.root / "out" / "stub-01"

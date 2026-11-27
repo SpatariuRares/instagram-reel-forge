@@ -324,3 +324,4 @@ class HelpTest(unittest.TestCase):
         self.assertIn("--help", engine.USAGE)
         self.assertIn("handoff <post> [--json]", engine.USAGE)
         self.assertIn("handoff --approved [--json]", engine.USAGE)
+        self.assertIn("report [checkpoint] [--json]", engine.USAGE)

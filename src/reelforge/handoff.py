@@ -6,17 +6,14 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import brand, config, facts
-from .content import composed
-from .models import ENGINE, Model, model_of
+from . import config, facts
+from .content import composed, creative_summary
+from .models import Model, model_of
 from .rules import cover_ms
-from .texts import hook_text
 
 HANDOFF_VERSION = 1
 FILE = "handoff.json"
 SLIDE_FILE = re.compile(r"^post-(\d+)\.jpg$")
-_ENGINE_MODELS = tuple(model.name for model in ENGINE.values())
-_CANONICAL_STATES = ("drafts", "approved", "published")
 
 
 class HandoffError(Exception):
@@ -35,21 +32,6 @@ def slide_files(folder: Path) -> list[Path]:
     return [path for _, path in found]
 
 
-def slide_kinds(post: dict, model: Model) -> list[str]:
-    """Ordered block names of the carousel slides, guarded for minimal stubbed `post` dicts."""
-    if "slides" not in post and model.name not in _ENGINE_MODELS:
-        return []
-    return [slide["kind"] for slide in model.carousel(post)]
-
-
-def outfit_of(post: dict) -> str | None:
-    """Outfit name for `post`, falling back to the presenter's base outfit or None."""
-    if outfit := post.get("outfit"):
-        return outfit
-    presenter = brand.current().presenter
-    return presenter.base_outfit if presenter else None
-
-
 def _first_scene_seconds(post: dict, model: Model) -> float | None:
     """Duration in seconds of the reel's first scene, or None for minimal stubbed `post` dicts."""
     try:
@@ -61,6 +43,7 @@ def _first_scene_seconds(post: dict, model: Model) -> float | None:
 def build(cf: str, post: dict, out_folder: Path) -> dict:
     """Build the `handoff_version: 1` dictionary from `post` and rendered pieces in `out_folder`."""
     model = model_of(post)
+    summary = creative_summary(post, model)
     caption_path = out_folder / "caption.txt"
     has_caption = caption_path.is_file()
     caption = (
@@ -80,16 +63,16 @@ def build(cf: str, post: dict, out_folder: Path) -> dict:
         "handoff_version": HANDOFF_VERSION,
         "post": cf,
         "name": post.get("name") or cf,
-        "model": model.name,
+        "model": summary["model"],
         "language": config.project().language,
         "caption": caption,
         "caption_file": str(caption_path.resolve()) if has_caption else None,
         "reel": reel,
         "carousel": {"files": [str(path.resolve()) for path in slides]} if slides else None,
         "creative": {
-            "hook": post.get("hook_text") or hook_text(str(post.get("hook") or "")),
-            "outfit": outfit_of(post),
-            "slides": slide_kinds(post, model),
+            "hook": summary["hook"],
+            "outfit": summary["outfit"],
+            "slides": summary["slides"],
         },
     }
 
@@ -109,7 +92,7 @@ def locate(cf: str, content: Path) -> tuple[str | None, Path]:
         raise HandoffError(problem)
     found = [
         (canonical, folder)
-        for canonical, state_dir in zip(_CANONICAL_STATES, config.project().states, strict=True)
+        for canonical, state_dir in zip(config.STATES, config.project().states, strict=True)
         if (folder := content / state_dir / cf).is_dir()
     ]
     if len(found) > 1:
