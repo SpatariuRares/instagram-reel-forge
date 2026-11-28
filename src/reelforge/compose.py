@@ -20,8 +20,21 @@ WHOOSH = Sound("whoosh", "assets/sfx/whoosh-short.mp3", 0.57, 0.8)
 VOICEOVER = Sound("voiceover", ASSET, 0, 1)
 
 
-# How long a slide of the carousel lasts: one second each.
+# How long a static frame lasts, standalone or in a carousel.
 SLIDE_SECONDS = 1
+
+
+@dataclass(frozen=True)
+class ImagePlan:
+    """The Scene Plan of a single image: the slide, its block and the frame duration."""
+
+    slide: dict
+    block: str
+    seconds: int = SLIDE_SECONDS
+
+
+def image_plan(slide: dict) -> ImagePlan:
+    return ImagePlan(slide, slide["kind"])
 
 
 @dataclass(frozen=True)

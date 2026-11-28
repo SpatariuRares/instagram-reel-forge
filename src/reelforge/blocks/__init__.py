@@ -321,7 +321,7 @@ def older_layout(block: Block, renderer: Renderer) -> str | None:
     name, target = block.folder.name, block.templates(renderer.name)
     old = sorted(
         path.name
-        for format in FORMATS
+        for format in (*FORMATS, "image")
         for suffix in SUFFIXES
         if (path := block.folder / f"{format}.{suffix}").is_file()
     )

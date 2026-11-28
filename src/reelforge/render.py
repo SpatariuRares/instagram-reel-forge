@@ -1,8 +1,8 @@
-"""From copy.json to the projects in out/<cf>/, one per format (fill), then the reel as MP4, the
-slides as JPEG and the caption (render); the preview of the models from their examples (sync). The
-Engine works out the Scene Plans and hands them to the Renderer of the project (renderer.py),
-which writes the projects, checks them, renders the video and takes the slides; the level and
-motion checks on the MP4 stay here."""
+"""From copy.json to one project per format in out/<cf>/ (fill), then the reel as MP4, the
+carousel slides and standalone image as JPEG, and the caption (render). The Engine hands Scene
+Plans to the Renderer, which writes the projects, checks them, renders the video and captures
+the stills. Level and motion checks on the MP4 stay here. Sync previews the models from examples.
+"""
 
 import math
 import shutil
@@ -19,16 +19,17 @@ from .models import Model, all_models, model_of
 from .paths import PREVIEW
 from .presenter import dress, pose
 
-# The two formats of a post, the carousel first and then the reel: one project each.
-CAROUSEL, REEL = "carousel", "reel"
-# The pieces of a render: the two formats and the caption; `render <cf> <piece>` redoes only one.
-# The names of the first release (carosello, didascalia) still work as aliases.
+# The formats of a post, one project each.
+CAROUSEL, REEL, IMAGE = "carousel", "reel", "image"
+# `render <cf> <piece>` redoes one format or the caption; the legacy aliases still work.
 CAPTION = "caption"
 PARTS = {
     "reel": REEL,
     "carousel": CAROUSEL,
+    "image": IMAGE,
     "caption": CAPTION,
     "carosello": CAROUSEL,
+    "immagine": IMAGE,
     "didascalia": CAPTION,
 }
 # Where `reelforge sync` writes the preview of the models, inside the renders folder.
@@ -43,21 +44,34 @@ def _folders(content: Path | None, out: Path | None) -> tuple[Path, Path]:
     )
 
 
-def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> None:
-    """The post of content/<cf>/ in its two formats, in out/<cf>/carousel/ and out/<cf>/reel/:
-    the blocks its model picks, with the composed texts; a trial post reads and writes everything
-    in examples/<name>/. Without folders, the project's (reelforge.toml). The Renderer writes
-    each project from its Scene Plan, after the assets of the post are in it."""
+def prepare(
+    cf: str,
+    content: Path | None = None,
+    out: Path | None = None,
+    *,
+    formats: Collection[str] = (CAROUSEL, REEL),
+) -> None:
+    """Prepare the selected formats in out/<cf>/<format>/: the blocks the model picks, with the
+    composed texts. A trial post reads and writes everything in examples/<name>/. Without
+    folders, use the project's (reelforge.toml). The Renderer writes each project from its Scene
+    Plan, after the assets of the post are in it."""
     content, out = _folders(content, out)
     post = composed(cf, content)
     model = model_of(post)
-    scenes = model.reel(post)
+    scenes = model.reel(post) if REEL in formats else []
     # Before anything is written: a voiceover that does not fit the reel stops here.
-    spoken = voiceover.found(cf, content, len(scenes))
+    spoken = voiceover.found(cf, content, len(scenes)) if REEL in formats else None
+    selected = []
+    if CAROUSEL in formats:
+        selected.append((CAROUSEL, model.carousel(post)))
+    if REEL in formats:
+        selected.append((REEL, scenes))
+    if IMAGE in formats:
+        selected.append((IMAGE, [model.image_slide(post)]))
     # Without a presenter in the brand pack the blocks remove her (presenter.staged).
     presenter = brand.current().presenter
     project_renderer = renderer.current()
-    for format, slides in ((CAROUSEL, model.carousel(post)), (REEL, scenes)):
+    for format, slides in selected:
         project = out / cf / format
         project.mkdir(parents=True, exist_ok=True)
         # The cover: the art of the brand pack, if it has one (assets.sync).
@@ -86,6 +100,8 @@ def prepare(cf: str, content: Path | None = None, out: Path | None = None) -> No
                 shutil.copy(image, illustrations / image.name)
         if format == CAROUSEL:
             project_renderer.carousel(project, post, compose.carousel_plan(slides))
+        elif format == IMAGE:
+            project_renderer.image(project, post, compose.image_plan(slides[0]))
         else:
             voiceover.place(project, spoken)
             plan = compose.reel_plan(post, slides, spoken)
@@ -123,17 +139,21 @@ def render(
     out: Path | None = None,
     parts: Collection[str] = (CAROUSEL, REEL, CAPTION),
 ) -> None:
-    """The reel as MP4, the slides as JPEG (the Instagram API wants JPEG) and the caption, or only
-    the pieces in `parts`: the other files of the previous render stay."""
+    """Render the pieces in `parts`: the reel as MP4, the slides or image as JPEG, and the caption.
+    The other files of the previous render stay."""
     content, out = _folders(content, out)
     folder = out / cf
     post = composed(cf, content)
-    for format in (f for f in (CAROUSEL, REEL) if f in parts):
+    for format in (f for f in (CAROUSEL, REEL, IMAGE) if f in parts):
         check(folder / format, f"{cf}/{format}")
     if REEL in parts:
         render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel")
     if CAROUSEL in parts:
         slides(folder, compose.carousel_plan(model_of(post).carousel(post)))
+    if IMAGE in parts:
+        plan = compose.image_plan(model_of(post).image_slide(post))
+        image = renderer.current().snapshot(folder / IMAGE, plan)
+        shutil.move(image, folder / "image.jpg")
     if CAPTION in parts:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "caption.txt").write_text(post["caption"] + "\n")

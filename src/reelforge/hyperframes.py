@@ -1,8 +1,8 @@
 """HyperFrames, the Renderer of `providers.renderer = "hyperframes"` (renderer.py): from the Scene
-Plans of a post to the HyperFrames projects of its two formats, each in the page of its format
+Plans of a post to the HyperFrames projects of its formats, each in the page of its format
 (reelforge/formats/<format>/hyperframes/) with the fragments of its blocks (the templates in
 reelforge/blocks/<block>/hyperframes/ and in the brand pack's), the theme and the composition
-variables; then the HyperFrames check, the reel as MP4 and the slides as JPEG. The
+variables; then the HyperFrames check, the reel as MP4 and stills as JPEG. The
 only module that writes HyperFrames pages or runs `npx hyperframes`."""
 
 import html
@@ -18,7 +18,7 @@ from pathlib import Path
 from reelforge.blocks import CATALOG, Block, Fill, Sound
 
 from . import brand
-from .compose import CarouselPlan, CarouselSlide, ReelPlan
+from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan
 from .language import localized
 from .paths import FORMATS
 from .presenter import staged
@@ -35,6 +35,9 @@ ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
 # The start and the duration of the scene, on the root element of the fragment.
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
+# Static-image overrides may order their root clip attributes differently from carousel blocks.
+FRAME_SECTION = re.compile(r"<section\b[^>]*>")
+FRAME_TIMING = re.compile(r"""\sdata-(start|duration)=(?:"[^"]*"|'[^']*')""")
 # A sound written in a template, the layout before the sounds were data of BLOCK.
 AUDIO = re.compile(r"<audio\b", re.IGNORECASE)
 # The tracks of the sounds of the reel format: HyperFrames mixes the sounds in page order, which
@@ -65,6 +68,10 @@ class HyperFrames:
         copy_project_files(project, "carousel")
         write_carousel(project, post, plan)
 
+    def image(self, project: Path, post: dict, plan: ImagePlan) -> None:
+        copy_project_files(project, "image")
+        write_image(project, post, plan)
+
     def reel(self, project: Path, post: dict, plan: ReelPlan) -> None:
         copy_project_files(project, "reel")
         write_reel(project, post, plan)
@@ -90,26 +97,26 @@ class HyperFrames:
     def slides(self, project: Path, plan: CarouselPlan) -> list[Path]:
         """The slides of the carousel as JPEG, in their order: each is captured halfway through
         its seconds in the Scene Plan, then turned into a JPEG next to its capture."""
-        snapshots = project / ".hyperframes/slides"
         times = ",".join(f"{slide.start + slide.seconds / 2:g}" for slide in plan.slides)
-        hyperframes(project, "snapshot", "--at", times, "--no-end", "--output", str(snapshots))
-        images = []
-        for png in sorted(snapshots.glob("frame-*.png")):
-            image = png.with_suffix(".jpg")
-            subprocess.run(
-                ["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)],
-                check=True,
-            )
-            images.append(image)
-        return images
+        return capture_stills(project, project / ".hyperframes/slides", times)
+
+    def snapshot(self, project: Path, plan: ImagePlan) -> Path:
+        """Capture halfway through the standalone frame and convert it to one JPEG."""
+        screenshots = project.resolve() / ".hyperframes/image"
+        for previous in screenshots.glob("frame-*.png"):
+            previous.unlink()
+        images = capture_stills(project, screenshots, f"{plan.seconds / 2:g}")
+        if len(images) != 1:
+            sys.exit(f"{project}: expected one image snapshot, found {len(images)}")
+        return images[0]
 
     def block_problem(self, block: Block) -> str | None:
         """An <audio> in a template of the block, the layout before the sounds were data of
         BLOCK; or a sound of the block without its track in reel.json (mixing)."""
         name, folder = block.folder.name, block.templates(self.name)
-        for format in block.formats(self.name):
+        for format in (*block.formats(self.name), "image"):
             path = folder / f"{format}.html"
-            if AUDIO.search(path.read_text()):
+            if path.is_file() and AUDIO.search(path.read_text()):
                 return (
                     f"{path}: the block «{name}» has an <audio> in its template, the old style:"
                     f" declare the sound in BLOCK.sounds as Sound(...) and its track in"
@@ -127,6 +134,20 @@ class HyperFrames:
         return None
 
 
+def capture_stills(project: Path, output: Path, times: str) -> list[Path]:
+    """Capture the requested times and convert the resulting PNGs in frame order."""
+    hyperframes(project, "snapshot", "--at", times, "--no-end", "--output", str(output))
+    images = []
+    for png in sorted(output.glob("frame-*.png")):
+        image = png.with_suffix(".jpg")
+        subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)],
+            check=True,
+        )
+        images.append(image)
+    return images
+
+
 def copy_project_files(project: Path, format: str) -> None:
     for name in PROJECT_FILES:
         shutil.copy(pages(format) / name, project / name)
@@ -140,6 +161,9 @@ def pages(format: str) -> Path:
 
 def template(block: Block, format: str, suffix: str) -> str:
     """A HyperFrames template of a block in a format (html, css, js or json); empty if none."""
+    if format == "image" and suffix in ("html", "css"):
+        if not (block.templates(HyperFrames.name) / f"image.{suffix}").is_file():
+            format = "carousel"
     return block.part(HyperFrames.name, format, suffix)
 
 
@@ -158,6 +182,26 @@ def write_carousel(project: Path, post: dict, plan: CarouselPlan) -> None:
         for planned in plan.slides
     ]
     source = with_variables(assemble("carousel", used, parts), used, post)
+    source = ROOT_DURATION.sub(lambda m: f'{m[1]}{plan.seconds:g}"', source, count=1)
+    (project / "index.html").write_text(source)
+
+
+def write_image(project: Path, post: dict, plan: ImagePlan) -> None:
+    """Reuse the carousel's 4:5 shell, with one static frame and no navigation chrome."""
+    block = CATALOG[plan.block]
+    # Existing brand-pack fills expect a carousel or reel context. Use the still-slide variant.
+    fill = Fill("carousel", project, post)
+    frame = block.fill(part(plan.slide, "image"), plan.slide, fill)
+    timing = {"start": 0, "duration": plan.seconds}
+    frame = FRAME_SECTION.sub(
+        lambda tag: FRAME_TIMING.sub(lambda attr: f' data-{attr[1]}="{timing[attr[1]]:g}"', tag[0]),
+        frame,
+        count=1,
+    )
+    page = (pages("carousel") / "index.html").read_text()
+    styles = textwrap.indent((pages("image") / "image.css").read_text(), "      ")
+    page = page.replace("    </style>", f"{styles}    </style>", 1)
+    source = with_variables(assemble("image", [block], [frame], page), [block], post)
     source = ROOT_DURATION.sub(lambda m: f'{m[1]}{plan.seconds:g}"', source, count=1)
     (project / "index.html").write_text(source)
 

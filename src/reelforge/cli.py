@@ -25,7 +25,7 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
     render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg,
                             # caption.txt and handoff.json; audio at social level, stops if slow
-    render <name> reel|carousel|caption  # only that piece
+    render <name> reel|carousel|image|caption  # only that piece
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just
                             # moves)
@@ -54,7 +54,8 @@ with `--content=<dir>` and `--out=<dir>` the chosen content and renders in place
 
 The names of the first release still work as aliases: riferimento (reference), livello
 (loudness), illustrazione (illustration), immagine (image, with the kinds fogli, meme and
-illustrazioni), espressioni (expressions), render parts carosello and didascalia, and --esempio.
+illustrazioni), espressioni (expressions), render parts carosello, immagine and didascalia,
+and --esempio.
 """
 
 import json
@@ -86,7 +87,7 @@ from .facts import FactsError
 from .facts import write as write_facts
 from .models import all_models
 from .reference import write as write_reference
-from .render import CAPTION, PARTS, prepare, preview, render
+from .render import CAPTION, IMAGE, PARTS, prepare, preview, render
 
 USAGE = __doc__
 # The help options, as the first argument or right after the command: the help of the command
@@ -179,9 +180,12 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             print(out / cf)
         case ["render", cf, part] if part in PARTS:
             # The caption comes from copy.json and facts.json: no projects to compose.
-            if PARTS[part] != CAPTION:
+            piece = PARTS[part]
+            if piece == IMAGE:
+                prepare(cf, content, out, formats=(IMAGE,))
+            elif piece != CAPTION:
                 prepare(cf, content, out)
-            render(cf, content, out, [PARTS[part]])
+            render(cf, content, out, [piece])
             print(out / cf)
         case ["approve", name]:
             _state(states.approve, name, content)

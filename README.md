@@ -319,7 +319,7 @@ reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The
 reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
 reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
 reelforge render <post>       # then reel.mp4, post-N.jpg, caption.txt and handoff.json
-reelforge render <post> reel|carousel|caption  # only that piece
+reelforge render <post> reel|carousel|image|caption  # only that piece
 reelforge sync                # the preview of the models from their examples, <renders>/preview/
 reelforge reference           # rewrites the reference of the example projects
 reelforge facts <type> <id>   # facts.json from the source of the post type
@@ -339,8 +339,11 @@ reelforge expressions <sheet> <outfit> <1-4>
 
 The command names of the first release still work as aliases: `riferimento` (reference),
 `livello` (loudness), `illustrazione` (illustration), `immagine` (image, with the kinds `fogli`,
-`meme`, `illustrazioni`), `espressioni` (expressions), the render pieces `carosello` and
+`meme`, `illustrazioni`), `espressioni` (expressions), the render pieces `carosello`, `immagine` and
 `didascalia`, and the option `--esempio` (`--example`).
+
+`reelforge render <post> image` writes one 1080×1350 JPEG, `<renders>/<post>/image.jpg`, without
+carousel navigation or changes to the existing reel, slides, or caption.
 
 The render with HyperFrames needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version
 that the scripts of the format's `package.json` pin (`hyperframes@<version>`), never the latest,
