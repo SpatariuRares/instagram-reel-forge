@@ -7,5 +7,6 @@
     "name": "Spatariu Rares"
   },
   "repository": "https://github.com/SpatariuRares/instagram-reel-forge",
-  "keywords": ["instagram", "reels", "carousel", "hyperframes"]
+  "keywords": ["instagram", "reels", "carousel", "hyperframes"],
+  "icon": "./.claude-plugin/icon.png"
 }
