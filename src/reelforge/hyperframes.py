@@ -193,18 +193,27 @@ class _FrameRoot(HTMLParser):
         super().__init__(convert_charrefs=False)
         self.block = block
         self.match: tuple[int, int, str] | None = None
+        self.legacy_root: tuple[int, int, str] | None = None
+        self.seen_element = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self.match is None and ("data-block", self.block) in attrs:
             self.match = (*self.getpos(), self.get_starttag_text())
+        # Only the first element can be a legacy root; never retime a descendant as fallback.
+        if not self.seen_element and tag == "section":
+            names = {name for name, _ in attrs}
+            if "data-block" not in names and {"data-start", "data-duration"} <= names:
+                self.legacy_root = (*self.getpos(), self.get_starttag_text())
+        self.seen_element = True
 
 
 def _time_frame(source: str, block: str, seconds: int) -> str:
     root = _FrameRoot(block)
     root.feed(source)
-    if root.match is None:
+    match = root.match or root.legacy_root
+    if match is None:
         return source
-    line, column, tag = root.match
+    line, column, tag = match
     offset = sum(len(prefix) + 1 for prefix in source.split("\n", line)[: line - 1]) + column
     timing = {"data-start": 0, "data-duration": seconds}
 

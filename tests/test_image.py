@@ -366,6 +366,47 @@ class HyperFramesImageTest(unittest.TestCase):
         self.assertIn('<section data-start="3" data-duration="2">A nested element</section>', image)
         self.assertEqual(self.calls[1][5:7], ["0.5", "--no-end"])
 
+    def test_image_times_a_legacy_unmarked_section(self) -> None:
+        post(self.content, "faro", {"hook": "Il faro. 💡", "keeper": "Marta"})
+        pack = self.brand_pack(self.root)
+        template = pack / "blocchi/faro/hyperframes/image.html"
+        template.write_text(
+            '<!-- <section data-start="8" data-duration="9"> -->\n'
+            '<section class="slide clip" id="legacy" data-start = "3" data-duration = "2">\n'
+            '  <section data-start="3" data-duration="2">A nested element</section>\n'
+            "</section>\n"
+        )
+        with (
+            mock.patch.object(brand, "current", return_value=brand.load(pack, self.root)),
+            mock.patch("subprocess.run", side_effect=self.run_command),
+        ):
+            printed, code = self.branded_image()
+        project = self.out / "faro/image"
+        self.assertEqual((printed, code), (f"{project}\n{project.parent}\n", 0))
+        image = (project / "index.html").read_text()
+        self.assertIn('<!-- <section data-start="8" data-duration="9"> -->', image)
+        self.assertIn(
+            '<section class="slide clip" id="legacy" data-start = "0" data-duration = "1">',
+            image,
+        )
+        self.assertIn('<section data-start="3" data-duration="2">A nested element</section>', image)
+        self.assertEqual(self.calls[1][5:7], ["0.5", "--no-end"])
+
+    def test_image_does_not_retime_a_section_nested_in_another_block(self) -> None:
+        post(self.content, "faro", {"hook": "Il faro. 💡", "keeper": "Marta"})
+        pack = self.brand_pack(self.root)
+        nested = '<section data-start="3" data-duration="2">Child</section>'
+        template = pack / "blocchi/faro/hyperframes/image.html"
+        template.write_text(f'<article data-block="other">{nested}</article>')
+        with (
+            mock.patch.object(brand, "current", return_value=brand.load(pack, self.root)),
+            mock.patch("subprocess.run", side_effect=self.run_command),
+        ):
+            printed, code = self.branded_image()
+        project = self.out / "faro/image"
+        self.assertEqual((printed, code), (f"{project}\n{project.parent}\n", 0))
+        self.assertIn(nested, (project / "index.html").read_text())
+
     def test_old_image_templates_and_audio_in_image_html_are_rejected(self) -> None:
         for relative, message in (
             (
