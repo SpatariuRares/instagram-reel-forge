@@ -4,6 +4,10 @@ command names of the first release still work as aliases of the English ones."""
 
 import contextlib
 import io
+import json
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -191,6 +195,88 @@ class SplitCommandLineTest(unittest.TestCase):
     def test_an_unknown_option_stays_among_the_arguments_for_the_project(self) -> None:
         args, content, out = engine.options(["published", "--clean", "--example"])
         self.assertEqual((args, content, out), (["published", "--clean"], EXAMPLES, EXAMPLES))
+
+
+class ProjectWrapperTest(unittest.TestCase):
+    WRAPPER = """\
+import sys
+from reelforge.cli_extension import checked, options, ready, run
+
+ready()
+args, content, renders = options(sys.argv[1:])
+if not run(args, content, renders):
+    match args:
+        case ["folders", "--local"]:
+            print(content)
+            print(renders)
+        case ["validate", post]:
+            print(checked(post, content))
+        case _:
+            sys.exit("unknown project command")
+"""
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.config = self.root / "reelforge.toml"
+        shutil.copy(ROOT / "reelforge.toml", self.config)
+        shutil.copytree(ROOT / "tests/fixture/brand", self.root / "tests/fixture/brand")
+
+    def invoke(self, *args: str) -> tuple[int, str, str]:
+        result = subprocess.run(
+            [sys.executable, "-c", self.WRAPPER, *args],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        return result.returncode, result.stdout, result.stderr
+
+    def test_wrapper_delegates_to_the_engine_and_falls_back_with_resolved_options(self) -> None:
+        code, stdout, stderr = self.invoke("info", "--json")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(json.loads(stdout)["page"]["type"], "educational")
+        for options, content, renders in (
+            ([], self.root / "tests/fixture/content", self.root / "out"),
+            (["--example"], self.root / "prove", self.root / "prove"),
+            (
+                ["--content=first", "--example", "--out=selected", "--content=last"],
+                "last",
+                "selected",
+            ),
+        ):
+            with self.subTest(options=options):
+                self.assertEqual(
+                    self.invoke("folders", "--local", *options),
+                    (0, f"{content}\n{renders}\n", ""),
+                )
+
+    def test_wrapper_reuses_engine_and_project_checks_with_the_same_outcomes(self) -> None:
+        shutil.copytree(ROOT / "src/reelforge/examples/spiegazione", self.root / "posts/trial")
+        original = self.config.read_text()
+        for command, exit_code, stderr_contains in (
+            ([sys.executable, "-c", "assert __import__('sys').argv[1] == 'trial'"], 0, ""),
+            (
+                [sys.executable, "-c", "raise SystemExit('project rule failed')"],
+                1,
+                "project rule failed",
+            ),
+            (["./missing-check"], 3, "missing-check"),
+        ):
+            with self.subTest(exit_code=exit_code):
+                self.config.write_text(
+                    original + f"\n[checks]\ncommands = {json.dumps([command])}\n"
+                )
+                delegated = self.invoke("check", "trial", "--content=posts")
+                reused = self.invoke("validate", "trial", "--content=posts")
+                self.assertEqual(reused, delegated)
+                self.assertEqual(
+                    reused[:2], (exit_code, "trial: the rules hold\n" if exit_code == 0 else "")
+                )
+                if stderr_contains:
+                    self.assertIn(stderr_contains, reused[2])
+                else:
+                    self.assertEqual(reused[2], "")
 
 
 class StateCommandTest(unittest.TestCase):

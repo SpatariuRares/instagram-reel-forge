@@ -20,6 +20,24 @@ class Checked(hyperframes.HyperFrames):
         Checked.checked.append((project, label))
 
 
+class CliAliasTest(unittest.TestCase):
+    def test_removed_cli_aliases_are_unavailable_on_access_and_both_import_forms(self) -> None:
+        helpers = ("ready", "options", "run", "checked")
+        names: dict = {}
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            exec("from reelforge.api import *", names)  # noqa: S102
+            for name in helpers:
+                with self.subTest(name=name, access="attribute"):
+                    with self.assertRaises(AttributeError):
+                        getattr(api, name)
+                with self.subTest(name=name, access="explicit import"):
+                    with self.assertRaises(ImportError):
+                        exec(f"from reelforge.api import {name}", {})  # noqa: S102
+                with self.subTest(name=name, access="wildcard import"):
+                    self.assertNotIn(name, names)
+
+
 class RendererNamesTest(unittest.TestCase):
     def setUp(self) -> None:
         Checked.checked = []

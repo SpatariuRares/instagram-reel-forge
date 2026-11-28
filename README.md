@@ -424,12 +424,69 @@ from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_
 `skip_pct`, and prints a TSV table (or JSON array with `--json`) sorted newest-first. Malformed
 `insights.json` files or invalid checkpoint arguments stop with a one-line error.
 
-A project that extends the command line with its own commands imports only the public API,
-`reelforge.api` (`ready`, `options`, `run`, …): the rest of the package is internal. The API names
-the Renderer, not HyperFrames: `check_render(project, label)` is the Renderer's check of a
-project, `render_reel(project, mp4, label)` its reel as MP4 with the loudness and motion checks.
+### Public Python imports
 
-Deprecated, for the release notes: `reelforge.api.check_hyperframes` is now
+Use `reelforge.api` for project code and brand packs, and `reelforge.cli_extension` for
+project-owned command wrappers. Neither import reads project configuration. Other package
+modules are internal.
+
+| `reelforge.api` | Supported names |
+| --- | --- |
+| Configuration and paths | `project`, `ConfigError`, `language`, `knowledge`, `post_folder`, `post_folders`, `slug` |
+| Posts and captions | `composed`, `first_scene`, `cover_ms`, `EXPLAINER`, `MAX_SLIDES` |
+| States and content repository | `approve`, `mark_published`, `StateError`, `commit_and_push`, `GIT` |
+| Renderer | `base`, `check_render`, `render_reel` |
+| Brand pack | `brand_pack`, `brand_texts`, `BrandTexts` |
+| Brand pack blocks, models, and text rules | `Block`, `Check`, `Fill`, `Sound`, `variable`, `standard_fill`, `CATALOG`, `Model`, `caption_problems`, `slide_themes`, `by_source`, `hook_text`, `hook_size`, `reading_scene` |
+
+#### Extend the command line
+
+`reelforge.cli_extension` exports `ready`, `options`, `run`, and `checked`. For example:
+
+```python
+import sys
+
+from reelforge.cli_extension import checked, options, ready, run
+
+argv = sys.argv[1:]
+if argv in (["--help"], ["-h"]):
+    print("Usage: project <Engine command | folders | validate POST>")
+    sys.exit(0)
+
+ready()
+args, content, renders = options(argv)
+if not run(args, content, renders):
+    match args:
+        case ["folders"]:
+            print(content)
+            print(renders)
+        case ["validate", post]:
+            print(checked(post, content))
+        case _:
+            sys.exit("Unknown project command")
+```
+
+Handle commands that need no project, such as wrapper help, before calling `ready()`. It loads
+the project's configuration and brand pack and exits with an error if they are invalid.
+`options(argv)` starts with the configured folders, uses the examples folder for both when
+`--example` is present, then applies `--content=<dir>` and `--out=<dir>` overrides. The last
+override for each folder wins. Other arguments are left for the Engine or the wrapper.
+
+`run(args, content, renders)` handles recognized Engine command invocations and returns
+`False` for unrecognized invocations. It is not the installed CLI entry point: wrapper help and
+other wrapper-specific routing are yours to handle. For a project-specific command,
+`checked(post, content)` returns the same success line as `reelforge check` and uses the same
+Engine rules and project `[checks]`. Failures exit with status 1; checks that cannot run exit with
+status 3 unless a check also failed.
+
+#### Migrate CLI imports in 0.3.x
+
+Starting in **0.3.x**, import `ready`, `options`, `run`, and `checked` from
+`reelforge.cli_extension` instead of `reelforge.api`. The old import paths are removed in the
+same release that introduces the extension, with no compatibility period. The helpers and
+their behavior are unchanged.
+
+Separately, `reelforge.api.check_hyperframes` is now
 `reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
 `DeprecationWarning` that names the replacement.
 

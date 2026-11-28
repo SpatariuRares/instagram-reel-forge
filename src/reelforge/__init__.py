@@ -1,11 +1,11 @@
 """The Instagram content engine (instagram-reel-forge): from copy.json and facts.json to
 HyperFrames projects and renders, with the blocks, the models and the brand pack of the project.
-The project (its code, its brand pack, its publishing) imports only the public API, api.py; the
-rest is internal (tests/test_engine.py).
+The project imports from the public API for its code, brand pack and publishing, or from
+cli_extension for its command wrapper. The rest is internal (tests/test_engine.py).
 
-    api        the public API: the only door through which the project enters the engine
-    cli        the engine command line (`reelforge`, `python -m reelforge`), which the project
-               extends
+    api        the public API for project code and brand packs
+    cli_extension  the public CLI helpers for project-owned command wrappers
+    cli        the installed Engine command line (`reelforge`, `python -m reelforge`)
     config     the project configuration, reelforge.toml: folders, states, page, language,
                formats, post types; read on first use, not on import
     language   the content language of the posts and the fixed texts the engine writes in it
