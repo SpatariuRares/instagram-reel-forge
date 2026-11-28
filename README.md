@@ -12,6 +12,85 @@ folders come from the project and its brand pack. The engine speaks English (cod
 line, messages); the posts speak the content language the project chooses. A project pins the
 engine as a dependency at a tag.
 
+## Quickstart: render the bundled example
+
+This CLI-only walkthrough needs no Claude Code, private brand assets, or AI-provider keys.
+It uses the bundled fonts, sourced sample facts and copy; no image generation or voiceover
+service is called. The resulting reel has sound effects, but no music or speech.
+
+**Prerequisites:** Python 3.14 or later, [uv](https://docs.astral.sh/uv/), Git,
+Node.js/npm (`npx`), and FFmpeg (`ffmpeg` and `ffprobe`) on PATH. Use a POSIX shell for the
+commands below. The first render needs network access to obtain the pinned HyperFrames npm
+package and its browser/runtime dependencies; it is not an offline installation.
+
+**Release preparation:** `v0.3.0` below is the intended, not yet verified/published release.
+The final tag pin and tagged CLI/plugin smoke tests are pending private preflight (#63).
+Until that passes, this is a release-candidate walkthrough, not a claim that the tag exists.
+Keep `REELFORGE_REF` identical for the CLI, example checkout, and optional plugin.
+
+### 1. Install and obtain matching examples
+
+Start outside any existing ReelForge project, in an empty working directory:
+
+```sh
+mkdir reelforge-demo && cd reelforge-demo
+export REELFORGE_REF=v0.3.0
+uv tool install "git+https://github.com/SpatariuRares/instagram-reel-forge@${REELFORGE_REF}"
+reelforge --help
+# If reelforge is not found: run uv tool update-shell, restart the shell, then retry.
+git clone --branch "$REELFORGE_REF" --depth 1 \
+  https://github.com/SpatariuRares/instagram-reel-forge.git engine
+export ENGINE="$(pwd)/engine"
+mkdir my-page && cd my-page
+```
+
+The installed command is independent of the checkout. The checkout provides `examples/`,
+which is not a project to initialize in place. All remaining commands run in `my-page/`.
+Do not use examples from `main` or `develop` with a different installed release.
+
+### 2. Initialize, load facts, and add sample copy
+
+```sh
+reelforge init --language en --page-type educational --formats reel,carousel \
+  --brand-from "$ENGINE/examples/brand" --post-type explainer \
+  --facts-command "explainer=python3 '$ENGINE/examples/facts/from_file.py' '$ENGINE/examples/facts/facts.json'"
+reelforge facts explainer compound-interest
+cp "$ENGINE/examples/posts/compound-interest/copy.json" content/drafts/compound-interest/
+reelforge check compound-interest
+```
+
+`init` writes `reelforge.toml` and copies the example Brand pack into `brand/`.
+`facts` writes `content/drafts/compound-interest/facts.json`; the copy command puts
+`copy.json` beside it. The optional speech-voice setup printed by `init` is not needed
+for this no-voiceover example. The sample is illustrative content, not financial advice.
+
+### 3. Produce real media and inspect the Handoff
+
+```sh
+reelforge fill compound-interest
+reelforge render compound-interest
+reelforge handoff compound-interest --json
+ls out/compound-interest/
+```
+
+`fill` writes HyperFrames projects; it does **not** render media. `render` runs the real
+renderer and writes these outputs under `out/compound-interest/`:
+
+| Output | Purpose |
+| --- | --- |
+| `reel.mp4` | vertical 1080×1920 reel |
+| `post-1.jpg` … `post-4.jpg` | 1080×1350 carousel cover and three slides |
+| `caption.txt` | ready-to-copy caption |
+| `handoff.json` | versioned publishing Handoff with absolute media/caption paths |
+
+The live `handoff --json` result should have `ready: true` and `missing: []` after a
+successful render. Open the MP4 and JPEGs to inspect them. Publishing is separate; this
+walkthrough neither uploads content nor runs `approve` / `mark-published` (which can commit
+and push content). See [Publishing boundary and Handoff](#publishing-boundary-and-handoff).
+
+For your own page, replace the sample facts and copy and customize the Brand pack. The reference
+below explains each layer. For code changes, see [Contributing](CONTRIBUTING.md).
+
 ## The three levels
 
 | Level | Where | What it says |
@@ -316,7 +395,7 @@ brand pack instead of the skeleton, and the example source of facts reads them f
 ## Usage
 
 ```sh
-uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.2.0
+# Install first with the shared release pin in the Quickstart.
 reelforge                     # the list of the commands
 reelforge --help              # the same list, exit 0, from any folder (also <command> --help)
 reelforge init [answers…]     # a new project here, from the answers (see above)
@@ -565,11 +644,13 @@ are released together with one `v*` tag.
 | `hooks/hooks.json`, `hooks/check-post.sh` | the check hook |
 | `skills/`, `agents/` | the plugin's skills and agents |
 
-Install the command and the plugin at the same tag:
+This route is optional and requires a working Claude Code installation/account. Complete the
+CLI installation in the [Quickstart](#quickstart-render-the-bundled-example) first; the plugin
+does not install Python or the engine. In the same shell, using the same `REELFORGE_REF`:
 
 ```sh
-uv tool install git+https://github.com/SpatariuRares/instagram-reel-forge@v0.2.0
-claude plugin marketplace add SpatariuRares/instagram-reel-forge@v0.2.0
+reelforge --help
+claude plugin marketplace add "SpatariuRares/instagram-reel-forge#${REELFORGE_REF}"
 claude plugin install instagram-reel-forge@instagram-reel-forge
 ```
 
