@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 
-from reelforge import api, cli_extension, hyperframes, renderer
+from reelforge import api, hyperframes, renderer
 
 
 class Checked(hyperframes.HyperFrames):
@@ -21,35 +21,21 @@ class Checked(hyperframes.HyperFrames):
 
 
 class CliAliasTest(unittest.TestCase):
-    def test_cli_aliases_warn_at_the_caller_on_access_and_both_import_forms(self) -> None:
+    def test_removed_cli_aliases_are_unavailable_on_access_and_both_import_forms(self) -> None:
         helpers = ("ready", "options", "run", "checked")
-        statements = (
-            "; ".join(f"{name} = api.{name}" for name in helpers),
-            f"from reelforge.api import {', '.join(helpers)}",
-            "from reelforge.api import *",
-        )
-        for statement in statements:
-            with self.subTest(statement=statement):
-                names = {"api": api}
-                with warnings.catch_warnings(record=True) as recorded:
-                    warnings.simplefilter("always", DeprecationWarning)
-                    exec(compile(statement, __file__, "exec"), names)  # noqa: S102
-                alias_warnings = [
-                    alert for alert in recorded if "check_hyperframes" not in str(alert.message)
-                ]
-                self.assertEqual(
-                    {str(alert.message) for alert in alias_warnings},
-                    {
-                        f"reelforge.api.{name} is deprecated and will be removed in 0.4.0: "
-                        f"use reelforge.cli_extension.{name}"
-                        for name in helpers
-                    },
-                )
-                for alert in alias_warnings:
-                    self.assertIs(alert.category, DeprecationWarning)
-                    self.assertEqual((alert.filename, alert.lineno), (__file__, 1))
-                for name in helpers:
-                    self.assertIs(names[name], getattr(cli_extension, name))
+        names: dict = {}
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            exec("from reelforge.api import *", names)  # noqa: S102
+            for name in helpers:
+                with self.subTest(name=name, access="attribute"):
+                    with self.assertRaises(AttributeError):
+                        getattr(api, name)
+                with self.subTest(name=name, access="explicit import"):
+                    with self.assertRaises(ImportError):
+                        exec(f"from reelforge.api import {name}", {})  # noqa: S102
+                with self.subTest(name=name, access="wildcard import"):
+                    self.assertNotIn(name, names)
 
 
 class RendererNamesTest(unittest.TestCase):

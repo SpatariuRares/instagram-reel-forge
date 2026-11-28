@@ -45,7 +45,6 @@ The blocks and the models of the brand pack (the same contract as the engine one
 
 Deprecated names: they still work, with a DeprecationWarning that names the replacement
     check_hyperframes    now check_render (removal in 0.4.0)
-    ready, options, run, checked    now in reelforge.cli_extension (removal in 0.4.0)
 """
 
 import warnings
@@ -54,7 +53,6 @@ from reelforge.blocks import CATALOG, Block, Check, Fill, Sound, standard_fill, 
 
 from . import brand as _brand
 from . import brand_texts as _brand_texts
-from . import cli_extension as _cli_extension
 from . import language as _language
 from .assets import base, hook_size
 from .brand import Brand
@@ -91,29 +89,20 @@ def language() -> str:
 # The old names of the API, each with its replacement: they stay for one minor version.
 _DEPRECATED = {"check_hyperframes": "check_render"}
 _REMOVED_IN = "0.4.0"
-_DEPRECATED_CLI = {"checked", "options", "ready", "run"}
-_CLI_REMOVED_IN = "0.4.0"
 
 
 def __getattr__(name: str) -> object:
     """An old name of the API: its replacement, with a DeprecationWarning that names it."""
-    if name in _DEPRECATED_CLI:
-        replacement = f"reelforge.cli_extension.{name}"
-        removed_in = _CLI_REMOVED_IN
-        value = getattr(_cli_extension, name)
-    elif name in _DEPRECATED:
-        replacement = f"reelforge.api.{_DEPRECATED[name]}"
-        removed_in = _REMOVED_IN
-        value = globals()[_DEPRECATED[name]]
-    else:
+    if name not in _DEPRECATED:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    replacement = _DEPRECATED[name]
     warnings.warn(
-        f"reelforge.api.{name} is deprecated and will be removed in {removed_in}: "
-        f"use {replacement}",
+        f"reelforge.api.{name} is deprecated and will be removed in {_REMOVED_IN}: "
+        f"use reelforge.api.{replacement}",
         DeprecationWarning,
         stacklevel=2,
     )
-    return value
+    return globals()[replacement]
 
 
 __all__ = [
@@ -138,7 +127,6 @@ __all__ = [
     # Deprecated names stay listed so `import *` still gets them, with a warning.
     "check_hyperframes",  # noqa: F822 (from __getattr__)
     "check_render",
-    "checked",  # noqa: F822 (from __getattr__)
     "commit_and_push",
     "composed",
     "cover_ms",
@@ -148,14 +136,11 @@ __all__ = [
     "knowledge",
     "language",
     "mark_published",
-    "options",  # noqa: F822 (from __getattr__)
     "post_folder",
     "post_folders",
     "project",
     "reading_scene",
-    "ready",  # noqa: F822 (from __getattr__)
     "render_reel",
-    "run",  # noqa: F822 (from __getattr__)
     "slide_themes",
     "slug",
     "standard_fill",

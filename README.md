@@ -481,11 +481,10 @@ status 3 unless a check also failed.
 
 #### Migrate deprecated imports
 
-Starting in **0.3.0**, importing or accessing `ready`, `options`, `run`, or `checked` from
-`reelforge.api` emits a `DeprecationWarning`. Move those imports to
-`reelforge.cli_extension`; the functions and their behavior are unchanged. The aliases,
-including in wildcard imports, remain available through 0.3.x and are scheduled for removal
-in **0.4.0**.
+Import `ready`, `options`, `run`, and `checked` from `reelforge.cli_extension`. In **0.4.0**
+these names are no longer accessible from `reelforge.api`, including through explicit or
+wildcard imports. The aliases emitted a `DeprecationWarning` starting in **0.3.0** and remained
+available through 0.3.x. The helpers and their behavior are unchanged.
 
 Separately, `reelforge.api.check_hyperframes` is now
 `reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
