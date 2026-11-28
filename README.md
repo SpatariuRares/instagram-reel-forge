@@ -479,12 +479,12 @@ other wrapper-specific routing are yours to handle. For a project-specific comma
 Engine rules and project `[checks]`. Failures exit with status 1; checks that cannot run exit with
 status 3 unless a check also failed.
 
-#### Migrate deprecated imports
+#### Migrate CLI imports in 0.3.x
 
-Import `ready`, `options`, `run`, and `checked` from `reelforge.cli_extension`. In **0.4.0**
-these names are no longer accessible from `reelforge.api`, including through explicit or
-wildcard imports. The aliases emitted a `DeprecationWarning` starting in **0.3.0** and remained
-available through 0.3.x. The helpers and their behavior are unchanged.
+Starting in **0.3.x**, import `ready`, `options`, `run`, and `checked` from
+`reelforge.cli_extension` instead of `reelforge.api`. The old import paths are removed in the
+same release that introduces the extension, with no compatibility period. The helpers and
+their behavior are unchanged.
 
 Separately, `reelforge.api.check_hyperframes` is now
 `reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
