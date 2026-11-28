@@ -3,7 +3,7 @@ external publishing app can consume rendered media and metadata without importin
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from . import config, facts
@@ -40,10 +40,15 @@ def _first_scene_seconds(post: dict, model: Model) -> float | None:
         return None
 
 
-def build(cf: str, post: dict, out_folder: Path) -> dict:
+def build(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | None = None) -> dict:
     """Build the `handoff_version: 1` dictionary from `post` and rendered pieces in `out_folder`."""
     model = model_of(post)
-    summary = creative_summary(post, model)
+    project = config.project()
+    if formats is None:
+        formats = project.formats
+    # An explicit image variant can have valid copy without the carousel's required fields.
+    carousel_optional = model.image is not None and "image" in formats and "carousel" not in formats
+    summary = creative_summary(post, model, carousel_optional=carousel_optional)
     caption_path = out_folder / "caption.txt"
     has_caption = caption_path.is_file()
     caption = (
@@ -59,16 +64,18 @@ def build(cf: str, post: dict, out_folder: Path) -> dict:
             "first_scene_seconds": first_scene_s,
         }
     slides = slide_files(out_folder)
+    image_path = out_folder / "image.jpg"
     return {
         "handoff_version": HANDOFF_VERSION,
         "post": cf,
         "name": post.get("name") or cf,
         "model": summary["model"],
-        "language": config.project().language,
+        "language": project.language,
         "caption": caption,
         "caption_file": str(caption_path.resolve()) if has_caption else None,
         "reel": reel,
         "carousel": {"files": [str(path.resolve()) for path in slides]} if slides else None,
+        "image": {"file": str(image_path.resolve())} if image_path.is_file() else None,
         "creative": {
             "hook": summary["hook"],
             "outfit": summary["outfit"],
@@ -77,9 +84,9 @@ def build(cf: str, post: dict, out_folder: Path) -> dict:
     }
 
 
-def write(cf: str, post: dict, out_folder: Path) -> Path:
+def write(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | None = None) -> Path:
     """Write `handoff.json` in `out_folder` and return its path."""
-    payload = build(cf, post, out_folder)
+    payload = build(cf, post, out_folder, formats=formats)
     out_folder.mkdir(parents=True, exist_ok=True)
     target = out_folder / FILE
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
@@ -110,12 +117,14 @@ def locate(cf: str, content: Path) -> tuple[str | None, Path]:
 
 
 def missing_pieces(out_folder: Path, formats: Sequence[str]) -> list[str]:
-    """Return missing rendered pieces (`reel`, `carousel`, `caption`) for `formats`."""
+    """Return the missing configured media and caption, which is always required."""
     missing: list[str] = []
     if "reel" in formats and not (out_folder / "reel.mp4").is_file():
         missing.append("reel")
-    if ("carousel" in formats or "image" in formats) and not slide_files(out_folder):
+    if "carousel" in formats and not slide_files(out_folder):
         missing.append("carousel")
+    if "image" in formats and not (out_folder / "image.jpg").is_file():
+        missing.append("image")
     if not (out_folder / "caption.txt").is_file():
         missing.append("caption")
     return missing
@@ -148,6 +157,8 @@ def text(item: dict) -> str:
     if item["carousel"]:
         count = len(item["carousel"]["files"])
         lines.append(f"carousel: {count} {'slide' if count == 1 else 'slides'}")
+    if item["image"]:
+        lines.append(f"image: {item['image']['file']}")
     if item["caption_file"]:
         lines.append(f"caption: {item['caption_file']}")
     if item["creative"]["hook"]:

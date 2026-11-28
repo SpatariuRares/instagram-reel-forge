@@ -60,6 +60,16 @@ class Model:
     # In the reel, the music mixes after the whooshes of the cuts instead of before them: the
     # sounds are mixed in order, and another order changes the audio.
     music_after_cuts: bool = False
+    # The slide of a standalone image. Without one, the first carousel slide is the image.
+    image: Callable[[dict], dict] | None = None
+
+    def image_slide(self, post: dict) -> dict:
+        slide = (
+            self.image(post) if self.image is not None else next(iter(self.carousel(post)), None)
+        )
+        if not slide:
+            sys.exit(f"{self.name}: the model does not produce a slide for image")
+        return slide
 
     def reel_seconds(self, post: dict) -> float:
         """How long the reel lasts: the sum of its scenes."""
@@ -108,10 +118,14 @@ SPIEGAZIONE = Model(
 )
 
 
-def meme_slides(post: dict) -> list[dict]:
+def meme_image(post: dict) -> dict:
     """The slide of a meme: one image (`immagine`), the picture of copy.json with the setup on the
     line above it; the punchline is the hook, in the lettering of the picture."""
-    return [{"kind": "immagine", "image": post.get("image", ""), "title": post.get("setup", "")}]
+    return {"kind": "immagine", "image": post.get("image", ""), "title": post.get("setup", "")}
+
+
+def meme_slides(post: dict) -> list[dict]:
+    return [meme_image(post)]
 
 
 def _meme(cf: str, folder: Path, copy: dict) -> dict:
@@ -129,7 +143,12 @@ def _meme_reel(post: dict) -> list[dict]:
 
 # The image post is the meme alone: the carousel is one slide, without the closing.
 MEME = Model(
-    name=MEME_FORMAT, carousel=meme_slides, reel=_meme_reel, compose=_meme, kinds=("immagine",)
+    name=MEME_FORMAT,
+    carousel=meme_slides,
+    reel=_meme_reel,
+    compose=_meme,
+    kinds=("immagine",),
+    image=meme_image,
 )
 
 

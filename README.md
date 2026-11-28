@@ -3,8 +3,9 @@
 Reels first, also carousels and single-image posts.
 
 The Instagram content engine: from `copy.json` (the texts) and `facts.json` (the facts, with their
-sources) to the [HyperFrames](https://www.npmjs.com/package/hyperframes) projects of a reel and a
-carousel, then to the reel as MP4, the slides as JPEG and the caption. The command is `reelforge`.
+sources) to [HyperFrames](https://www.npmjs.com/package/hyperframes) projects for the configured
+formats: reel (MP4), carousel (JPEG slides) and single image (one JPEG). A full render also writes
+the caption and Handoff. The command is `reelforge`.
 
 The engine knows nothing about the project that uses it: the brand, the extra models and the
 folders come from the project and its brand pack. The engine speaks English (code, docs, command
@@ -15,7 +16,7 @@ engine as a dependency at a tag.
 
 | Level | Where | What it says |
 | --- | --- | --- |
-| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel and carousel), the explainer model («spiegazione»), the meme model («meme») and the promotional one («promo»), the text rules, composition, render and checks, the fixed texts of each content language |
+| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel, carousel and single image), the explainer model («spiegazione»), the meme model («meme») and the promotional one («promo»), the text rules, composition, render and checks, the fixed texts of each content language |
 | **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
 
@@ -153,11 +154,10 @@ or in the main checkout of its git repository (so it works from a worktree), and
 printed: `reelforge info` shows the settings and the variable's name under
 `"provider_settings"`, never its value.
 
-The Renderer turns a post into its projects, its video and its images. The engine works out the
-Scene Plan of each format (the slides of the carousel, the scenes of the reel with their timing,
-cuts and sounds, the voiceover) and hands it to the Renderer of `providers.renderer`; the Renderer
-writes the projects in `<renders>/<post>/carousel/` and `<renders>/<post>/reel/`, checks them,
-renders the reel as MP4 and takes the slides as JPEG. The engine then brings the MP4 to the social
+The Engine builds a Scene Plan for each selected format: the reel's timed scenes, cuts, sounds
+and Voiceover; the carousel's slides; or a single frame for `image`. The Renderer selected by
+`providers.renderer` writes the projects under `<renders>/<post>/` (`reel/`, `carousel/` or
+`image/`), checks them and produces the MP4 or JPEGs. The Engine then brings the MP4 to the social
 level and checks its motion. `hyperframes`, the default and for now the only one, writes
 [HyperFrames](https://www.npmjs.com/package/hyperframes) projects from the pages in
 `src/reelforge/formats/` and the fragments of the blocks; how it mixes the sounds (their tracks)
@@ -206,19 +206,26 @@ value of the wrong kind, stops every command with one line naming it:
 
 ```text
 /home/me/my-page/brand/brand.toml: preset.metrics is not a field of the Page Type Preset a brand pack overrides, which are model, formats, critiques, copy_rules, metric
-``` A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
-`__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`
-(`carousel.html`, `reel.html`, CSS and JS, and `reel.json` with the tracks of its sounds), with
-the brand slot `<!-- brand -->` (the older `<!-- marchio -->` still works); its sounds are
-`Sound(...)` items of `BLOCK.sounds`, never an `<audio>` in a template. A model is a Python file
-with `MODEL`; `music_after_cuts=True` mixes the music of its reel after the whooshes of the cuts,
-as the explainer does.
+```
+
+A brand pack block has the same contract as an Engine block: a folder with `BLOCK` in
+`__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`.
+Use `data-block="<block name>"` on the template root and `<!-- brand -->` for the brand slot
+(the older `<!-- marchio -->` still works). Declare sounds as `Sound(...)` items of
+`BLOCK.sounds` and give them tracks in `reel.json`; keep `<audio>` out of the templates.
+
+A standalone image uses the block's carousel templates by default. Add `image.html` or
+`image.css` in `hyperframes/` to override either file independently. A brand pack model
+(`MODEL` in a Python file) uses its first carousel slide for the image unless it supplies
+`Model.image` to choose a different one. For a reel, `music_after_cuts=True` mixes the music
+after the whooshes of the cuts, as the explainer does.
 
 ```text
 <folders.brand>/blocks/closing/
   __init__.py          # BLOCK: rules, measures, sounds
   hyperframes/         # the templates of the HyperFrames Renderer
     carousel.html  carousel.css  reel.html  reel.css  reel.js  reel.json
+    image.html     image.css    # optional standalone-image overrides
 ```
 
 **Breaking changes** for brand packs written before the Renderer boundary. There is no fallback:
@@ -228,7 +235,7 @@ each stops every command with one line that names the file and what to change.
   templates it has (a block only in the reel has no `carousel.*`):
 
   ```sh
-  mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+  mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' -o -name 'image.*' \) \
     -exec git mv {} hyperframes/ \;
   ```
 
@@ -298,8 +305,8 @@ reelforge init --language en --name "My Page" --formats reel,carousel \
 reelforge info                     # the resolved project
 reelforge facts explainer <id>     # facts.json among the drafts, from the source of the type
 # write copy.json next to it (the skills of the plugin do it), then
-reelforge fill <id>                # the HyperFrames projects
-reelforge render <id>              # the MP4, the slides and the caption
+reelforge fill <id>                # the HyperFrames projects for the configured formats
+reelforge render <id>              # the configured media, caption and Handoff
 ```
 
 To try the engine with nothing else, `--brand-from <engine>/examples/brand` copies the example
@@ -317,11 +324,12 @@ reelforge info [--json]       # the resolved project, for people or for skills
 reelforge provider            # each kind of work with its Provider and the known ones
 reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
-reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
-reelforge render <post>       # then reel.mp4, post-N.jpg, caption.txt and handoff.json
-reelforge render <post> reel|carousel|caption  # only that piece
-reelforge sync                # the preview of the models from their examples, <renders>/preview/
-reelforge reference           # rewrites the reference of the example projects
+reelforge fill <post>         # projects for page.formats (reel, carousel, image) in <renders>/<post>/
+reelforge render <post>       # media for page.formats, plus caption.txt and handoff.json
+reelforge render <post> reel|carousel|image|caption  # only that piece (even when not configured);
+                              # refresh handoff.json, including for caption-only renders
+reelforge sync                # preview examples in the configured formats, <renders>/preview/
+reelforge reference           # rewrite the reference examples in the configured formats
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
@@ -339,8 +347,17 @@ reelforge expressions <sheet> <outfit> <1-4>
 
 The command names of the first release still work as aliases: `riferimento` (reference),
 `livello` (loudness), `illustrazione` (illustration), `immagine` (image, with the kinds `fogli`,
-`meme`, `illustrazioni`), `espressioni` (expressions), the render pieces `carosello` and
-`didascalia`, and the option `--esempio` (`--example`).
+`meme`, `illustrazioni`), `espressioni` (expressions), and the option `--esempio` (`--example`).
+In the render-piece position, `carosello`, `immagine` and `didascalia` are aliases for `carousel`,
+`image` and `caption`, respectively.
+
+Full renders produce only the media selected by `page.formats`: `reel.mp4` for `reel`,
+`post-N.jpg` slides for `carousel`, and `image.jpg` for `image`. Caption and Handoff are always
+written; media from previous renders of other formats stays in place.
+
+`reelforge render <post> image` writes one 1080×1350 JPEG, `<renders>/<post>/image.jpg`, without
+carousel navigation or changes to the existing reel, slides, or caption. In contrast, the
+top-level `reelforge image` command generates an asset with the Image Provider.
 
 The render with HyperFrames needs `npx`, `ffmpeg` and `ffprobe`. It runs the HyperFrames version
 that the scripts of the format's `package.json` pin (`hyperframes@<version>`), never the latest,
@@ -353,10 +370,11 @@ A post with a voiceover (`voice.wav` and `timings.json` in `voices/` of its fold
 the script per scene, in order, each scene lasting from the start of its block to the start of the
 next, the last voiced one until the voiceover ends; the scenes after it (for example the closing)
 keep the length of their block. The voiceover plays on its own track at full volume, the music
-lower under it. `fill` and `render` stop before writing anything if only one of the two files is
-there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timings.json` without
-the `start` of each block, or starts that would give a scene of no length) or if the script has
-more blocks than the reel scenes. Without the two files the reel is the same as before.
+lower under it. Only commands preparing a reel look for Voiceover or generate reel music.
+When preparing a reel, `fill` and `render` stop before writing anything if only one of the two
+files is there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timings.json`
+without the `start` of each block, or starts that would give a scene of no length) or if the
+script has more blocks than the reel scenes. Without the two files the reel is the same as before.
 
 ### Inbound insights contract (`insights.json`)
 
@@ -420,7 +438,7 @@ Deprecated, for the release notes: `reelforge.api.check_hyperframes` is now
 Publishing infrastructure — queue, object storage, posting calendar, review studio, publishing
 workers and Instagram Graph API calls — stays outside the Engine in an external publishing
 application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). Every
-`reelforge render <post>` (full render or single piece `reel`, `carousel` or `caption`) writes
+`reelforge render <post>` (full render or single piece `reel`, `carousel`, `image` or `caption`) writes
 `handoff.json` (`handoff_version: 1`) in `<renders>/<post>/` (or `<examples>/<post>/` with
 `--example`) while preserving metadata for sibling pieces already rendered in that folder:
 
@@ -444,6 +462,9 @@ application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). 
       "/abs/path/out/post-01/post-2.jpg"
     ]
   },
+  "image": {
+    "file": "/abs/path/out/post-01/image.jpg"
+  },
   "creative": {
     "hook": "Composed hook text",
     "outfit": "base",
@@ -453,8 +474,9 @@ application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). 
 ```
 
 All media and caption paths are resolved absolute paths, and carousel files are ordered numerically
-(`post-2.jpg` before `post-10.jpg`). Unrendered pieces (`reel`, `carousel`, `caption_file`) are
-`null`, and `creative.outfit` is `null` when the brand pack has no presenter. `handoff.json`
+(`post-2.jpg` before `post-10.jpg`). The `image` field is additive in version 1: an object with
+the absolute `file` path when `image.jpg` exists, otherwise `null`. Unrendered `reel`, `carousel`
+and `caption_file` are also `null`, as is `creative.outfit` when there is no presenter. `handoff.json`
 intentionally omits mutable folder state (`drafts`/`approved`/`published`) so `approve` and
 `mark-published` never leave a stale state on disk; `handoff_version` changes only on breaking
 field changes or removals, and new optional fields may be added.
@@ -462,12 +484,16 @@ field changes or removals, and new optional fields may be added.
 To inspect live state and render readiness without relying on a cached file, run
 `reelforge handoff <post> [--json]` (honouring `--example`, `--content=` and `--out=`). It
 composes the post and resolves the live Handoff payload plus canonical `state` (`"drafts"`,
-`"approved"`, `"published"`, or `null` in stateless folders), `ready` and `missing` (missing
-pieces among `reel`, `carousel` and `caption` based on `[page] formats`), so state transitions
-via `approve` and `mark-published` show up immediately without re-rendering. To discover the
-approved batch ready for publishing, `reelforge handoff --approved [--json]` inspects every post
-under `states.approved` sorted by folder name (returning `[]` with `--json`, or `"no approved
-posts"` without it, when none exist).
+`"approved"`, `"published"`, or `null` in stateless folders), `ready` and `missing`. Readiness
+requires `caption.txt` and the file or files for each format in `page.formats`: `reel.mp4` for
+`reel`, at least one `post-N.jpg` for `carousel`, and `image.jpg` for `image`. A carousel cannot
+satisfy the image requirement. Without `--json`, the single-post summary shows `image: <file>`
+when present.
+
+State transitions via `approve` and `mark-published` show up immediately without re-rendering.
+`reelforge handoff --approved [--json]` applies the same readiness checks to every post under
+`states.approved`, sorted by folder name. It returns `[]` with `--json`, or `"no approved posts"`
+without it, when none exist.
 
 ## Claude Code plugin
 

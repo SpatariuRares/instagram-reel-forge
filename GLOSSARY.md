@@ -24,8 +24,8 @@ resolved as `page.preset`.
 _Avoid_: profile, template, page config
 
 **Scene Plan**:
-The provider-neutral description of a reel or carousel: its scenes, their durations, sounds and
-Voiceover, from which the Renderer makes the files.
+The provider-neutral description a **Renderer** uses to make a post: one static frame for a
+single image, ordered slides for a carousel, or timed scenes, sounds and **Voiceover** for a reel.
 _Avoid_: composition, timeline, HyperFrames project
 
 **Handoff**:
@@ -73,7 +73,8 @@ How to write a script for one Speech Provider and Speech Model: its expressive t
 _Avoid_: prompt guide, tag list
 
 **Renderer**:
-The Provider that turns a Scene Plan into the files of a post: the reel video and the slide images.
+The **Provider** that turns a **Scene Plan** into a reel video, carousel slide images or a
+standalone image.
 _Avoid_: video engine, engine, motore video
 
 **Image Provider**:

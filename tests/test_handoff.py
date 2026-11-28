@@ -3,21 +3,34 @@
 import json
 import shutil
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from reelforge import brand, brand_texts, compose, models, render, renderer
+from reelforge import (
+    brand,
+    brand_texts,
+    compose,
+    config,
+    hyperframes,
+    models,
+    reference,
+    render,
+    renderer,
+)
 from reelforge.loudness import Loudness
 
 from .examples import run_cli, work_in, write_post
+from .test_meme import COPY as MEME_COPY
+from .test_meme import write_meme
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_BRAND = ROOT / "tests" / "fixture" / "brand"
 
 
 class FakeRenderer:
-    """Fake Renderer creating `reel.mp4` and `shot-N.jpg` slides without external binaries."""
+    """Fake Renderer creating a video and JPEG stills without external binaries."""
 
     name = "fake"
 
@@ -26,6 +39,14 @@ class FakeRenderer:
 
     def reel(self, project: Path, post: dict, plan: compose.ReelPlan) -> None:
         pass
+
+    def image(self, project: Path, post: dict, plan: compose.ImagePlan) -> None:
+        pass
+
+    def snapshot(self, project: Path, plan: compose.ImagePlan) -> Path:
+        image = project / "shot.jpg"
+        image.write_bytes(b"standalone image")
+        return image
 
     def check(self, project: Path, label: str) -> None:
         pass
@@ -77,7 +98,12 @@ class HandoffProjectTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def write_config(self, language: str = "en", page_type: str = "educational") -> None:
+    def write_config(
+        self,
+        language: str = "en",
+        page_type: str = "educational",
+        formats: tuple[str, ...] | None = ("reel", "carousel", "image"),
+    ) -> None:
         (self.root / "reelforge.toml").write_text(
             "\n".join(
                 [
@@ -86,6 +112,7 @@ class HandoffProjectTest(unittest.TestCase):
                     'renders = "out"',
                     'examples = "examples"',
                     'brand = "brand"',
+                    'reference = "reference"',
                     "",
                     "[states]",
                     'drafts = "drafts"',
@@ -95,11 +122,12 @@ class HandoffProjectTest(unittest.TestCase):
                     "[page]",
                     f'type = "{page_type}"',
                     f'language = "{language}"',
-                    'formats = ["reel", "carousel", "image"]',
+                    *([f"formats = {json.dumps(formats)}"] if formats is not None else []),
                     "",
                 ]
             )
         )
+        config.project.cache_clear()
 
     def write_explainer(
         self, post_id: str, slide_count: int = 8, *, with_pose: bool = True, **overrides: object
@@ -128,6 +156,130 @@ class HandoffProjectTest(unittest.TestCase):
         }
         (folder / "copy.json").write_text(json.dumps(copy, ensure_ascii=False))
         return folder
+
+
+class ConfiguredFormatsTest(HandoffProjectTest):
+    def test_fill_and_render_build_only_the_configured_formats_or_preset_defaults(self) -> None:
+        write_meme(self.root / "content/drafts", MEME_COPY)
+        for index, (page_type, configured, expected) in enumerate(
+            (
+                ("educational", ("image",), {"image"}),
+                ("meme", None, {"image", "reel"}),
+                ("educational", ("reel",), {"reel"}),
+                ("educational", None, {"reel", "carousel"}),
+                ("promotional", None, {"reel", "carousel"}),
+                ("educational", ("reel", "carousel", "image"), {"reel", "carousel", "image"}),
+                ("educational", ("carousel",), {"carousel"}),
+            )
+        ):
+            with self.subTest(page_type=page_type, configured=configured):
+                post = "lunedi" if page_type == "meme" else f"post-{index:02}"
+                if post != "lunedi":
+                    source = self.write_explainer(post)
+                    if "reel" not in expected:
+                        (source / "voices").mkdir()
+                        (source / "voices/voice.wav").write_bytes(b"missing timings")
+                self.write_config(page_type=page_type, formats=configured)
+                media = {"caption.txt", "handoff.json"}
+                if "reel" in expected:
+                    media.add("reel.mp4")
+                if "image" in expected:
+                    media.add("image.jpg")
+                if "carousel" in expected:
+                    media.update(f"post-{n}.jpg" for n in range(1, 11))
+                for command in ("fill", "render"):
+                    with self.subTest(command=command):
+                        out = self.root / f"{command}-{index}"
+                        output = out / post
+                        with mock.patch.object(render, "music") as music:
+                            printed, code = run_cli(
+                                command, post, f"--content={self.root / 'content'}", f"--out={out}"
+                            )
+                            self.assertEqual(code, 0, code)
+                            self.assertEqual(music.call_count, int("reel" in expected))
+                        lines = [str(output / f) for f in expected]
+                        contents = expected.copy()
+                        if command == "render":
+                            lines.append(str(output))
+                            contents |= media
+                            saved = json.loads((output / "handoff.json").read_text())
+                            self.assertEqual((saved["post"], saved["handoff_version"]), (post, 1))
+                            self.assertEqual(
+                                saved["image"],
+                                {"file": str(output / "image.jpg")}
+                                if "image" in expected
+                                else None,
+                            )
+                        self.assertCountEqual(printed.splitlines(), lines)
+                        self.assertEqual({path.name for path in output.iterdir()}, contents)
+                        self.assertFalse((self.root / "out" / post).exists())
+
+    def test_sync_and_reference_build_each_example_in_the_configured_formats_only(self) -> None:
+        self.write_config(formats=("image",))
+        facts = self.brand_dir / "esempi/scheda/facts.json"
+        facts.write_text(facts.read_text().replace("tests/fixture/brand/", "brand/"))
+        examples = ("scheda", "spiegazione")
+        for command, target in (("sync", "out/preview"), ("reference", "reference")):
+            with (
+                self.subTest(command=command),
+                mock.patch.dict(renderer.ADAPTERS, {"hyperframes": hyperframes.HyperFrames}),
+            ):
+                parent = self.root / target
+                printed, code = run_cli(command)
+                self.assertEqual(code, 0, code)
+                if command == "sync":
+                    self.assertCountEqual(
+                        printed.splitlines(), [str(parent / model / "image") for model in examples]
+                    )
+                else:
+                    self.assertEqual(printed, f"{parent}\n")
+                    self.assertEqual(reference.differences(), [])
+
+                for model in examples:
+                    folder = parent / model
+                    self.assertEqual({path.name for path in folder.iterdir()}, {"image"})
+                    self.assertTrue((folder / "image/index.html").is_file())
+
+    def test_partial_render_honors_explicit_pieces_even_when_not_configured(self) -> None:
+        for index, (arg, format, configured, file) in enumerate(
+            (
+                ("reel", "reel", ("image",), "reel.mp4"),
+                ("carousel", "carousel", ("reel",), "post-1.jpg"),
+                ("carosello", "carousel", ("reel",), "post-1.jpg"),
+                ("image", "image", ("reel",), "image.jpg"),
+                ("immagine", "image", ("reel",), "image.jpg"),
+                ("didascalia", None, ("reel",), "caption.txt"),
+            )
+        ):
+            with self.subTest(arg):
+                self.write_config(formats=configured)
+                post = f"post-{index:02}"
+                copy = self.write_explainer(post)
+                examples = self.root / "examples"
+                example = examples / post
+                copy.rename(example)
+                if format != "reel":
+                    (example / "voices").mkdir()
+                    (example / "voices/voice.wav").write_bytes(b"missing timings")
+                (example / "handoff.json").write_text("{}")
+
+                with mock.patch.object(render, "music") as music:
+                    printed, code = run_cli("render", post, arg, "--example")
+                    self.assertEqual(code, 0, code)
+                    expected_lines = [str(example / format)] if format else []
+                    self.assertEqual(printed.splitlines(), [*expected_lines, str(example)])
+                    self.assertEqual(music.call_count, int(format == "reel"))
+
+                expected_folders = {"voices"} if format != "reel" else set()
+                if format:
+                    expected_folders.add(format)
+                self.assertEqual(
+                    {path.name for path in example.iterdir() if path.is_dir()}, expected_folders
+                )
+                self.assertTrue((example / file).is_file())
+                payload = json.loads((example / "handoff.json").read_text())
+                self.assertEqual(payload["post"], post)
+                self.assertFalse((self.root / "out" / post).exists())
 
 
 class FullRenderHandoffTest(HandoffProjectTest):
@@ -215,6 +367,7 @@ class PartialRenderHandoffTest(HandoffProjectTest):
         self.assertEqual(data["caption_file"], str((out_folder / "caption.txt").resolve()))
         self.assertIsNone(data["reel"])
         self.assertIsNone(data["carousel"])
+        self.assertIsNone(data["image"])
         self.assertNotIn("state", data)
 
     def test_partial_renders_refresh_handoff_and_preserve_sibling_pieces(self) -> None:
@@ -236,11 +389,18 @@ class PartialRenderHandoffTest(HandoffProjectTest):
             {"files": [str((out_folder / f"post-{n}.jpg").resolve()) for n in range(1, 5)]},
         )
 
-        # Render reel next: carousel metadata remains, reel metadata appears.
+        # A dedicated image is independent of the carousel already on disk.
+        self.assertIsNone(first["image"])
+        self.assertEqual(run_cli("render", "post-02", "image")[1], 0)
+        with_image = json.loads((out_folder / "handoff.json").read_text())
+        self.assertEqual(with_image, first | {"image": {"file": str(out_folder / "image.jpg")}})
+
+        # Render reel next: carousel and image metadata remain, reel metadata appears.
         _, code = run_cli("render", "post-02", "reel")
         self.assertEqual(code, 0, code)
         second = json.loads((out_folder / "handoff.json").read_text())
         self.assertEqual(second["carousel"], first["carousel"])
+        self.assertEqual(second["image"], with_image["image"])
         self.assertIsNone(second["caption_file"])
         self.assertEqual(
             second["reel"],
@@ -263,6 +423,8 @@ class PartialRenderHandoffTest(HandoffProjectTest):
         self.assertEqual(third["caption_file"], str((out_folder / "caption.txt").resolve()))
         self.assertEqual(third["reel"], second["reel"])
         self.assertEqual(third["carousel"], first["carousel"])
+        self.assertEqual(third["image"], with_image["image"])
+        self.assertEqual((out_folder / "image.jpg").read_bytes(), b"standalone image")
         self.assertNotIn("state", third)
 
 
@@ -396,6 +558,73 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
         self.assertEqual(data["model"], "custom-card")
         self.assertEqual(data["creative"]["slides"], ["copertina", "punto"])
 
+    def write_image_model(self) -> None:
+        (self.brand_dir / "models/scheda.py").write_text(
+            textwrap.dedent(
+                """\
+                from reelforge.models import Model
+
+                def carousel(post):
+                    if "carousel_detail" not in post:
+                        raise ValueError("a carousel requires carousel_detail")
+                    return [{"kind": "copertina"}, {"kind": "punto"}]
+
+                MODEL = Model(
+                    name="scheda",
+                    carousel=carousel,
+                    reel=lambda post: [],
+                    compose=lambda cf, folder, copy: copy,
+                    image=lambda post: {"kind": "copertina"},
+                )
+                """
+            )
+        )
+
+    def test_custom_image_handoff_does_not_require_carousel_fields(self) -> None:
+        self.write_image_model()
+        for formats, name, pieces, expected_slides in (
+            (("image",), "image-only", (), []),
+            (("carousel",), "explicit-image", ("image",), []),
+            (("image",), "shared-copy", (), ["copertina", "punto"]),
+        ):
+            with self.subTest(name):
+                self.write_config(formats=formats)
+                post = self.root / "content/drafts" / name
+                post.mkdir()
+                copy = {"name": name, "hook_text": "A hook", "caption": "A caption"}
+                if name == "shared-copy":
+                    copy["carousel_detail"] = "A detail"
+                (post / "copy.json").write_text(json.dumps(copy))
+
+                folder = self.root / "out" / name
+                printed, code = run_cli("render", name, *pieces)
+                expected = f"{folder / 'image'}\n{folder}\n"
+                self.assertEqual((printed, code), (expected, 0))
+                image = folder / "image.jpg"
+                self.assertEqual(image.read_bytes(), b"standalone image")
+                data = json.loads((folder / "handoff.json").read_text())
+                self.assertEqual(data["image"], {"file": str(image)})
+                self.assertEqual(data["creative"]["slides"], expected_slides)
+                self.assertIsNone(data["carousel"])
+                if not pieces:
+                    printed, code = run_cli("handoff", name, "--json")
+                    self.assertEqual(code, 0)
+                    live = json.loads(printed)
+                    self.assertTrue(live["ready"])
+                    self.assertEqual(live["creative"], data["creative"])
+
+    def test_requesting_carousel_still_requires_the_custom_models_carousel_fields(self) -> None:
+        self.write_image_model()
+        self.write_config(formats=("image", "carousel"))
+        post = self.root / "content/drafts/carousel"
+        post.mkdir()
+        (post / "copy.json").write_text('{"caption": "A caption"}')
+        for pieces in ((), ("carousel",)):
+            with self.subTest(pieces):
+                with self.assertRaisesRegex(ValueError, "a carousel requires carousel_detail"):
+                    run_cli("render", "carousel", *pieces)
+                self.assertFalse((self.root / "out/carousel/handoff.json").exists())
+
     def test_minimal_stub_post_with_existing_reel_does_not_fail(self) -> None:
         # Matches render tests where composed() is stubbed as {"caption": "Nuova"} without slides.
         out_folder = self.root / "out" / "stub-01"
@@ -444,7 +673,7 @@ class HandoffCliTest(HandoffProjectTest):
         self.assertEqual(initial["language"], "en")
         self.assertEqual(initial["state"], "drafts")
         self.assertFalse(initial["ready"])
-        self.assertEqual(initial["missing"], ["reel", "carousel", "caption"])
+        self.assertEqual(initial["missing"], ["reel", "carousel", "image", "caption"])
         self.assertIsNone(initial["reel"])
         self.assertIsNone(initial["carousel"])
         self.assertIsNone(initial["caption_file"])
@@ -458,7 +687,7 @@ class HandoffCliTest(HandoffProjectTest):
         partial = json.loads(run_cli("handoff", "post-01", "--json")[0])
         self.assertEqual(partial["state"], "drafts")
         self.assertFalse(partial["ready"])
-        self.assertEqual(partial["missing"], ["reel", "caption"])
+        self.assertEqual(partial["missing"], ["reel", "image", "caption"])
         self.assertIsNotNone(partial["carousel"])
 
         _, render_code = run_cli("render", "post-01")
@@ -497,7 +726,7 @@ class HandoffCliTest(HandoffProjectTest):
         self.assertEqual(code_before, 0, code_before)
         self.assertIn("post: post-01", summary_before)
         self.assertIn("state: drafts", summary_before)
-        self.assertIn("ready: no (missing reel, carousel, caption)", summary_before)
+        self.assertIn("ready: no (missing reel, carousel, image, caption)", summary_before)
 
         _, render_code = run_cli("render", "post-01")
         self.assertEqual(render_code, 0, render_code)
@@ -514,6 +743,7 @@ class HandoffCliTest(HandoffProjectTest):
         self.assertIn("reel.mp4", summary_after)
         self.assertIn("carousel: 4 slides", summary_after)
         self.assertIn("caption.txt", summary_after)
+        self.assertIn(f"image: {self.root / 'out/post-01/image.jpg'}", summary_after.splitlines())
 
         trial_dir = self.root / "examples" / "trial-post"
         trial_dir.mkdir(parents=True)
@@ -545,6 +775,7 @@ class HandoffCliTest(HandoffProjectTest):
         trial_data = json.loads(trial_raw)
         self.assertIsNone(trial_data["state"])
         self.assertTrue(trial_data["ready"])
+        self.assertEqual(trial_data["image"], {"file": str(trial_dir / "image.jpg")})
         self.assertEqual(trial_data["missing"], [])
 
         trial_text, trial_text_code = run_cli("handoff", "trial-post", "--example")
@@ -577,6 +808,7 @@ class HandoffCliTest(HandoffProjectTest):
             ext_data["reel"]["file"],
             str((custom_out / "scheda-ext/reel.mp4").resolve()),
         )
+        self.assertEqual(ext_data["image"], {"file": str(custom_out / "scheda-ext/image.jpg")})
 
     def test_handoff_approved_lists_sorted_approved_posts_and_empty_folder(self) -> None:
         empty_json, code_json = run_cli("handoff", "--approved", "--json")
@@ -609,9 +841,9 @@ class HandoffCliTest(HandoffProjectTest):
         self.assertEqual(items[0]["ready"], True)
         self.assertEqual(items[0]["missing"], [])
         self.assertEqual(items[1]["ready"], False)
-        self.assertEqual(items[1]["missing"], ["reel", "caption"])
+        self.assertEqual(items[1]["missing"], ["reel", "image", "caption"])
         self.assertEqual(items[2]["ready"], False)
-        self.assertEqual(items[2]["missing"], ["reel", "carousel", "caption"])
+        self.assertEqual(items[2]["missing"], ["reel", "carousel", "image", "caption"])
 
         summary, summary_code = run_cli("handoff", "--approved")
         self.assertEqual(summary_code, 0, summary_code)
@@ -620,9 +852,9 @@ class HandoffCliTest(HandoffProjectTest):
         self.assertTrue(lines[0].startswith("alpha-01:"), lines[0])
         self.assertIn("ready", lines[0])
         self.assertTrue(lines[1].startswith("beta-03:"), lines[1])
-        self.assertIn("reel, caption", lines[1])
+        self.assertIn("reel, image, caption", lines[1])
         self.assertTrue(lines[2].startswith("zeta-02:"), lines[2])
-        self.assertIn("reel, carousel, caption", lines[2])
+        self.assertIn("reel, carousel, image, caption", lines[2])
 
     def test_handoff_respects_page_formats_and_localized_state_folder_names(self) -> None:
         config_text = (self.root / "reelforge.toml").read_text()
@@ -645,15 +877,52 @@ class HandoffCliTest(HandoffProjectTest):
         [before] = json.loads(before_raw)
         self.assertEqual(before["state"], "approved")
         self.assertFalse(before["ready"])
-        self.assertEqual(before["missing"], ["carousel", "caption"])
+        self.assertEqual(before["missing"], ["image", "caption"])
+        self.assertIsNone(before["image"])
 
         out_dir = self.root / "out" / "scheda-img"
         out_dir.mkdir(parents=True)
         (out_dir / "post-1.jpg").write_bytes(b"jpg")
         (out_dir / "caption.txt").write_text("Caption.\n")
-        after = json.loads(run_cli("handoff", "scheda-img", "--json")[0])
-        self.assertTrue(after["ready"])
-        self.assertEqual(after["missing"], [])
+        # A carousel slide cannot satisfy the image requirement in either live command.
+        for args in (("scheda-img",), ("--approved",)):
+            with self.subTest(args=args):
+                raw, code = run_cli("handoff", *args, "--json")
+                self.assertEqual(code, 0, code)
+                payload = json.loads(raw)
+                item = payload[0] if args == ("--approved",) else payload
+                self.assertEqual(
+                    (item["ready"], item["missing"], item["image"]), (False, ["image"], None)
+                )
+                summary, code = run_cli("handoff", *args)
+                self.assertEqual(code, 0, code)
+                self.assertIn("missing image", summary)
+                self.assertNotIn("image:", summary)
+
+        # The standalone image satisfies image-only readiness with no carousel slides.
+        (out_dir / "post-1.jpg").unlink()
+        (out_dir / "image.jpg").write_bytes(b"standalone")
+        for args in (("scheda-img",), ("--approved",)):
+            with self.subTest(args=args):
+                raw, code = run_cli("handoff", *args, "--json")
+                self.assertEqual(code, 0, code)
+                payload = json.loads(raw)
+                item = payload[0] if args == ("--approved",) else payload
+                self.assertEqual(
+                    (item["ready"], item["missing"], item["image"]),
+                    (True, [], {"file": str(out_dir / "image.jpg")}),
+                )
+
+        # Requiring both formats must not let a standalone image substitute for slides.
+        (self.root / "reelforge.toml").write_text(
+            config_text.replace('formats = ["image"]', 'formats = ["image", "carousel"]')
+        )
+        cfg.project.cache_clear()
+        raw, code = run_cli("handoff", "scheda-img", "--json")
+        self.assertEqual(code, 0, code)
+        item = json.loads(raw)
+        self.assertFalse(item["ready"])
+        self.assertEqual(item["missing"], ["carousel"])
 
         # Reel-only page requires only reel.mp4 and caption.txt, never carousel slides.
         (self.root / "reelforge.toml").write_text(

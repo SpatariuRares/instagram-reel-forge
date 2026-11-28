@@ -81,6 +81,30 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("[texts] rules", skill)
 
 
+class PreparePostTest(unittest.TestCase):
+    def test_prepare_post_only_waits_for_a_reel_length_when_rendering_a_reel(self) -> None:
+        skill = (ROOT / "skills" / "prepare-post" / "SKILL.md").read_text()
+        length = skill.split("## 1. Length", 1)[1].split("## 2.", 1)[0]
+        self.assertRegex(length, r"(?s)If `page\.formats` includes `reel`.*ask.*wait")
+        self.assertRegex(length, r"If `page\.formats` omits `reel`, skip the question")
+        self.assertIn("a valid `reel_seconds`", length)
+
+    def test_prepare_post_documents_full_render_and_single_image_redo(self) -> None:
+        skill = (ROOT / "skills" / "prepare-post" / "SKILL.md").read_text()
+        self.assertIn('argument-hint: "<post id> [post type] [reel|carousel|image|caption]"', skill)
+        full_render = skill.split("## 6. Blocks and render", 1)[1].split("## 7.", 1)[0]
+        for term in (
+            "`reelforge render <id>`",
+            "`page.formats`",
+            "`image.jpg`",
+            "`handoff.json`",
+        ):
+            self.assertIn(term, full_render)
+        redo = skill.split("## 9. One piece only", 1)[1]
+        self.assertIn("`reelforge render <id> reel|carousel|image|caption`", redo)
+        self.assertIn("`handoff.json`", redo)
+
+
 def source(name: str) -> str:
     """The text of a skill (its SKILL.md and the files next to it) or of an agent."""
     agent = ROOT / "agents" / f"{name}.md"

@@ -22,7 +22,9 @@ class ExampleTest(unittest.TestCase):
     def run_render(self, *argv: str) -> list:
         calls = []
         with (
-            mock.patch.object(engine, "prepare", lambda *a: calls.append(("prepare", *a))),
+            mock.patch.object(
+                engine, "prepare", lambda *a, formats=(): calls.append(("prepare", *a, *formats))
+            ),
             mock.patch.object(engine, "render", lambda *a: calls.append(("render", *a))),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -58,16 +60,20 @@ class ExampleTest(unittest.TestCase):
 
     def test_one_part_renders_alone_and_the_caption_without_the_templates(self) -> None:
         cf = "00000000001"
-        self.assertEqual(
-            self.run_render("render", cf, "reel"),
-            [("prepare", cf, CONTENT, OUT), ("render", cf, CONTENT, OUT, ["reel"])],
-        )
-        for name in ("carousel", "carosello"):
-            with self.subTest(part=name):
-                self.assertEqual(
-                    self.run_render("render", cf, name)[-1],
-                    ("render", cf, CONTENT, OUT, ["carousel"]),
-                )
+        for piece, names in (
+            ("reel", ("reel",)),
+            ("carousel", ("carousel", "carosello")),
+            ("image", ("image", "immagine")),
+        ):
+            for name in names:
+                with self.subTest(part=name):
+                    self.assertEqual(
+                        self.run_render("render", cf, name),
+                        [
+                            ("prepare", cf, CONTENT, OUT, piece),
+                            ("render", cf, CONTENT, OUT, [piece]),
+                        ],
+                    )
         for name in ("caption", "didascalia"):
             with self.subTest(part=name):
                 self.assertEqual(
@@ -325,3 +331,12 @@ class HelpTest(unittest.TestCase):
         self.assertIn("handoff <post> [--json]", engine.USAGE)
         self.assertIn("handoff --approved [--json]", engine.USAGE)
         self.assertIn("report [checkpoint] [--json]", engine.USAGE)
+
+    def test_help_documents_configured_formats_and_the_single_image_render_piece(self) -> None:
+        printed, code = run_cli("--help")
+        self.assertEqual(code, 0, code)
+        self.assertRegex(printed, r"fill <name>.*page\.formats.*reel, carousel, image")
+        self.assertRegex(printed, r"render <name>.*page\.formats")
+        self.assertIn("render <name> reel|carousel|image|caption", printed)
+        self.assertIn("refresh handoff.json", printed)
+        self.assertIn("immagine = image", printed)

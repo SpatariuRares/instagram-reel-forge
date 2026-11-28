@@ -60,22 +60,28 @@ def outfit_of(post: dict) -> str | None:
     return presenter.base_outfit if presenter else None
 
 
-def slide_kinds(post: dict, model: Model) -> list[str]:
-    """Ordered carousel block names for `post`, returning empty for minimal stubbed dicts."""
+def slide_kinds(post: dict, model: Model, *, carousel_optional: bool = False) -> list[str]:
+    """Ordered carousel block names, empty when the optional carousel is unavailable."""
     try:
         return [slide["kind"] for slide in model.carousel(post)]
     except KeyError, IndexError:
         return []
+    except ValueError:
+        if not carousel_optional:
+            raise
+        return []
 
 
-def creative_summary(post: dict, model: Model | None = None) -> dict:
+def creative_summary(
+    post: dict, model: Model | None = None, *, carousel_optional: bool = False
+) -> dict:
     """Model name, composed hook, outfit and slide kinds shared by Handoff and report."""
     resolved = model_of(post) if model is None else model
     return {
         "model": resolved.name,
         "hook": post.get("hook_text") or hook_text(str(post.get("hook") or "")),
         "outfit": outfit_of(post),
-        "slides": slide_kinds(post, resolved),
+        "slides": slide_kinds(post, resolved, carousel_optional=carousel_optional),
     }
 
 

@@ -16,16 +16,17 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # a new Speech Provider says which section the voice file needs
     facts <type> <id>       # facts.json of the post from the source of its type (post_types of
                             # reelforge.toml), among the drafts or in the folder of its state
-    sync                    # the preview of the models, with all the blocks: the example of each
-                            # model in <renders>/preview/<model>/
-    reference               # rewrites folders.reference, the copy of the example projects the
-                            # reference test compares them with
+    sync                    # preview each model's example in the configured formats, in
+                            # <renders>/preview/<model>/
+    reference               # rewrite folders.reference with example projects for page.formats
     check <name>            # the rules on copy.json and facts.json, without composing, then any
                             # project checks declared in [checks] of reelforge.toml
-    fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
-    render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg,
-                            # caption.txt and handoff.json; audio at social level, stops if slow
-    render <name> reel|carousel|caption  # only that piece
+    fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)
+    render <name>           # fill, check and render page.formats (reel.mp4, post-N.jpg, image.jpg);
+                            # always write caption.txt and handoff.json
+                            # reel audio at social level; stops if the reel is slow
+    render <name> reel|carousel|image|caption  # only that piece, even when not configured;
+                            # refresh handoff.json; immagine = image in this position
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just
                             # moves)
@@ -54,7 +55,8 @@ with `--content=<dir>` and `--out=<dir>` the chosen content and renders in place
 
 The names of the first release still work as aliases: riferimento (reference), livello
 (loudness), illustrazione (illustration), immagine (image, with the kinds fogli, meme and
-illustrazioni), espressioni (expressions), render parts carosello and didascalia, and --esempio.
+illustrazioni), espressioni (expressions), render parts carosello, immagine and didascalia,
+and --esempio.
 """
 
 import json
@@ -179,9 +181,10 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             print(out / cf)
         case ["render", cf, part] if part in PARTS:
             # The caption comes from copy.json and facts.json: no projects to compose.
-            if PARTS[part] != CAPTION:
-                prepare(cf, content, out)
-            render(cf, content, out, [PARTS[part]])
+            piece = PARTS[part]
+            if piece != CAPTION:
+                prepare(cf, content, out, formats=(piece,))
+            render(cf, content, out, [piece])
             print(out / cf)
         case ["approve", name]:
             _state(states.approve, name, content)
