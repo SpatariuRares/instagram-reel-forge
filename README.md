@@ -783,3 +783,11 @@ are content and are not read.
 Branches and releases: work from `develop`, `main` only for releases, each with an annotated `v*`
 tag. Commits follow Conventional Commits, in English. The CI (`.github/workflows/ci.yml`) runs on
 pull requests and by hand.
+
+## License
+
+ReelForge-owned code and documentation are available under the [MIT License](LICENSE).
+Bundled third-party assets retain their own terms: the example fonts use the
+[SIL Open Font License](examples/brand/fonts/OFL-inter.txt)
+([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)), and the sound effects
+have separate [credits and license information](src/reelforge/assets/audio/sfx/CREDITS.md).
