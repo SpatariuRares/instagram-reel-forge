@@ -63,8 +63,10 @@ class EnglishPostTest(unittest.TestCase):
             sorted(self.pages),
             [
                 "scheda/carousel/index.html",
+                "scheda/image/index.html",
                 "scheda/reel/index.html",
                 "spiegazione/carousel/index.html",
+                "spiegazione/image/index.html",
                 "spiegazione/reel/index.html",
             ],
         )

@@ -298,8 +298,8 @@ reelforge init --language en --name "My Page" --formats reel,carousel \
 reelforge info                     # the resolved project
 reelforge facts explainer <id>     # facts.json among the drafts, from the source of the type
 # write copy.json next to it (the skills of the plugin do it), then
-reelforge fill <id>                # the HyperFrames projects
-reelforge render <id>              # the MP4, the slides and the caption
+reelforge fill <id>                # the HyperFrames projects for the configured formats
+reelforge render <id>              # the configured media, caption and Handoff
 ```
 
 To try the engine with nothing else, `--brand-from <engine>/examples/brand` copies the example
@@ -317,11 +317,11 @@ reelforge info [--json]       # the resolved project, for people or for skills
 reelforge provider            # each kind of work with its Provider and the known ones
 reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
-reelforge fill <post>         # the projects of the Renderer in <renders>/<post>/
-reelforge render <post>       # then reel.mp4, post-N.jpg, caption.txt and handoff.json
-reelforge render <post> reel|carousel|image|caption  # only that piece
-reelforge sync                # the preview of the models from their examples, <renders>/preview/
-reelforge reference           # rewrites the reference of the example projects
+reelforge fill <post>         # projects for page.formats in <renders>/<post>/
+reelforge render <post>       # configured media, plus caption.txt and handoff.json
+reelforge render <post> reel|carousel|image|caption  # only that piece, even when not configured
+reelforge sync                # preview examples in the configured formats, <renders>/preview/
+reelforge reference           # rewrite the reference examples in the configured formats
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
@@ -342,6 +342,10 @@ The command names of the first release still work as aliases: `riferimento` (ref
 `meme`, `illustrazioni`), `espressioni` (expressions), the render pieces `carosello`, `immagine` and
 `didascalia`, and the option `--esempio` (`--example`).
 
+Full renders produce only the media selected by `page.formats`: `reel.mp4` for `reel`,
+`post-N.jpg` slides for `carousel`, and `image.jpg` for `image`. Caption and Handoff are always
+written; media from previous renders of other formats stays in place.
+
 `reelforge render <post> image` writes one 1080×1350 JPEG, `<renders>/<post>/image.jpg`, without
 carousel navigation or changes to the existing reel, slides, or caption.
 
@@ -356,10 +360,11 @@ A post with a voiceover (`voice.wav` and `timings.json` in `voices/` of its fold
 the script per scene, in order, each scene lasting from the start of its block to the start of the
 next, the last voiced one until the voiceover ends; the scenes after it (for example the closing)
 keep the length of their block. The voiceover plays on its own track at full volume, the music
-lower under it. `fill` and `render` stop before writing anything if only one of the two files is
-there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timings.json` without
-the `start` of each block, or starts that would give a scene of no length) or if the script has
-more blocks than the reel scenes. Without the two files the reel is the same as before.
+lower under it. Only commands preparing a reel look for Voiceover or generate reel music.
+When preparing a reel, `fill` and `render` stop before writing anything if only one of the two
+files is there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timings.json`
+without the `start` of each block, or starts that would give a scene of no length) or if the
+script has more blocks than the reel scenes. Without the two files the reel is the same as before.
 
 ### Inbound insights contract (`insights.json`)
 

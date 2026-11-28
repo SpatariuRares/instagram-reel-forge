@@ -35,22 +35,11 @@ def pack_with_model(root: Path, model: str) -> Path:
     return pack
 
 
-class ImageRenderer(FakeRenderer):
-    def image(self, project: Path, post: dict, plan: compose.ImagePlan) -> None:
-        self.calls.append(("image", project, plan))
-
-    def snapshot(self, project: Path, plan: compose.ImagePlan) -> Path:
-        self.calls.append(("snapshot", project, plan))
-        captured = project / "captured.jpg"
-        captured.write_bytes(b"single frame")
-        return captured
-
-
 class ImageCommandTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        ImageRenderer.calls = []
-        self.enterContext(mock.patch.dict(renderer.ADAPTERS, {"hyperframes": ImageRenderer}))
+        FakeRenderer.calls = []
+        self.enterContext(mock.patch.dict(renderer.ADAPTERS, {"hyperframes": FakeRenderer}))
         self.enterContext(
             mock.patch("subprocess.run", side_effect=AssertionError("external binary"))
         )
@@ -72,7 +61,7 @@ class ImageCommandTest(unittest.TestCase):
             with self.subTest(name):
                 _, code = self.render(name)
                 self.assertEqual(code, 0)
-                self.assertEqual(ImageRenderer.calls[-1][2].slide, {"kind": "copertina"})
+                self.assertEqual(FakeRenderer.calls[-1][2].slide, {"kind": "copertina"})
                 self.assertEqual(
                     (self.root / "out" / name / "image.jpg").read_bytes(), b"single frame"
                 )
@@ -89,7 +78,7 @@ class ImageCommandTest(unittest.TestCase):
                 with mock.patch.object(brand, "current", return_value=pack):
                     _, code = self.render("faro")
                 self.assertEqual(code, 0)
-                self.assertEqual(ImageRenderer.calls[-1][2].slide, {"kind": expected})
+                self.assertEqual(FakeRenderer.calls[-1][2].slide, {"kind": expected})
                 self.assertEqual((self.root / "out/faro/image.jpg").read_bytes(), b"single frame")
 
     def test_a_model_without_an_image_or_a_carousel_slide_stops_without_output(self) -> None:
@@ -103,7 +92,7 @@ class ImageCommandTest(unittest.TestCase):
         self.assertEqual(
             (printed, code), ("", "vetrina: the model does not produce a slide for image")
         )
-        self.assertEqual(ImageRenderer.calls, [])
+        self.assertEqual(FakeRenderer.calls, [])
         self.assertFalse((self.root / "out/faro").exists())
 
     def test_rendering_carousel_still_replaces_old_slides_but_keeps_the_image(self) -> None:
@@ -114,8 +103,7 @@ class ImageCommandTest(unittest.TestCase):
         folder.mkdir(parents=True)
         (folder / "post-9.jpg").write_bytes(b"old slide")
         (folder / "image.jpg").write_bytes(b"standalone")
-        with mock.patch("reelforge.render.music"):
-            _, code = self.render("lunedi", "carousel")
+        _, code = self.render("lunedi", "carousel")
         self.assertEqual(code, 0)
         self.assertEqual((folder / "post-1.jpg").read_text(), "slide 1")
         self.assertFalse((folder / "post-9.jpg").exists())
@@ -135,7 +123,7 @@ class ImageCommandTest(unittest.TestCase):
                     (folder / name).write_bytes(data)
                 (folder / "handoff.json").write_text("{}")
                 (folder / "image.jpg").write_bytes(b"previous frame")
-                ImageRenderer.calls = []
+                FakeRenderer.calls = []
                 with mock.patch.object(paths, "EXAMPLES", examples):
                     printed, code = run_cli("render", "lunedi", piece, "--example")
 
@@ -149,7 +137,7 @@ class ImageCommandTest(unittest.TestCase):
                     seconds=1,
                 )
                 self.assertEqual(
-                    ImageRenderer.calls,
+                    FakeRenderer.calls,
                     [
                         ("image", project, expected),
                         ("check", project, "lunedi/image"),

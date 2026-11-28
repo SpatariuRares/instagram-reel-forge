@@ -16,16 +16,16 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # a new Speech Provider says which section the voice file needs
     facts <type> <id>       # facts.json of the post from the source of its type (post_types of
                             # reelforge.toml), among the drafts or in the folder of its state
-    sync                    # the preview of the models, with all the blocks: the example of each
-                            # model in <renders>/preview/<model>/
-    reference               # rewrites folders.reference, the copy of the example projects the
-                            # reference test compares them with
+    sync                    # preview each model's example in the configured formats, in
+                            # <renders>/preview/<model>/
+    reference               # rewrite folders.reference with example projects for page.formats
     check <name>            # the rules on copy.json and facts.json, without composing, then any
                             # project checks declared in [checks] of reelforge.toml
-    fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
-    render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg,
-                            # caption.txt and handoff.json; audio at social level, stops if slow
-    render <name> reel|carousel|image|caption  # only that piece
+    fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)
+    render <name>           # fill, check and render the configured formats (reel.mp4, post-N.jpg,
+                            # image.jpg); always write caption.txt and handoff.json
+                            # reel audio at social level; stops if the reel is slow
+    render <name> reel|carousel|image|caption  # only that piece, even when not configured
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just
                             # moves)
@@ -87,7 +87,7 @@ from .facts import FactsError
 from .facts import write as write_facts
 from .models import all_models
 from .reference import write as write_reference
-from .render import CAPTION, IMAGE, PARTS, prepare, preview, render
+from .render import CAPTION, PARTS, prepare, preview, render
 
 USAGE = __doc__
 # The help options, as the first argument or right after the command: the help of the command
@@ -181,10 +181,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
         case ["render", cf, part] if part in PARTS:
             # The caption comes from copy.json and facts.json: no projects to compose.
             piece = PARTS[part]
-            if piece == IMAGE:
-                prepare(cf, content, out, formats=(IMAGE,))
-            elif piece != CAPTION:
-                prepare(cf, content, out)
+            if piece != CAPTION:
+                prepare(cf, content, out, formats=(piece,))
             render(cf, content, out, [piece])
             print(out / cf)
         case ["approve", name]:

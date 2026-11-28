@@ -87,7 +87,7 @@ def write(target: Path | None = None) -> Path:
 
 
 def generate(out: Path) -> Path:
-    """The projects of the example posts in out/<model>/<format>/, like `reelforge sync`, but
+    """The projects of the example posts in the configured formats, like `reelforge sync`, but
     with stand-in fonts and without the music (it depends on tracks downloaded by hand and on
     ffmpeg; the length of the reel stays in index.html)."""
     with stand_ins(out / ".font"), redirect_stdout(io.StringIO()):

@@ -29,7 +29,11 @@ class ReferenceTest(unittest.TestCase):
     def test_the_reference_is_kept_in_the_folder_of_the_renderer(self) -> None:
         folder = reference.folder()
         self.assertEqual(folder.name, renderer.current().name)
-        self.assertTrue((folder / "spiegazione/reel/index.html").is_file())
+        for model in ("scheda", "spiegazione"):
+            projects = {path.name for path in (folder / model).iterdir()}
+            self.assertEqual(projects, {"carousel", "reel", "image"})
+            for format in projects:
+                self.assertTrue((folder / model / format / "index.html").is_file())
         self.assertTrue((folder / reference.BINARIES).is_file())
 
     def test_the_preview_projects_match_the_reference(self) -> None:

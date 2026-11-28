@@ -12,7 +12,7 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
 
-from . import brand, compose, handoff, loudness, motion, paths, renderer, voiceover
+from . import brand, compose, config, handoff, loudness, motion, paths, renderer, voiceover
 from .assets import music, sync
 from .content import composed
 from .models import Model, all_models, model_of
@@ -49,13 +49,15 @@ def prepare(
     content: Path | None = None,
     out: Path | None = None,
     *,
-    formats: Collection[str] = (CAROUSEL, REEL),
+    formats: Collection[str] | None = None,
 ) -> None:
-    """Prepare the selected formats in out/<cf>/<format>/: the blocks the model picks, with the
-    composed texts. A trial post reads and writes everything in examples/<name>/. Without
-    folders, use the project's (reelforge.toml). The Renderer writes each project from its Scene
-    Plan, after the assets of the post are in it."""
+    """Prepare the selected formats in out/<cf>/<format>/, defaulting to page.formats.
+    A trial post reads and writes everything in examples/<name>/. Without folders, use the
+    project's (reelforge.toml). The Renderer writes each project from its Scene Plan, after
+    the assets of the post are in it."""
     content, out = _folders(content, out)
+    if formats is None:
+        formats = config.project().formats
     post = composed(cf, content)
     model = model_of(post)
     scenes = model.reel(post) if REEL in formats else []
@@ -120,8 +122,8 @@ def examples_of(model: Model) -> Path:
 
 
 def preview() -> None:
-    """The preview of the models: one example post per model, with all the blocks of the
-    catalog, in the two formats in out/preview/<model>/, to open with `npx hyperframes preview`."""
+    """Build one example per model in out/preview/<model>/ in the configured formats,
+    to open with `npx hyperframes preview`."""
     for model in all_models():
         prepare(model.name, examples_of(model), paths.OUT / PREVIEW_FOLDER)
 
@@ -137,11 +139,13 @@ def render(
     cf: str,
     content: Path | None = None,
     out: Path | None = None,
-    parts: Collection[str] = (CAROUSEL, REEL, CAPTION),
+    parts: Collection[str] | None = None,
 ) -> None:
-    """Render the pieces in `parts`: the reel as MP4, the slides or image as JPEG, and the caption.
-    The other files of the previous render stay."""
+    """Render the requested pieces, defaulting to page.formats plus the caption, and refresh
+    Handoff. Files from other pieces of the previous render stay."""
     content, out = _folders(content, out)
+    if parts is None:
+        parts = (*config.project().formats, CAPTION)
     folder = out / cf
     post = composed(cf, content)
     for format in (f for f in (CAROUSEL, REEL, IMAGE) if f in parts):

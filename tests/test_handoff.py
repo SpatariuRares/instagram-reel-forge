@@ -7,17 +7,29 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from reelforge import brand, brand_texts, compose, models, render, renderer
+from reelforge import (
+    brand,
+    brand_texts,
+    compose,
+    config,
+    hyperframes,
+    models,
+    reference,
+    render,
+    renderer,
+)
 from reelforge.loudness import Loudness
 
 from .examples import run_cli, work_in, write_post
+from .test_meme import COPY as MEME_COPY
+from .test_meme import write_meme
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_BRAND = ROOT / "tests" / "fixture" / "brand"
 
 
 class FakeRenderer:
-    """Fake Renderer creating `reel.mp4` and `shot-N.jpg` slides without external binaries."""
+    """Fake Renderer creating a video and JPEG stills without external binaries."""
 
     name = "fake"
 
@@ -26,6 +38,14 @@ class FakeRenderer:
 
     def reel(self, project: Path, post: dict, plan: compose.ReelPlan) -> None:
         pass
+
+    def image(self, project: Path, post: dict, plan: compose.ImagePlan) -> None:
+        pass
+
+    def snapshot(self, project: Path, plan: compose.ImagePlan) -> Path:
+        image = project / "shot.jpg"
+        image.write_bytes(b"standalone image")
+        return image
 
     def check(self, project: Path, label: str) -> None:
         pass
@@ -77,7 +97,12 @@ class HandoffProjectTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def write_config(self, language: str = "en", page_type: str = "educational") -> None:
+    def write_config(
+        self,
+        language: str = "en",
+        page_type: str = "educational",
+        formats: tuple[str, ...] | None = ("reel", "carousel", "image"),
+    ) -> None:
         (self.root / "reelforge.toml").write_text(
             "\n".join(
                 [
@@ -86,6 +111,7 @@ class HandoffProjectTest(unittest.TestCase):
                     'renders = "out"',
                     'examples = "examples"',
                     'brand = "brand"',
+                    'reference = "reference"',
                     "",
                     "[states]",
                     'drafts = "drafts"',
@@ -95,11 +121,12 @@ class HandoffProjectTest(unittest.TestCase):
                     "[page]",
                     f'type = "{page_type}"',
                     f'language = "{language}"',
-                    'formats = ["reel", "carousel", "image"]',
+                    *([f"formats = {json.dumps(formats)}"] if formats is not None else []),
                     "",
                 ]
             )
         )
+        config.project.cache_clear()
 
     def write_explainer(
         self, post_id: str, slide_count: int = 8, *, with_pose: bool = True, **overrides: object
@@ -128,6 +155,124 @@ class HandoffProjectTest(unittest.TestCase):
         }
         (folder / "copy.json").write_text(json.dumps(copy, ensure_ascii=False))
         return folder
+
+
+class ConfiguredFormatsTest(HandoffProjectTest):
+    def test_fill_and_render_build_only_the_configured_formats_or_preset_defaults(self) -> None:
+        write_meme(self.root / "content/drafts", MEME_COPY)
+        for index, (page_type, configured, expected) in enumerate(
+            (
+                ("educational", ("image",), {"image"}),
+                ("meme", None, {"image", "reel"}),
+                ("educational", ("reel",), {"reel"}),
+                ("educational", None, {"reel", "carousel"}),
+                ("promotional", None, {"reel", "carousel"}),
+                ("educational", ("reel", "carousel", "image"), {"reel", "carousel", "image"}),
+                ("educational", ("carousel",), {"carousel"}),
+            )
+        ):
+            with self.subTest(page_type=page_type, configured=configured):
+                post = "lunedi" if page_type == "meme" else f"post-{index:02}"
+                if post != "lunedi":
+                    source = self.write_explainer(post)
+                    if "reel" not in expected:
+                        (source / "voices").mkdir()
+                        (source / "voices/voice.wav").write_bytes(b"missing timings")
+                self.write_config(page_type=page_type, formats=configured)
+                media = {"caption.txt", "handoff.json"}
+                if "reel" in expected:
+                    media.add("reel.mp4")
+                if "image" in expected:
+                    media.add("image.jpg")
+                if "carousel" in expected:
+                    media.update(f"post-{n}.jpg" for n in range(1, 11))
+                for command in ("fill", "render"):
+                    with self.subTest(command=command):
+                        out = self.root / f"{command}-{index}"
+                        output = out / post
+                        with mock.patch.object(render, "music") as music:
+                            printed, code = run_cli(
+                                command, post, f"--content={self.root / 'content'}", f"--out={out}"
+                            )
+                            self.assertEqual(code, 0, code)
+                            self.assertEqual(music.call_count, int("reel" in expected))
+                        lines = [str(output / f) for f in expected]
+                        contents = expected.copy()
+                        if command == "render":
+                            lines.append(str(output))
+                            contents |= media
+                            saved = json.loads((output / "handoff.json").read_text())
+                            self.assertEqual((saved["post"], saved["handoff_version"]), (post, 1))
+                        self.assertCountEqual(printed.splitlines(), lines)
+                        self.assertEqual({path.name for path in output.iterdir()}, contents)
+                        self.assertFalse((self.root / "out" / post).exists())
+
+    def test_sync_and_reference_build_each_example_in_the_configured_formats_only(self) -> None:
+        self.write_config(formats=("image",))
+        facts = self.brand_dir / "esempi/scheda/facts.json"
+        facts.write_text(facts.read_text().replace("tests/fixture/brand/", "brand/"))
+        examples = ("scheda", "spiegazione")
+        for command, target in (("sync", "out/preview"), ("reference", "reference")):
+            with (
+                self.subTest(command=command),
+                mock.patch.dict(renderer.ADAPTERS, {"hyperframes": hyperframes.HyperFrames}),
+            ):
+                parent = self.root / target
+                printed, code = run_cli(command)
+                self.assertEqual(code, 0, code)
+                if command == "sync":
+                    self.assertCountEqual(
+                        printed.splitlines(), [str(parent / model / "image") for model in examples]
+                    )
+                else:
+                    self.assertEqual(printed, f"{parent}\n")
+                    self.assertEqual(reference.differences(), [])
+
+                for model in examples:
+                    folder = parent / model
+                    self.assertEqual({path.name for path in folder.iterdir()}, {"image"})
+                    self.assertTrue((folder / "image/index.html").is_file())
+
+    def test_partial_render_honors_explicit_pieces_even_when_not_configured(self) -> None:
+        for index, (arg, format, configured, file) in enumerate(
+            (
+                ("reel", "reel", ("image",), "reel.mp4"),
+                ("carousel", "carousel", ("reel",), "post-1.jpg"),
+                ("carosello", "carousel", ("reel",), "post-1.jpg"),
+                ("image", "image", ("reel",), "image.jpg"),
+                ("immagine", "image", ("reel",), "image.jpg"),
+                ("didascalia", None, ("reel",), "caption.txt"),
+            )
+        ):
+            with self.subTest(arg):
+                self.write_config(formats=configured)
+                post = f"post-{index:02}"
+                copy = self.write_explainer(post)
+                examples = self.root / "examples"
+                example = examples / post
+                copy.rename(example)
+                if format != "reel":
+                    (example / "voices").mkdir()
+                    (example / "voices/voice.wav").write_bytes(b"missing timings")
+                (example / "handoff.json").write_text("{}")
+
+                with mock.patch.object(render, "music") as music:
+                    printed, code = run_cli("render", post, arg, "--example")
+                    self.assertEqual(code, 0, code)
+                    expected_lines = [str(example / format)] if format else []
+                    self.assertEqual(printed.splitlines(), [*expected_lines, str(example)])
+                    self.assertEqual(music.call_count, int(format == "reel"))
+
+                expected_folders = {"voices"} if format != "reel" else set()
+                if format:
+                    expected_folders.add(format)
+                self.assertEqual(
+                    {path.name for path in example.iterdir() if path.is_dir()}, expected_folders
+                )
+                self.assertTrue((example / file).is_file())
+                payload = json.loads((example / "handoff.json").read_text())
+                self.assertEqual(payload["post"], post)
+                self.assertFalse((self.root / "out" / post).exists())
 
 
 class FullRenderHandoffTest(HandoffProjectTest):

@@ -29,6 +29,16 @@ class FakeRenderer:
         self.calls.append(("reel", project, plan))
         (project / "fake.txt").write_text(f"{plan.seconds:g} seconds\n")
 
+    def image(self, project: Path, post: dict, plan: compose.ImagePlan) -> None:
+        self.calls.append(("image", project, plan))
+        (project / "fake.txt").write_text(f"{plan.block}\n")
+
+    def snapshot(self, project: Path, plan: compose.ImagePlan) -> Path:
+        self.calls.append(("snapshot", project, plan))
+        captured = project / "captured.jpg"
+        captured.write_bytes(b"single frame")
+        return captured
+
     def check(self, project: Path, label: str) -> None:
         self.calls.append(("check", project, label))
 
@@ -71,7 +81,7 @@ class FakeRendererTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             render.prepare(EXAMPLE, self.content, self.out)
 
-    def test_fill_hands_the_renderer_the_scene_plans_of_the_two_formats(self) -> None:
+    def test_fill_hands_the_renderer_the_scene_plans_for_the_configured_formats(self) -> None:
         self.fill()
         post = render.composed(EXAMPLE, self.content)
         model = models.model_of(post)
@@ -81,16 +91,22 @@ class FakeRendererTest(unittest.TestCase):
             [
                 ("carousel", folder / "carousel", compose.carousel_plan(model.carousel(post))),
                 ("reel", folder / "reel", compose.reel_plan(post, model.reel(post))),
+                (
+                    "image",
+                    folder / "image",
+                    compose.ImagePlan({"kind": "copertina"}, "copertina", 1),
+                ),
             ],
         )
         # The projects hold what the Renderer wrote, and nothing of HyperFrames.
         self.assertEqual((folder / "carousel/fake.txt").read_text(), "7 slides\n")
         self.assertEqual((folder / "reel/fake.txt").read_text(), "26 seconds\n")
-        for format in ("carousel", "reel"):
+        self.assertEqual((folder / "image/fake.txt").read_text(), "copertina\n")
+        for format in ("carousel", "reel", "image"):
             for name in ("index.html", "hyperframes.json", "package.json"):
                 self.assertFalse((folder / format / name).exists(), f"{format}/{name}")
 
-    def test_render_checks_both_projects_and_gets_the_video_and_the_slides_back(self) -> None:
+    def test_render_checks_configured_projects_and_gets_the_media_back(self) -> None:
         self.fill()
         folder = self.out / EXAMPLE
         # A slide of a previous, longer render.
@@ -115,16 +131,19 @@ class FakeRendererTest(unittest.TestCase):
             [
                 ("check", folder / "carousel"),
                 ("check", folder / "reel"),
+                ("check", folder / "image"),
                 ("video", folder / "reel"),
                 ("slides", folder / "carousel"),
+                ("snapshot", folder / "image"),
             ],
         )
         # The level is checked on the video the Renderer made, where the Engine asked for it.
-        self.assertEqual(FakeRenderer.calls[2][2], folder / "reel.mp4")
+        self.assertEqual(FakeRenderer.calls[3][2], folder / "reel.mp4")
         self.assertEqual(normalized, [folder / "reel.mp4"])
         # The slides the Renderer took, in order, become post-N.jpg; the old ones go.
         slides = sorted(folder.glob("post-*.jpg"), key=lambda p: int(p.stem.split("-")[1]))
         self.assertEqual([p.read_text() for p in slides], [f"slide {n}" for n in range(1, 8)])
+        self.assertEqual((folder / "image.jpg").read_bytes(), b"single frame")
         self.assertEqual((folder / "caption.txt").read_text()[-1], "\n")
 
 
