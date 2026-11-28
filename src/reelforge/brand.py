@@ -9,9 +9,12 @@ and page stay aligned. If the file or a field is missing the engine stops with `
 
     [style]
     tokens = "brand/tokens.css"          # the CSS variables of colours and texts
-    sfx = "brand/audio/sfx"              # optional: the effects the blocks play
-                                         # (without, the engine ones, reelforge/assets/audio/sfx)
-    music = "brand/audio/music"          # optional: the tracks of the reel
+    sfx = "brand/audio/sfx"              # optional: project effects, no engine fallback
+    music = "brand/audio/music"          # optional: project MP3 tracks of the reel
+
+    [style.sfx_roles]                    # optional, filenames relative to style.sfx
+    sticker = "my-chime.wav"             # built-in roles: sticker, name, pose, cut
+    cut = "my-transition.wav"            # absent roles produce no sound
 
     [style.fonts.display]                # the titles; [style.fonts.body] for the text
     family = "Mona Sans Variable"
@@ -87,10 +90,6 @@ from types import MappingProxyType
 from . import config
 from .config import ConfigError
 from .facts import CORE, FIELD_TYPES
-from .paths import ASSETS
-
-# The sound effects of the engine, for a brand pack that does not declare its own (`style.sfx`).
-ENGINE_SFX = ASSETS / "audio/sfx"
 
 FILE = config.BRAND_FILE
 # The two fonts of the models: the titles (`.display`) and the text.
@@ -172,7 +171,7 @@ class Brand:
     mark: Path
     tokens: Path
     fonts: tuple[Font, ...]
-    sfx: Path
+    sfx: Path | None
     music: Path | None = None
     presenter: Presenter | None = None
     # The blocks and the models of the brand pack: their folders, the model of a post that
@@ -189,6 +188,7 @@ class Brand:
     facts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     # The project files the skills read ([knowledge]), by key, resolved from the project root.
     knowledge: Mapping[str, Path] = field(default_factory=lambda: MappingProxyType({}))
+    sfx_roles: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
     @property
     def header(self) -> str:
@@ -282,8 +282,11 @@ def load(folder: Path, root: Path) -> Brand:
         mark=path(("identity",), "mark", "the logo, an SVG"),
         tokens=path(("style",), "tokens", "the file of the CSS tokens"),
         fonts=fonts,
-        sfx=optional_folder(("style",), "sfx") or ENGINE_SFX,
+        sfx=optional_folder(("style",), "sfx"),
         music=optional_folder(("style",), "music"),
+        sfx_roles=_sfx_roles(
+            file, (table("style") or {}).get("sfx_roles", {}), optional_folder(("style",), "sfx")
+        ),
         presenter=_presenter(file, table("presenter"), root),
         blocks=folder_of("blocks"),
         models=folder_of("models"),
@@ -397,3 +400,24 @@ def current() -> Brand:
     """The brand pack of the project of the current folder, read once per process."""
     project = config.project()
     return load(project.brand, project.root)
+
+
+def _sfx_roles(file: Path, data: object, folder: Path | None) -> Mapping[str, str]:
+    """Optional effect roles name project files relative to style.sfx, never engine assets."""
+    if not isinstance(data, dict):
+        raise BrandError(f"{file}: style.sfx_roles must be a table of role = file")
+    found = {}
+    for role, value in data.items():
+        if not isinstance(value, str) or not value.strip():
+            raise BrandError(f"{file}: style.sfx_roles.{role} must name a file in style.sfx")
+        path = Path(value)
+        if (
+            folder is None
+            or path.is_absolute()
+            or not (folder / path).resolve().is_relative_to(folder.resolve())
+        ):
+            raise BrandError(f"{file}: style.sfx_roles.{role} must name a file in style.sfx")
+        if not (folder / path).is_file():
+            raise BrandError(f"{file}: style.sfx_roles.{role}: missing file {folder / path}")
+        found[role] = path.as_posix()
+    return MappingProxyType(found)

@@ -8,8 +8,7 @@ mark = "tests/fixture/brand/marchio.svg"
 
 [style]
 tokens = "tests/fixture/brand/tokens.css"
-# Without `sfx`: the engine sound effects (reelforge/assets/audio/sfx/). Without `music`: the reel
-# stays silent.
+# Audio is optional and project-supplied; no effects or music are configured here.
 
 [style.fonts.display]
 family = "Forgia Display"

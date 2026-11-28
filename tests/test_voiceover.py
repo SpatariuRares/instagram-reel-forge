@@ -88,7 +88,9 @@ class VoiceoverTest(unittest.TestCase):
         """`fill` of the post, with the music stubbed; the page of the reel."""
         self.music = []
         with (
-            mock.patch.object(render, "music", lambda *a: self.music.append(a[2])),
+            mock.patch.object(
+                render, "music", lambda *a: (self.music.append(a[2]), "assets/music.mp3")[1]
+            ),
             redirect_stdout(io.StringIO()),
         ):
             render.prepare("faro", self.content, self.out)

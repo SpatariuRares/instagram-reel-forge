@@ -51,6 +51,7 @@ class ReelLevelTest(unittest.TestCase):
 
         with (
             mock.patch.dict(renderer.ADAPTERS, {"hyperframes": NoVideo}),
+            mock.patch.object(render, "has_audio", lambda _: True),
             mock.patch.object(render.loudness, "silent", lambda _: silent),
             mock.patch.object(render.loudness, "measure", lambda _: measured),
             mock.patch.object(render.loudness, "normalize", normalize),

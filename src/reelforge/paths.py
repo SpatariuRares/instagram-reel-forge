@@ -17,8 +17,7 @@ FORMATS = PACKAGE / "formats"
 # One example post per engine model, with all the blocks: `reelforge sync` renders them in
 # out/preview/. Those of the brand pack models come with the brand pack (`[models].examples`).
 PREVIEW = PACKAGE / "examples"
-# The fixed sources of the engine blocks: the shared CSS (base.css) and the sound effects
-# (audio/sfx/, those of a brand pack that declares none of its own).
+# The shared CSS (base.css) of the engine blocks. Audio belongs to the project.
 ASSETS = PACKAGE / "assets"
 # The project folders, from reelforge.toml, read when needed (`paths.CONTENT`):
 # - BRAND, the brand pack (brand.toml, read by brand.py): name and logo, tokens, fonts, sounds and

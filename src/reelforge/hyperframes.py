@@ -265,15 +265,15 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
             .replace("--color-action", f"--color-{cut.colour}")
         )
     music_track = CUT_TRACK + 1 if plan.music_after_cuts else CUT_TRACK
-    music = Clip(plan.music, music_track, MUSIC_ID)
+    music = Clip(plan.music, music_track, MUSIC_ID) if plan.music else None
     clips = [
-        music,
+        *([music] if music else []),
         *(
             Clip(sound, *mixing(CATALOG[scene.block], sound))
             for scene in plan.scenes
             for sound in scene.sounds
         ),
-        *(Clip(cut.whoosh, CUT_TRACK, WHOOSH_ID) for cut in plan.cuts),
+        *(Clip(cut.whoosh, CUT_TRACK, WHOOSH_ID) for cut in plan.cuts if cut.whoosh),
     ]
     if plan.voiceover:
         tracks = [

@@ -88,6 +88,7 @@ class HandoffProjectTest(unittest.TestCase):
             self.addCleanup(cached.cache_clear)
         for patch in (
             mock.patch.dict(renderer.ADAPTERS, {"hyperframes": FakeRenderer}),
+            mock.patch.object(render, "has_audio", lambda _: True),
             mock.patch("subprocess.run", lambda *a, **k: self.fail(f"ran {a}")),
             mock.patch.object(render, "music", lambda *a: None),
             mock.patch.object(render.loudness, "silent", lambda _: False),

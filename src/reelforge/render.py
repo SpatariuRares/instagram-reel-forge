@@ -6,8 +6,10 @@ the stills. Level and motion checks on the MP4 stay here. Sync previews the mode
 
 import math
 import shutil
+import subprocess
 import sys
 from collections.abc import Collection
+from dataclasses import replace
 from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
@@ -107,8 +109,14 @@ def prepare(
         else:
             voiceover.place(project, spoken)
             plan = compose.reel_plan(post, slides, spoken)
+            source = music(project, cf, math.ceil(plan.seconds))
+            if source:
+                volume = compose.UNDER_VOICEOVER if spoken else compose.MUSIC.volume
+                plan = replace(
+                    plan,
+                    music=replace(compose.MUSIC, src=source, seconds=plan.seconds, volume=volume),
+                )
             project_renderer.reel(project, post, plan)
-            music(project, cf, math.ceil(plan.seconds))
         print(project)
 
 
@@ -172,9 +180,12 @@ def check(project: Path, label: str) -> None:
 def render_reel(project: Path, target: Path, label: str) -> None:
     """The reel as MP4, made by the Renderer and brought to the social level; stops if it stays
     off level or is slow. A silent reel (no music in the brand pack and no voiceover) keeps the
-    level of its sound effects: only its peak is checked."""
+    level of its project effects: only its peak is checked. Without an audio stream only the
+    motion check applies."""
     renderer.current().video(project, target)
-    if not voiceover.voiced(project) and loudness.silent(project / "assets/music.mp3"):
+    if not has_audio(target):
+        level = []
+    elif not voiceover.voiced(project) and loudness.silent(project / "assets/music.mp3"):
         level = loudness.problems(loudness.measure(target), music=False)
     else:
         level = loudness.problems(loudness.normalize(target))
@@ -183,6 +194,28 @@ def render_reel(project: Path, target: Path, label: str) -> None:
     slow = motion.problems(motion.motion(target))
     if slow:
         sys.exit(f"{label}: too slow (reelforge/motion.py)\n" + "\n".join(slow))
+
+
+def has_audio(target: Path) -> bool:
+    """A video without an audio stream needs no audio-level check; motion still applies."""
+    done = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
+            target,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return bool(done.stdout.strip())
 
 
 def slides(folder: Path, plan: compose.CarouselPlan) -> None:

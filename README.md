@@ -16,7 +16,7 @@ engine as a dependency at a tag.
 
 This CLI-only walkthrough needs no Claude Code, private brand assets, or AI-provider keys.
 It uses the bundled fonts, sourced sample facts and copy; no image generation or voiceover
-service is called. The resulting reel has sound effects, but no music or speech.
+service is called. The resulting reel is fully silent; audio is optional and project-supplied.
 
 **Prerequisites:** Python 3.14 or later, [uv](https://docs.astral.sh/uv/), Git,
 Node.js/npm (`npx`), and FFmpeg (`ffmpeg` and `ffprobe`) on PATH. Use a POSIX shell for the
@@ -442,14 +442,41 @@ The render with HyperFrames needs `npx`, `ffmpeg` and `ffprobe`. It runs the Hyp
 that the scripts of the format's `package.json` pin (`hyperframes@<version>`), never the latest,
 and stops if the pin is missing. The reel goes to the social level (-15 LUFS, peak at most
 -1 dBTP) and the render stops if it stays off; a silent reel (no music in the brand pack and no
-voiceover, only the sound effects) is not brought to a level, only its peak is checked.
+voiceover, only project sound effects) is not brought to a level, only its peak is checked.
+A reel with no audio stream skips audio checks, but still gets the motion check.
+
+### Optional project audio
+
+No effect or music is supplied by the Engine. To opt in, supply your own files in the Brand pack:
+
+```toml
+[style]
+# Merge these keys into your existing [style] table.
+sfx = "brand/effects"
+music = "brand/music" # optional directory of MP3 tracks long enough for the reel
+
+[style.sfx_roles]
+sticker = "my-chime.wav"
+name = "my-impact.wav"
+pose = "my-chime.wav"
+cut = "my-transition.wav"
+```
+
+Role filenames are relative to `style.sfx`; choose any filenames. Omit any role to skip its
+sound. An explicitly mapped missing file or invalid mapping stops with its configuration key.
+The Engine never downloads or generates replacement audio. Music selection keeps a deterministic
+rotation among project MP3 tracks long enough for the reel; without one, there is no music clip.
+Refilling removes previously staged effects, music and Voiceover when no longer configured.
+Custom blocks' existing `Sound(src=...)` sources remain literal project paths, not role names.
+They can opt into a project effect with `Sound(..., src="", role="sticker")`; roles are resolved
+before the provider-neutral Scene Plan reaches the Renderer.
 
 A post with a voiceover (`voice.wav` and `timings.json` in `voices/` of its folder, written by the
 `voice` skill; `[files]` of `speech_voice` may rename them) gets a reel aligned on it: one block of
 the script per scene, in order, each scene lasting from the start of its block to the start of the
 next, the last voiced one until the voiceover ends; the scenes after it (for example the closing)
 keep the length of their block. The voiceover plays on its own track at full volume, the music
-lower under it. Only commands preparing a reel look for Voiceover or generate reel music.
+lower under it. Only commands preparing a reel look for Voiceover or select project music.
 When preparing a reel, `fill` and `render` stop before writing anything if only one of the two
 files is there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timings.json`
 without the `start` of each block, or starts that would give a scene of no length) or if the
@@ -789,5 +816,4 @@ pull requests and by hand.
 ReelForge-owned code and documentation are available under the [MIT License](LICENSE).
 Bundled third-party assets retain their own terms: the example fonts use the
 [SIL Open Font License](examples/brand/fonts/OFL-inter.txt)
-([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)), and the sound effects
-have separate [credits and license information](src/reelforge/assets/audio/sfx/CREDITS.md).
+([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)). No audio files are bundled.

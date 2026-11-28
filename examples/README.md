@@ -18,7 +18,7 @@ facts and a post. `tests/test_init.py` runs the whole path on them, from an empt
   `--mark-fill` and `--mark-outline` variables of the formats);
 - `[style]`: the tokens (`tokens.css`, the CSS roles the engine blocks read) and the two fonts,
   Space Grotesk for the titles and Inter for the text, both under the SIL Open Font License
-  (`fonts/OFL-*.txt`); no sound effects of its own (the engine ones) and no music (a silent reel);
+  (`fonts/OFL-*.txt`); no effects, music or voiceover (a fully silent reel);
 - `[texts]`: the hashtags, the closing line of the captions, the emoji, the phrases to avoid and
   the voice file (`voice.md`, relative to the pack folder);
 - `[knowledge]`: the project files the skills read, here only `niche` (`knowledge/niche.md`).

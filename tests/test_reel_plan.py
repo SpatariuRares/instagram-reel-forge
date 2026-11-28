@@ -9,6 +9,8 @@ from reelforge import compose, models
 from reelforge.blocks import CATALOG, Sound
 from reelforge.voiceover import Voiceover
 
+from .examples import audio_brand
+
 # An explainer: the cover (3 s), a short point (4 s, the minimum), a long one (9 s, the maximum)
 # and the closing block of the test brand pack (3 s).
 SHORT = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
@@ -29,10 +31,15 @@ VOICEOVER = Voiceover(Path("voice.wav"), 9.8, (0, 2.5, 6.25))
 
 
 def plan(voiceover=None) -> compose.ReelPlan:
-    return compose.reel_plan(POST, models.model_of(POST).reel(POST), voiceover)
+    return compose.reel_plan(
+        POST, models.model_of(POST).reel(POST), voiceover, music="assets/my-music.mp3"
+    )
 
 
 class ReelPlanTest(unittest.TestCase):
+    def setUp(self) -> None:
+        audio_brand(self)
+
     def test_each_scene_lasts_as_its_block_says_one_after_the_other(self) -> None:
         reel = plan()
         self.assertEqual(
@@ -70,7 +77,7 @@ class ReelPlanTest(unittest.TestCase):
         )
         whoosh = reel.cuts[0].whoosh
         self.assertEqual(
-            (whoosh.src, whoosh.seconds, whoosh.volume), ("assets/sfx/whoosh-short.mp3", 0.57, 0.8)
+            (whoosh.src, whoosh.seconds, whoosh.volume), ("assets/sfx/swish.wav", 0.57, 0.8)
         )
         voiced = plan(VOICEOVER)
         self.assertEqual([cut.start for cut in voiced.cuts], [2.25, 6, 9.55])
@@ -79,7 +86,7 @@ class ReelPlanTest(unittest.TestCase):
         music = plan().music
         # From the start, alone, fading in and out.
         self.assertEqual(
-            (music.src, music.at, music.seconds, music.volume), ("assets/music.mp3", 0, 19, 0.8)
+            (music.src, music.at, music.seconds, music.volume), ("assets/my-music.mp3", 0, 19, 0.8)
         )
         self.assertEqual((music.fade_in, music.fade_out), (0.2, 1.2))
         music = plan(VOICEOVER).music
@@ -99,7 +106,7 @@ class ReelPlanTest(unittest.TestCase):
         [sticker] = reel.scenes[0].sounds
         self.assertEqual(
             (sticker.id, sticker.src, sticker.at, sticker.seconds, sticker.volume),
-            ("sfx-sticker", "assets/sfx/pop.mp3", 2.2, 0.72, 0.7),
+            ("sfx-sticker", "assets/sfx/chime.wav", 2.2, 0.72, 0.7),
         )
         self.assertEqual(reel.scenes[1].sounds, ())
         [pop] = reel.scenes[3].sounds
@@ -125,7 +132,7 @@ class NeutralTest(unittest.TestCase):
     def test_a_sound_has_no_track_and_no_element_id(self) -> None:
         self.assertEqual(
             [field.name for field in dataclasses.fields(Sound)],
-            ["id", "src", "seconds", "volume", "at", "fade_in", "fade_out"],
+            ["id", "src", "seconds", "volume", "at", "fade_in", "fade_out", "role"],
         )
 
     def test_a_model_carries_no_track_numbers(self) -> None:

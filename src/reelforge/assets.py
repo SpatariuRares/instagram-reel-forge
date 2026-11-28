@@ -5,7 +5,6 @@ presenter and the illustrations (render.prepare), the photo block the photos."""
 import re
 import shutil
 import subprocess
-import sys
 import zlib
 from pathlib import Path
 
@@ -58,10 +57,13 @@ def base(project: Path) -> None:
     )
     for font in pack.fonts:
         shutil.copy(font.file, fonts / font.file.name)
-    shutil.copytree(pack.sfx, project / "assets/sfx", dirs_exist_ok=True)
+    effects = project / "assets/sfx"
+    shutil.rmtree(effects, ignore_errors=True)
+    if pack.sfx:
+        shutil.copytree(pack.sfx, effects)
 
 
-def music(project: Path, cf: str, seconds: int) -> None:
+def music(project: Path, cf: str, seconds: int) -> str | None:
     """The track of the reel, rotating among the brand pack tracks at least as long as the reel:
     always the same one for a post. Without music in the brand pack, the reel stays silent."""
     folder = brand.current().music
@@ -70,24 +72,9 @@ def music(project: Path, cf: str, seconds: int) -> None:
     target = project / "assets/music.mp3"
     if tracks:
         shutil.copy(tracks[zlib.crc32(cf.encode()) % len(tracks)], target)
-        return
-    print(f"{cf}: no track in {folder or 'brand.toml'}, the reel stays silent", file=sys.stderr)
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-loglevel",
-            "error",
-            "-y",
-            "-f",
-            "lavfi",
-            "-i",
-            "anullsrc=r=44100:cl=stereo",
-            "-t",
-            str(seconds),
-            str(target),
-        ],
-        check=True,
-    )
+        return "assets/music.mp3"
+    target.unlink(missing_ok=True)
+    return None
 
 
 def track_seconds(track: Path) -> float:

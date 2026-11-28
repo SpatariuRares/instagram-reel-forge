@@ -6,10 +6,11 @@ import io
 import json
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from reelforge import cli, config
+from reelforge import brand, cli, config
 
 FACTS = [{"url": "https://www.dati.example/stock-option", "fact": "Le aziende sono 1.200 nel 2026"}]
 FIGURE = {
@@ -162,3 +163,17 @@ def run_cli(*argv: str) -> tuple[str, object]:
         except SystemExit as stop:
             return printed.getvalue(), stop.code
     return printed.getvalue(), 0
+
+
+def audio_brand(test: unittest.TestCase) -> None:
+    """An explicitly configured Brand for pure Scene Plan/Renderer timing tests (no asset I/O)."""
+    pack = replace(
+        brand.current(),
+        sfx_roles={
+            "sticker": "chime.wav",
+            "name": "impact.wav",
+            "pose": "chime.wav",
+            "cut": "swish.wav",
+        },
+    )
+    test.enterContext(mock.patch.object(brand, "current", lambda: pack))

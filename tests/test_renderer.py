@@ -119,6 +119,7 @@ class FakeRendererTest(unittest.TestCase):
 
         FakeRenderer.calls = []
         with (
+            mock.patch.object(render, "has_audio", lambda _: True),
             mock.patch.object(render.loudness, "silent", lambda _: False),
             mock.patch.object(render.loudness, "normalize", normalize),
             mock.patch.object(render.motion, "motion", lambda _: None),

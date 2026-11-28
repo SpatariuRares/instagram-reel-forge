@@ -10,7 +10,7 @@ mark = "brand/mark.svg"
 
 [style]
 tokens = "brand/tokens.css"
-# Without `sfx`: the engine sound effects. Without `music`: the reel stays silent.
+# Audio is optional and project-supplied; no effects or music are configured here.
 
 # Space Grotesk and Inter, variable fonts under the SIL Open Font License (fonts/OFL-*.txt).
 [style.fonts.display]

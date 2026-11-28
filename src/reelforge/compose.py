@@ -8,16 +8,17 @@ from dataclasses import dataclass, field, replace
 
 from reelforge.blocks import CATALOG, Sound
 
+from . import brand
 from .models import model_of
 from .rules import WIPE
 from .voiceover import ASSET, Voiceover
 
 # The sounds of the reel format: the music (the engine picks it from the brand pack tracks, as
 # long as the reel), lower under a Voiceover, the whoosh of each cut and the Voiceover, from the
-# start of the reel at full volume.
-MUSIC = Sound("bgm", "assets/music.mp3", 0, 0.8, fade_in=0.2, fade_out=1.2)
+# start of the reel at full volume. These are timing/mixing cues, not default audio sources.
+MUSIC = Sound("bgm", "", 0, 0.8, fade_in=0.2, fade_out=1.2)
 UNDER_VOICEOVER = 0.3
-WHOOSH = Sound("whoosh", "assets/sfx/whoosh-short.mp3", 0.57, 0.8)
+WHOOSH = Sound("whoosh", "", 0.57, 0.8, role="cut")
 VOICEOVER = Sound("voiceover", ASSET, 0, 1)
 
 
@@ -104,7 +105,7 @@ class ReelCut:
 
     start: float
     colour: str
-    whoosh: Sound
+    whoosh: Sound | None
 
 
 @dataclass(frozen=True)
@@ -115,13 +116,15 @@ class ReelPlan:
 
     scenes: tuple[ReelScene, ...]
     cuts: tuple[ReelCut, ...]
-    music: Sound
+    music: Sound | None
     voiceover: Sound | None
     seconds: float
     music_after_cuts: bool = False
 
 
-def reel_plan(post: dict, scenes: list[dict], voiceover: Voiceover | None = None) -> ReelPlan:
+def reel_plan(
+    post: dict, scenes: list[dict], voiceover: Voiceover | None = None, *, music: str | None = None
+) -> ReelPlan:
     """The Scene Plan of the reel: the scenes one after the other, each as long as its block
     says. With a `voiceover`, one script block per scene: each voiced scene lasts until the next
     script block starts, the last one until the voiceover ends; the scenes after it keep the
@@ -140,17 +143,27 @@ def reel_plan(post: dict, scenes: list[dict], voiceover: Voiceover | None = None
         offsets = block.offsets(seconds)
         sounds = tuple(
             replace(sound, at=round(at + offsets.get(sound.id, sound.at), 2))
-            for sound in block.sounds
+            for cue in block.sounds
+            if (sound := effect(cue)) is not None
         )
         planned.append(ReelScene(scene, scene["kind"], at, seconds, sounds))
         at = round(at + seconds, 2)
     cuts = []
     for n, scene in enumerate(planned[1:], start=1):
         start = round(scene.start - WIPE / 2, 2)
-        whoosh = replace(WHOOSH, id=f"whoosh-{n}", at=start)
+        cue = effect(WHOOSH)
+        whoosh = replace(cue, id=f"whoosh-{n}", at=start) if cue else None
         cuts.append(ReelCut(start, "accent" if n % 2 == 0 else "action", whoosh))
     volume = UNDER_VOICEOVER if voiceover else MUSIC.volume
-    music = replace(MUSIC, seconds=at, volume=volume)
+    music = replace(MUSIC, src=music, seconds=at, volume=volume) if music else None
     spoken = replace(VOICEOVER, seconds=round(voiceover.seconds, 2)) if voiceover else None
     after_cuts = model_of(post).music_after_cuts
     return ReelPlan(tuple(planned), tuple(cuts), music, spoken, at, after_cuts)
+
+
+def effect(cue: Sound) -> Sound | None:
+    """Resolve only declared roles; explicit custom-block sources keep their meaning."""
+    if cue.role is None:
+        return cue
+    source = brand.current().sfx_roles.get(cue.role)
+    return replace(cue, src=f"assets/sfx/{source}", role=None) if source else None

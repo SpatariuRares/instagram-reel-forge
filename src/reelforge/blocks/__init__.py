@@ -179,7 +179,9 @@ class Sound:
     and at which volume, in seconds and from 0 to 1, and when it starts, in seconds from the start
     of its owner: its scene, for a block; the reel, for a format and for every sound of the Scene
     Plan. The music fades in and out (`fade_in`, `fade_out`, in seconds). How a Renderer mixes it
-    (the HyperFrames track) is in the block's parts for that Renderer (hyperframes.py)."""
+    (the HyperFrames track) is in the block's parts for that Renderer (hyperframes.py). An optional
+    `role` selects a project effect instead of `src`; the Engine resolves it or omits the cue
+    before handing the Scene Plan to the Renderer. A literal `src` is never a role."""
 
     id: str
     src: str
@@ -188,6 +190,9 @@ class Sound:
     at: float = 0
     fade_in: float | None = None
     fade_out: float | None = None
+    # Optional project effect role, resolved to a file before the Renderer receives the plan.
+    # Existing explicit src values are never interpreted as roles.
+    role: str | None = None
 
 
 @dataclass(frozen=True)

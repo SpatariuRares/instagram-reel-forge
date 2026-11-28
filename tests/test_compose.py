@@ -11,7 +11,7 @@ from reelforge import compose, content, hyperframes, models
 from reelforge.blocks import CATALOG, Sound
 from reelforge.hyperframes import HyperFrames
 
-from .examples import FIGURE
+from .examples import FIGURE, audio_brand
 
 # The composed post of an explainer, with only the fields the blocks read. The posts of the brand
 # pack models are tested by the projects that have them (here, the reference of the card model).
@@ -31,7 +31,7 @@ def reel(post: dict) -> tuple[float, str]:
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         model = models.model_of(post)
-        plan = compose.reel_plan(post, model.reel(post))
+        plan = compose.reel_plan(post, model.reel(post), music="assets/my-music.mp3")
         hyperframes.write_reel(project, post, plan)
         return plan.seconds, (project / "index.html").read_text()
 
@@ -208,6 +208,9 @@ class BustTest(unittest.TestCase):
 
 
 class ExplainReelTest(unittest.TestCase):
+    def setUp(self) -> None:
+        audio_brand(self)
+
     def test_each_slide_becomes_a_scene_as_long_as_it_takes_to_read(self) -> None:
         short = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
         long = {
@@ -239,6 +242,9 @@ class ExplainReelTest(unittest.TestCase):
 
 
 class ReelSoundsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        audio_brand(self)
+
     """The sounds are data of the Scene Plan: the writer makes their clips."""
 
     def test_the_templates_of_the_reel_declare_no_sound(self) -> None:
@@ -255,7 +261,7 @@ class ReelSoundsTest(unittest.TestCase):
     def test_the_writer_puts_each_sound_of_the_plan_at_its_time_and_volume(self) -> None:
         post = explainer()
         model = models.model_of(post)
-        plan = compose.reel_plan(post, model.reel(post))
+        plan = compose.reel_plan(post, model.reel(post), music="assets/my-music.mp3")
         cover = plan.scenes[0]
         sticker = replace(cover.sounds[0], at=1.5, volume=0.5)
         plan = replace(plan, scenes=(replace(cover, sounds=(sticker,)), *plan.scenes[1:]))
@@ -289,7 +295,9 @@ class ReelSoundsTest(unittest.TestCase):
         # The same explainer with a plan that mixes the music before the whooshes: the music
         # shares their track and comes first, as in a model that says nothing.
         post = explainer()
-        plan = compose.reel_plan(post, models.model_of(post).reel(post))
+        plan = compose.reel_plan(
+            post, models.model_of(post).reel(post), music="assets/my-music.mp3"
+        )
         with tempfile.TemporaryDirectory() as tmp:
             hyperframes.write_reel(Path(tmp), post, replace(plan, music_after_cuts=False))
             source = (Path(tmp) / "index.html").read_text()
@@ -298,7 +306,9 @@ class ReelSoundsTest(unittest.TestCase):
 
     def test_a_block_sound_without_its_hyperframes_track_stops_naming_the_file(self) -> None:
         post = explainer()
-        plan = compose.reel_plan(post, models.model_of(post).reel(post))
+        plan = compose.reel_plan(
+            post, models.model_of(post).reel(post), music="assets/my-music.mp3"
+        )
         cover = plan.scenes[0]
         new = Sound("sfx-new", "assets/sfx/pop.mp3", 0.72, 0.7)
         plan = replace(plan, scenes=(replace(cover, sounds=(new,)), *plan.scenes[1:]))
