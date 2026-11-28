@@ -1,8 +1,8 @@
-"""The public API of the engine: the only door through which the project (its code, its
-brand pack, its publishing and its command line) enters the engine. The rest of the package is
-internal and may change; tests/test_engine.py checks that the engine does not depend on a project,
-and the project enforces the boundary on its side. Importing it reads nothing: the configuration
-is read on first use.
+"""The public Engine API for project code, publishing, and brand packs.
+
+Project-owned command wrappers use reelforge.cli_extension. The rest of the package is
+internal and may change. The Engine does not depend on a project; configuration is read on
+first use, not on import.
 
 Configuration and folders
     project()            the configuration of reelforge.toml (folders, states, language, post
@@ -43,16 +43,9 @@ The blocks and the models of the brand pack (the same contract as the engine one
     Block, Check, Fill, Sound, variable, standard_fill, CATALOG, Model
     caption_problems, slide_themes, by_source, hook_text, hook_size, reading_scene
 
-The command line (cli.py), which the project extends with its own commands
-    ready()              reads configuration and brand pack, or stops the command with a line
-    options(argv)        the arguments and the folders (--example, --content=, --out=)
-    run(args, content, renders)  an engine command; False if it is not one
-    checked(name, content)       `check`: the rules of the post and [checks] (exit 3 if extra
-                                 checks could not run); returns the line to print
-
-Deprecated names: they still work, with a DeprecationWarning that names the replacement, and go
-away in 0.4.0
-    check_hyperframes    now check_render
+Deprecated names: they still work, with a DeprecationWarning that names the replacement
+    check_hyperframes    now check_render (removal in 0.4.0)
+    ready, options, run, checked    now in reelforge.cli_extension (removal in 0.4.0)
 """
 
 import warnings
@@ -61,11 +54,11 @@ from reelforge.blocks import CATALOG, Block, Check, Fill, Sound, standard_fill, 
 
 from . import brand as _brand
 from . import brand_texts as _brand_texts
+from . import cli_extension as _cli_extension
 from . import language as _language
 from .assets import base, hook_size
 from .brand import Brand
 from .brand_texts import Texts as BrandTexts
-from .cli import checked, options, ready, run
 from .config import ConfigError, project
 from .content import composed, first_scene
 from .info import knowledge
@@ -98,20 +91,29 @@ def language() -> str:
 # The old names of the API, each with its replacement: they stay for one minor version.
 _DEPRECATED = {"check_hyperframes": "check_render"}
 _REMOVED_IN = "0.4.0"
+_DEPRECATED_CLI = {"checked", "options", "ready", "run"}
+_CLI_REMOVED_IN = "0.4.0"
 
 
 def __getattr__(name: str) -> object:
     """An old name of the API: its replacement, with a DeprecationWarning that names it."""
-    if name not in _DEPRECATED:
+    if name in _DEPRECATED_CLI:
+        replacement = f"reelforge.cli_extension.{name}"
+        removed_in = _CLI_REMOVED_IN
+        value = getattr(_cli_extension, name)
+    elif name in _DEPRECATED:
+        replacement = f"reelforge.api.{_DEPRECATED[name]}"
+        removed_in = _REMOVED_IN
+        value = globals()[_DEPRECATED[name]]
+    else:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    replacement = _DEPRECATED[name]
     warnings.warn(
-        f"reelforge.api.{name} is deprecated and will be removed in {_REMOVED_IN}: "
-        f"use reelforge.api.{replacement}",
+        f"reelforge.api.{name} is deprecated and will be removed in {removed_in}: "
+        f"use {replacement}",
         DeprecationWarning,
         stacklevel=2,
     )
-    return globals()[replacement]
+    return value
 
 
 __all__ = [
@@ -133,10 +135,10 @@ __all__ = [
     "brand_texts",
     "by_source",
     "caption_problems",
-    # Deprecated (_DEPRECATED): listed so that `import *` still gets it, with its warning.
+    # Deprecated names stay listed so `import *` still gets them, with a warning.
     "check_hyperframes",  # noqa: F822 (from __getattr__)
     "check_render",
-    "checked",
+    "checked",  # noqa: F822 (from __getattr__)
     "commit_and_push",
     "composed",
     "cover_ms",
@@ -146,14 +148,14 @@ __all__ = [
     "knowledge",
     "language",
     "mark_published",
-    "options",
+    "options",  # noqa: F822 (from __getattr__)
     "post_folder",
     "post_folders",
     "project",
     "reading_scene",
-    "ready",
+    "ready",  # noqa: F822 (from __getattr__)
     "render_reel",
-    "run",
+    "run",  # noqa: F822 (from __getattr__)
     "slide_themes",
     "slug",
     "standard_fill",

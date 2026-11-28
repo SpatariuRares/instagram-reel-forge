@@ -5,8 +5,8 @@ library (except the extra dependencies of outfit), and importing it has no side 
 configuration is read on first use, not on import, and does not depend on the folder it is
 imported from.
 
-On the other side of the boundary, that a project imports only the public API (reelforge.api) is
-checked by the project itself."""
+On the other side of the boundary, the project itself checks that it imports only the supported
+surfaces (reelforge.api and reelforge.cli_extension)."""
 
 import ast
 import re
@@ -95,17 +95,26 @@ class EngineBoundaryTest(unittest.TestCase):
                 self.assertEqual([m for m in found if _top(m) in EXTRAS], [])
 
     def test_importing_the_engine_reads_no_config_and_has_no_side_effects(self) -> None:
-        # From a folder with no reelforge.toml above it: the configuration is read on first use.
+        # Neither a missing nor a malformed configuration should prevent a plain import.
         with tempfile.TemporaryDirectory() as away:
-            done = subprocess.run(
-                [sys.executable, "-c", "import reelforge.api, reelforge.cli"],
-                cwd=away,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=60,
-            )
-        self.assertEqual(done.returncode, 0, done.stderr)
+            for config in ("missing", "malformed"):
+                with self.subTest(config=config):
+                    if config == "malformed":
+                        (Path(away) / "reelforge.toml").write_text("not valid TOML")
+                    done = subprocess.run(
+                        [
+                            sys.executable,
+                            "-Werror::DeprecationWarning",
+                            "-c",
+                            "import reelforge.api, reelforge.cli_extension, reelforge.cli",
+                        ],
+                        cwd=away,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                        timeout=60,
+                    )
+                    self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
 
 
 class BoundaryCheckerTest(unittest.TestCase):
