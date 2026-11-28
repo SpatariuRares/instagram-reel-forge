@@ -1,9 +1,10 @@
-"""The Scene Plans of a post, as data: the slides of the carousel and the scenes of the reel, each
+"""The Scene Plans of a post, as data: an image frame, carousel slides or reel scenes, each
 from its block of the catalog (reelforge/blocks/), with their order, timing, numbering, cuts and
 sounds and the Voiceover. The Engine hands them to the Renderer of the project (renderer.py),
 which makes them pages, video and images."""
 
-from dataclasses import dataclass, replace
+from copy import deepcopy
+from dataclasses import dataclass, field, replace
 
 from reelforge.blocks import CATALOG, Sound
 
@@ -24,13 +25,23 @@ VOICEOVER = Sound("voiceover", ASSET, 0, 1)
 SLIDE_SECONDS = 1
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class ImagePlan:
     """The Scene Plan of a single image: the slide, its block and the frame duration."""
 
-    slide: dict
+    _slide: dict = field(repr=False)
     block: str
-    seconds: int = SLIDE_SECONDS
+    seconds: int
+
+    def __init__(self, slide: dict, block: str, seconds: int = SLIDE_SECONDS) -> None:
+        object.__setattr__(self, "_slide", deepcopy(slide))
+        object.__setattr__(self, "block", block)
+        object.__setattr__(self, "seconds", seconds)
+
+    @property
+    def slide(self) -> dict:
+        """Give the Renderer a working dictionary without sharing the planned slide."""
+        return deepcopy(self._slide)
 
 
 def image_plan(slide: dict) -> ImagePlan:

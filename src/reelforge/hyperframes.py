@@ -13,6 +13,7 @@ import subprocess
 import sys
 import textwrap
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 
 from reelforge.blocks import CATALOG, Block, Fill, Sound
@@ -35,9 +36,8 @@ ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
 # The start and the duration of the scene, on the root element of the fragment.
 TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
 TRACK = re.compile(r'data-track-index="(\d+)"')
-# Static-image overrides may order their root clip attributes differently from carousel blocks.
-FRAME_SECTION = re.compile(r"<section\b[^>]*>")
-FRAME_TIMING = re.compile(r"""\sdata-(start|duration)=(?:"[^"]*"|'[^']*')""")
+# Match attributes within a parsed start tag, keeping the original spelling and spacing.
+FRAME_ATTRIBUTES = re.compile(r"""\s+([^\s=/><"']+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?""")
 # A sound written in a template, the layout before the sounds were data of BLOCK.
 AUDIO = re.compile(r"<audio\b", re.IGNORECASE)
 # The tracks of the sounds of the reel format: HyperFrames mixes the sounds in page order, which
@@ -186,18 +186,46 @@ def write_carousel(project: Path, post: dict, plan: CarouselPlan) -> None:
     (project / "index.html").write_text(source)
 
 
+class _FrameRoot(HTMLParser):
+    """Locate the block root without reserializing the rest of the HTML fragment."""
+
+    def __init__(self, block: str) -> None:
+        super().__init__(convert_charrefs=False)
+        self.block = block
+        self.match: tuple[int, int, str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self.match is None and ("data-block", self.block) in attrs:
+            self.match = (*self.getpos(), self.get_starttag_text())
+
+
+def _time_frame(source: str, block: str, seconds: int) -> str:
+    root = _FrameRoot(block)
+    root.feed(source)
+    if root.match is None:
+        return source
+    line, column, tag = root.match
+    offset = sum(len(prefix) + 1 for prefix in source.split("\n", line)[: line - 1]) + column
+    timing = {"data-start": 0, "data-duration": seconds}
+
+    def set_timing(attr: re.Match[str]) -> str:
+        name, value = attr.groups()
+        if name.lower() not in timing or value is None:
+            return attr[0]
+        quote = value[0] if value.startswith(('"', "'")) else ""
+        return f"{attr[0][: -len(value)]}{quote}{timing[name.lower()]:g}{quote}"
+
+    return source[:offset] + FRAME_ATTRIBUTES.sub(set_timing, tag) + source[offset + len(tag) :]
+
+
 def write_image(project: Path, post: dict, plan: ImagePlan) -> None:
     """Reuse the carousel's 4:5 shell, with one static frame and no navigation chrome."""
     block = CATALOG[plan.block]
     # Existing brand-pack fills expect a carousel or reel context. Use the still-slide variant.
     fill = Fill("carousel", project, post)
-    frame = block.fill(part(plan.slide, "image"), plan.slide, fill)
-    timing = {"start": 0, "duration": plan.seconds}
-    frame = FRAME_SECTION.sub(
-        lambda tag: FRAME_TIMING.sub(lambda attr: f' data-{attr[1]}="{timing[attr[1]]:g}"', tag[0]),
-        frame,
-        count=1,
-    )
+    slide = plan.slide
+    frame = block.fill(part(slide, "image"), slide, fill)
+    frame = _time_frame(frame, plan.block, plan.seconds)
     page = (pages("carousel") / "index.html").read_text()
     styles = textwrap.indent((pages("image") / "image.css").read_text(), "      ")
     page = page.replace("    </style>", f"{styles}    </style>", 1)

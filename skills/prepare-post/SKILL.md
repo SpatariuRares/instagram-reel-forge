@@ -81,16 +81,21 @@ the rest of the flow stays.
 
 ## 1. Length
 
-For a model with `reel_seconds` (the engine explainer, `"format": "explainer"`), ask the user, in
-one direct question, the maximum length of the reel (for example 30, 40 or 60 seconds) and wait.
-It goes to the post-writer.
+If `page.formats` includes `reel` and the model uses `reel_seconds` (such as the Engine explainer
+or promo), ask the user the maximum length of the reel (for example 30, 40 or 60 seconds) in one
+direct question and wait. Pass that length to the post-writer.
+
+If `page.formats` omits `reel`, skip the question. When the model requires the field, the
+post-writer still keeps a valid `reel_seconds` in `copy.json`: reuse the existing value if valid,
+or choose a limit that passes `reelforge check`.
 
 ## 2. Facts and texts: the `post-writer` agent
 
-Launch the `post-writer` agent with the post id, its type (for a new post), the length of step 1,
-and what the user asked to change. It writes `facts.json` (the source of the type and the web
-research, every fact with its URL) and `copy.json`, and returns them with the new facts and, if a
-hook does not convince it, an alternative. Read the `copy.json` it returns yourself.
+Launch the `post-writer` agent with the post id, its type (for a new post), the length
+instructions from step 1 if applicable, and what the user asked to change. It writes `facts.json`
+(the source of the type and the web research, every fact with its URL) and `copy.json`, and returns
+them with the new facts and, if a hook does not convince it, an alternative. Read the `copy.json`
+it returns yourself.
 
 ## 3. The critiques of the texts
 

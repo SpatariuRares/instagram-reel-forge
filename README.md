@@ -206,19 +206,26 @@ value of the wrong kind, stops every command with one line naming it:
 
 ```text
 /home/me/my-page/brand/brand.toml: preset.metrics is not a field of the Page Type Preset a brand pack overrides, which are model, formats, critiques, copy_rules, metric
-``` A brand pack block has the same contract as the engine ones: a folder with `BLOCK` in
-`__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`
-(`carousel.html`, `reel.html`, CSS and JS, and `reel.json` with the tracks of its sounds), with
-the brand slot `<!-- brand -->` (the older `<!-- marchio -->` still works); its sounds are
-`Sound(...)` items of `BLOCK.sounds`, never an `<audio>` in a template. A model is a Python file
-with `MODEL`; `music_after_cuts=True` mixes the music of its reel after the whooshes of the cuts,
-as the explainer does.
+```
+
+A brand pack block has the same contract as an Engine block: a folder with `BLOCK` in
+`__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`.
+Use `data-block="<block name>"` on the template root and `<!-- brand -->` for the brand slot
+(the older `<!-- marchio -->` still works). Declare sounds as `Sound(...)` items of
+`BLOCK.sounds` and give them tracks in `reel.json`; keep `<audio>` out of the templates.
+
+A standalone image uses the block's carousel templates by default. Add `image.html` or
+`image.css` in `hyperframes/` to override either file independently. A brand pack model
+(`MODEL` in a Python file) uses its first carousel slide for the image unless it supplies
+`Model.image` to choose a different one. For a reel, `music_after_cuts=True` mixes the music
+after the whooshes of the cuts, as the explainer does.
 
 ```text
 <folders.brand>/blocks/closing/
   __init__.py          # BLOCK: rules, measures, sounds
   hyperframes/         # the templates of the HyperFrames Renderer
     carousel.html  carousel.css  reel.html  reel.css  reel.js  reel.json
+    image.html     image.css    # optional standalone-image overrides
 ```
 
 **Breaking changes** for brand packs written before the Renderer boundary. There is no fallback:
@@ -228,7 +235,7 @@ each stops every command with one line that names the file and what to change.
   templates it has (a block only in the reel has no `carousel.*`):
 
   ```sh
-  mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+  mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' -o -name 'image.*' \) \
     -exec git mv {} hyperframes/ \;
   ```
 

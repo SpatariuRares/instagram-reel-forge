@@ -3,7 +3,7 @@ external publishing app can consume rendered media and metadata without importin
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from . import config, facts
@@ -40,10 +40,15 @@ def _first_scene_seconds(post: dict, model: Model) -> float | None:
         return None
 
 
-def build(cf: str, post: dict, out_folder: Path) -> dict:
+def build(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | None = None) -> dict:
     """Build the `handoff_version: 1` dictionary from `post` and rendered pieces in `out_folder`."""
     model = model_of(post)
-    summary = creative_summary(post, model)
+    project = config.project()
+    if formats is None:
+        formats = project.formats
+    # An explicit image variant can have valid copy without the carousel's required fields.
+    carousel_optional = model.image is not None and "image" in formats and "carousel" not in formats
+    summary = creative_summary(post, model, carousel_optional=carousel_optional)
     caption_path = out_folder / "caption.txt"
     has_caption = caption_path.is_file()
     caption = (
@@ -65,7 +70,7 @@ def build(cf: str, post: dict, out_folder: Path) -> dict:
         "post": cf,
         "name": post.get("name") or cf,
         "model": summary["model"],
-        "language": config.project().language,
+        "language": project.language,
         "caption": caption,
         "caption_file": str(caption_path.resolve()) if has_caption else None,
         "reel": reel,
@@ -79,9 +84,9 @@ def build(cf: str, post: dict, out_folder: Path) -> dict:
     }
 
 
-def write(cf: str, post: dict, out_folder: Path) -> Path:
+def write(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | None = None) -> Path:
     """Write `handoff.json` in `out_folder` and return its path."""
-    payload = build(cf, post, out_folder)
+    payload = build(cf, post, out_folder, formats=formats)
     out_folder.mkdir(parents=True, exist_ok=True)
     target = out_folder / FILE
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")

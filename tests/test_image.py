@@ -35,6 +35,25 @@ def pack_with_model(root: Path, model: str) -> Path:
     return pack
 
 
+class ImagePlanTest(unittest.TestCase):
+    def test_the_frame_keeps_its_block_and_nested_data_across_adapter_calls(self) -> None:
+        model_slide = {"kind": "punto", "items": [["✅", "The original"]]}
+        expected = {"kind": "punto", "items": [["✅", "The original"]]}
+        plan = compose.image_plan(model_slide)
+
+        model_slide["kind"] = "numero"
+        model_slide["items"][0][1] = "Changed by the model"
+        with self.subTest(source="model"):
+            self.assertEqual((plan.block, plan.seconds, plan.slide), ("punto", 1, expected))
+
+        adapter_slide = plan.slide
+        self.assertIsInstance(adapter_slide, dict)
+        adapter_slide["kind"] = "immagine"
+        adapter_slide["items"][0].append("Changed by the Renderer")
+        with self.subTest(source="renderer"):
+            self.assertEqual((plan.block, plan.seconds, plan.slide), ("punto", 1, expected))
+
+
 class ImageCommandTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -314,6 +333,38 @@ class HyperFramesImageTest(unittest.TestCase):
                 self.assertNotIn(
                     f"letter-spacing: {'0.02em' if suffix == 'css' else '0.12em'}", image
                 )
+
+    def test_image_times_the_brand_blocks_root_without_touching_its_children(self) -> None:
+        post(self.content, "faro", {"hook": "Il faro. 💡", "keeper": "Marta"})
+        pack = self.brand_pack(self.root)
+        template = pack / "blocchi/faro/hyperframes/image.html"
+        template.write_text(
+            '<!-- <article data-block="faro" data-start="8" data-duration="9"> -->\n'
+            "<article data-block = 'faro' class='slide clip' id='frame' "
+            """title='a > b and data-start="9"' data-start = "3" data-duration = '2' """
+            'data-track-index="0">\n'
+            '  <section data-start="3" data-duration="2">A nested element</section>\n'
+            "</article>\n"
+        )
+        with (
+            mock.patch.object(brand, "current", return_value=brand.load(pack, self.root)),
+            mock.patch("subprocess.run", side_effect=self.run_command),
+        ):
+            printed, code = self.branded_image()
+        project = self.out / "faro/image"
+        self.assertEqual((printed, code), (f"{project}\n{project.parent}\n", 0))
+        image = (project / "index.html").read_text()
+        self.assertIn(
+            '<!-- <article data-block="faro" data-start="8" data-duration="9"> -->', image
+        )
+        self.assertIn(
+            "<article data-block = 'faro' class='slide clip' id='frame' "
+            """title='a > b and data-start="9"' data-start = "0" data-duration = '1' """
+            'data-track-index="0">',
+            image,
+        )
+        self.assertIn('<section data-start="3" data-duration="2">A nested element</section>', image)
+        self.assertEqual(self.calls[1][5:7], ["0.5", "--no-end"])
 
     def test_old_image_templates_and_audio_in_image_html_are_rejected(self) -> None:
         for relative, message in (

@@ -3,6 +3,7 @@
 import json
 import shutil
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -556,6 +557,73 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
         data = json.loads((out_folder / "handoff.json").read_text())
         self.assertEqual(data["model"], "custom-card")
         self.assertEqual(data["creative"]["slides"], ["copertina", "punto"])
+
+    def write_image_model(self) -> None:
+        (self.brand_dir / "models/scheda.py").write_text(
+            textwrap.dedent(
+                """\
+                from reelforge.models import Model
+
+                def carousel(post):
+                    if "carousel_detail" not in post:
+                        raise ValueError("a carousel requires carousel_detail")
+                    return [{"kind": "copertina"}, {"kind": "punto"}]
+
+                MODEL = Model(
+                    name="scheda",
+                    carousel=carousel,
+                    reel=lambda post: [],
+                    compose=lambda cf, folder, copy: copy,
+                    image=lambda post: {"kind": "copertina"},
+                )
+                """
+            )
+        )
+
+    def test_custom_image_handoff_does_not_require_carousel_fields(self) -> None:
+        self.write_image_model()
+        for formats, name, pieces, expected_slides in (
+            (("image",), "image-only", (), []),
+            (("carousel",), "explicit-image", ("image",), []),
+            (("image",), "shared-copy", (), ["copertina", "punto"]),
+        ):
+            with self.subTest(name):
+                self.write_config(formats=formats)
+                post = self.root / "content/drafts" / name
+                post.mkdir()
+                copy = {"name": name, "hook_text": "A hook", "caption": "A caption"}
+                if name == "shared-copy":
+                    copy["carousel_detail"] = "A detail"
+                (post / "copy.json").write_text(json.dumps(copy))
+
+                folder = self.root / "out" / name
+                printed, code = run_cli("render", name, *pieces)
+                expected = f"{folder / 'image'}\n{folder}\n"
+                self.assertEqual((printed, code), (expected, 0))
+                image = folder / "image.jpg"
+                self.assertEqual(image.read_bytes(), b"standalone image")
+                data = json.loads((folder / "handoff.json").read_text())
+                self.assertEqual(data["image"], {"file": str(image)})
+                self.assertEqual(data["creative"]["slides"], expected_slides)
+                self.assertIsNone(data["carousel"])
+                if not pieces:
+                    printed, code = run_cli("handoff", name, "--json")
+                    self.assertEqual(code, 0)
+                    live = json.loads(printed)
+                    self.assertTrue(live["ready"])
+                    self.assertEqual(live["creative"], data["creative"])
+
+    def test_requesting_carousel_still_requires_the_custom_models_carousel_fields(self) -> None:
+        self.write_image_model()
+        self.write_config(formats=("image", "carousel"))
+        post = self.root / "content/drafts/carousel"
+        post.mkdir()
+        (post / "copy.json").write_text('{"caption": "A caption"}')
+        for pieces in ((), ("carousel",)):
+            with self.subTest(pieces):
+                with self.assertRaisesRegex(ValueError, "a carousel requires carousel_detail"):
+                    run_cli("render", "carousel", *pieces)
+                self.assertFalse((self.root / "out/carousel/handoff.json").exists())
 
     def test_minimal_stub_post_with_existing_reel_does_not_fail(self) -> None:
         # Matches render tests where composed() is stubbed as {"caption": "Nuova"} without slides.
