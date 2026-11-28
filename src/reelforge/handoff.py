@@ -59,6 +59,7 @@ def build(cf: str, post: dict, out_folder: Path) -> dict:
             "first_scene_seconds": first_scene_s,
         }
     slides = slide_files(out_folder)
+    image_path = out_folder / "image.jpg"
     return {
         "handoff_version": HANDOFF_VERSION,
         "post": cf,
@@ -69,6 +70,7 @@ def build(cf: str, post: dict, out_folder: Path) -> dict:
         "caption_file": str(caption_path.resolve()) if has_caption else None,
         "reel": reel,
         "carousel": {"files": [str(path.resolve()) for path in slides]} if slides else None,
+        "image": {"file": str(image_path.resolve())} if image_path.is_file() else None,
         "creative": {
             "hook": summary["hook"],
             "outfit": summary["outfit"],
@@ -110,12 +112,14 @@ def locate(cf: str, content: Path) -> tuple[str | None, Path]:
 
 
 def missing_pieces(out_folder: Path, formats: Sequence[str]) -> list[str]:
-    """Return missing rendered pieces (`reel`, `carousel`, `caption`) for `formats`."""
+    """Return the missing configured media and caption, which is always required."""
     missing: list[str] = []
     if "reel" in formats and not (out_folder / "reel.mp4").is_file():
         missing.append("reel")
-    if ("carousel" in formats or "image" in formats) and not slide_files(out_folder):
+    if "carousel" in formats and not slide_files(out_folder):
         missing.append("carousel")
+    if "image" in formats and not (out_folder / "image.jpg").is_file():
+        missing.append("image")
     if not (out_folder / "caption.txt").is_file():
         missing.append("caption")
     return missing
@@ -148,6 +152,8 @@ def text(item: dict) -> str:
     if item["carousel"]:
         count = len(item["carousel"]["files"])
         lines.append(f"carousel: {count} {'slide' if count == 1 else 'slides'}")
+    if item["image"]:
+        lines.append(f"image: {item['image']['file']}")
     if item["caption_file"]:
         lines.append(f"caption: {item['caption_file']}")
     if item["creative"]["hook"]:

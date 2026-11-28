@@ -1,13 +1,13 @@
 ---
 name: prepare-post
-description: Prepare one post of a reelforge project (an Instagram page made with the instagram-reel-forge engine) from facts to an approved, rendered post — facts and web research, texts, the critiques of the texts, the scene-by-scene design, images, render, the critiques of the reel and the owner's approval with `reelforge approve`. Use when someone asks for a new reel, carousel or post, for an explainer on a topic, or to redo a post or one of its pieces (only the reel, the carousel or the caption). It stops at the approved post: dates, queue and publishing belong to the project.
-argument-hint: "<post id> [post type] [reel|carousel|caption]"
+description: Prepare one post of a reelforge project (an Instagram page made with the instagram-reel-forge engine) from facts to an approved, rendered post — facts and web research, texts, the critiques of the texts, the scene-by-scene design, images, render, the critiques of the reel and the owner's approval with `reelforge approve`. Use when someone asks for a new post (including a reel, carousel, single image or explainer), or to redo a post or one of its pieces (reel, carousel, image or caption). It stops at the approved post: dates, queue and publishing belong to the project.
+argument-hint: "<post id> [post type] [reel|carousel|image|caption]"
 ---
 
 # Prepare a post
 
-Post: `$0`. Post type: `$1` (for a new post). A last argument `reel`, `carousel` or `caption`
-redoes only that piece (section 9); without it, the whole flow.
+Post: `$0`. Post type: `$1` (for a new post). A last argument `reel`, `carousel`, `image`
+or `caption` redoes only that piece (section 9); without it, use the whole flow for `page.formats`.
 
 This skill holds the method; the project holds its rules. Talk to the user in their language;
 write every text of the post (copy, caption, hooks, slides) in the content language of the page.
@@ -56,10 +56,10 @@ the real posts: every command then takes `--example`.
 ## The critiques of the page type
 
 `page.preset.critiques` lists the critiques of this page, and the flow runs those and no other:
-in the critiques of the texts (step 3), on the design (step 4), on the reel (step 7) and in a
-one-piece redo (section 9). A critique the list does not name is skipped at every step, its
-verdict is not asked for and not shown; say once, in one line, which critiques the page type
-skips. Each step below says what to do with a critique when the list names it.
+in the critiques of the texts (step 3), on the design (step 4), on the reel if rendered
+(step 7) and in a one-piece redo (section 9). Skip critiques the list does not name and omit
+their verdicts; say once, in one line, which critiques the page type skips. Each step below
+says what to do when the list names a critique.
 
 A name in the list that no step below describes (a critique the brand pack adds) is a skill of
 that name: run it on the post with the critiques of the texts, and show its verdict at the
@@ -68,12 +68,12 @@ approval with the others.
 ## The whole flow, always
 
 Design first, generate after. After the texts and before any image or render, the user approves
-the **design** scene by scene (step 4). The critique after the render is a check, not the way to
+the **design** for the selected formats (step 4). The critique after the render is a check, not the way to
 design. **Every new render redoes the whole flow**, also for an approved post and also when little
 changed (a text, an image, a block): the listed critiques of the texts, the design (with
-`director` when listed), images, render, the listed critiques of the reel, the user's approval.
-Never a bare `reelforge render` followed by "shall I approve it?". The only exception is the
-one-piece redo the user asks for (section 9).
+`director` when listed), images, render, the listed critiques of the reel if rendered, the user's
+approval. Never a bare `reelforge render` followed by "shall I approve it?". The only exception
+is the one-piece redo the user asks for (section 9).
 
 When a project tool launches this skill on its own (a studio panel, a script) and gives you its
 instructions, every wait for the user below becomes the kind of stop those instructions describe;
@@ -115,14 +115,15 @@ After every change to `copy.json` the plugin hook runs `reelforge check`: fix wh
 
 ## 4. The design
 
-Write the design in `<renders>/<id>/plan.md`, scene by scene: the block, what is seen, how
-long it lasts, which images it needs. A meme goes on the cover, full width. When `find-meme` ran,
+Write the design in `<renders>/<id>/plan.md` for the formats in `page.formats`: scenes and their
+timing for a reel, slides for a carousel, or one frame for an image. Specify the blocks, what
+appears in them and the assets they need. A meme goes on the cover, full width. When `find-meme` ran,
 the design also holds the choice of the cover: its three proposals with their empty templates
 (send the images to the user), or the cover art of the brand pack.
 
-With a presenter (`brand.presenter` true), **she is animated and inside the animation**: in every
-scene the design says where she stands in the world of the reel, at the scale of the objects,
-what she does in the scene (walks, points inside the image, holds what appears) and how the
+For a reel with a presenter (`brand.presenter` true), **she is animated and inside the animation**:
+in every scene the design says where she stands in the world of the reel, at the scale of the
+objects, what she does (walks, points inside the image, holds what appears) and how the
 style touches her; never standing still in a corner in front of the scene, changing pose. The
 poses she needs to move (a two-frame walk, a gesture on the beat) are listed with the images.
 
@@ -137,9 +138,9 @@ slide, the chosen meme, the poses of the presenter) and have each approved befor
 image goes into the post only once approved. Reuse the approved images of `image_library` (and
 the memes of `meme_library`) when one fits.
 
-When the reel has a spoken voice (the project's rules or the user ask for one), run the `voice`
-skill on the final texts: script, synthesis, the user's ear. Its script has one block per scene
-of the reel, in order, up to as many blocks as scenes: the scenes after the last block keep the
+If `page.formats` includes `reel` and it has a spoken voice (the project's rules or the user asks
+for one), run the `voice` skill on the final texts: script, synthesis, the user's ear. Its script
+has one block per reel scene, in order, up to as many blocks as scenes. Unvoiced scenes keep the
 length of their block, and the closing may have its block too. Once `voice.wav` and
 `timings.json` (the voiceover) are in `voices/` of the post folder, `fill` and `render` align the
 reel on them: each voiced scene lasts as long as its block, the voiceover becomes a track of the
@@ -149,8 +150,9 @@ of them cannot be read or if the script has more blocks than the reel scenes.
 ## 6. Blocks and render
 
 A post is composed from blocks (a folder per block: its rules and measures in `__init__.py`, its
-carousel and reel templates in `hyperframes/`, the folder of the Renderer), the engine ones and
-those of the brand pack, picked by the post's model. A new block is a new folder in the brand
+reel, carousel and optional image templates in `hyperframes/`, the folder of the Renderer), the
+engine ones and those of the brand pack, picked by the post's model. If a block has no image
+template, the Renderer uses its carousel template. A new block is a new folder in the brand
 pack, to have approved: colours, fonts and shapes come from the tokens of the brand pack, never
 copied values. Breaking changes, each stopping every command with one line naming the file: a
 brand pack block with its templates still next to `__init__.py` (the move, from its folder,
@@ -160,25 +162,29 @@ the track of each: `{"sounds": {"<id>": {"track": <n>}}}`); a model passing `mus
 of the cuts).
 
 ```sh
-mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' \) \
+mkdir hyperframes && find . -maxdepth 1 \( -name 'carousel.*' -o -name 'reel.*' -o -name 'image.*' \) \
   -exec git mv {} hyperframes/ \;
 ```
 
 An engine block is not changed from a project: if the problem is there, report it.
-`reelforge sync` renders the preview of every model in `<renders>/preview/`.
+`reelforge sync` prepares each model's preview in the configured formats under `<renders>/preview/`.
 
-`reelforge render <id>` composes the blocks in `<renders>/<id>/` (`carousel/`, `reel/`), checks
-them with the HyperFrames check, then writes `reel.mp4`, `post-N.jpg` and `caption.txt`. If it
-stops on a rule, fix `copy.json` as its list says. If it stops because the reel is slow (still
-stretches, too long without a beat), the cause is almost always in a block. The command line of
+`reelforge render <id>` prepares, checks and renders only the formats in `page.formats`. In
+`<renders>/<id>/`, look for `reel.mp4` for `reel`, `post-N.jpg` slides for `carousel`, and
+`image.jpg` for `image`. It always writes `caption.txt` and `handoff.json`. The `image` render
+composes the finished post from approved assets; the top-level `reelforge image` command
+generates an asset with the Image Provider instead.
+
+If render stops on a rule, fix `copy.json` as its list says. If it stops because the reel is slow
+(still stretches, too long without a beat), the cause is almost always in a block. The command line of
 HyperFrames is `npx --yes hyperframes@<version>`, with the version the scripts of the project's
 `package.json` pin: the render uses that one, never the latest.
 
 ## 7. The review
 
-Look at the snapshots yourself first: readable text, nothing cut, the colours of the brand. Then
-launch together the critiques of the reel that `page.preset.critiques` lists: `reel-critic`
-(verdict in `<renders>/<id>/critique/critique.md`, naming the page's main metric) and
+Look at the rendered media yourself first: readable text, nothing cut, the colours of the brand.
+If `page.formats` includes `reel`, launch together the reel critiques that `page.preset.critiques`
+lists: `reel-critic` (verdict in `<renders>/<id>/critique/critique.md`, naming the page's main metric) and
 `director reel <id>` (proposals in `<renders>/<id>/direction/direction.md`). If the critic says to
 redo, fix (the text or the model, as it says) and render again until it passes.
 
@@ -204,19 +210,19 @@ anything without an explicit yes.
 
 ## 9. One piece only
 
-"Only the reel", "only the carousel" and "only the caption" spend less: redo that piece and
-nothing else.
+"Only the reel", "only the carousel", "only the image" and "only the caption" redo that piece
+and nothing else.
 
 - **No research and no post-writer.** `facts.json` and `copy.json` stay as they are, except the
-  fields only that piece reads. Fields shared by the pieces (the hook, and the slides when they
-  also make the reel) are not changed here: if the request touches them, say so and propose the
-  whole flow.
+  fields only that piece reads. Leave shared fields alone (for example, a hook or cover used
+  by both the carousel and the image). If the request touches them, propose the whole flow.
 - **The design only if the shape changes**: show only the scenes or slides that change; a render
   with today's texts (after a block changed, for example) skips it. The caption has no design.
 - **Only the critiques of that piece**, and among them only those `page.preset.critiques`
   lists: `copywriter` on the changed fields (and `substance` if a fact or a claim changes);
   `reel-critic` and `director` only for the reel. No `find-meme` and no new images unless the
   request asks for them.
-- **Render only the piece**: `reelforge render <id> reel|carousel|caption` (the caption without
-  HyperFrames). The other files of the previous render stay.
+- **Render only the piece**: `reelforge render <id> reel|carousel|image|caption`. An explicit
+  piece can be rendered even if it is absent from `page.formats`; `caption` skips the Renderer.
+  The render refreshes `handoff.json` and leaves the other rendered pieces untouched.
 - At the approval, show the redone piece and what changed; then step 8.

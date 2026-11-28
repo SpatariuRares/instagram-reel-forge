@@ -22,10 +22,11 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     check <name>            # the rules on copy.json and facts.json, without composing, then any
                             # project checks declared in [checks] of reelforge.toml
     fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)
-    render <name>           # fill, check and render the configured formats (reel.mp4, post-N.jpg,
-                            # image.jpg); always write caption.txt and handoff.json
+    render <name>           # fill, check and render page.formats (reel.mp4, post-N.jpg, image.jpg);
+                            # always write caption.txt and handoff.json
                             # reel audio at social level; stops if the reel is slow
-    render <name> reel|carousel|image|caption  # only that piece, even when not configured
+    render <name> reel|carousel|image|caption  # only that piece, even when not configured;
+                            # refresh handoff.json; immagine = image in this position
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just
                             # moves)

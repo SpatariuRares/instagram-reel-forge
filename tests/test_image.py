@@ -108,6 +108,8 @@ class ImageCommandTest(unittest.TestCase):
         self.assertEqual((folder / "post-1.jpg").read_text(), "slide 1")
         self.assertFalse((folder / "post-9.jpg").exists())
         self.assertEqual((folder / "image.jpg").read_bytes(), b"standalone")
+        saved = json.loads((folder / "handoff.json").read_text())
+        self.assertEqual(saved["image"], {"file": str(folder / "image.jpg")})
 
     def test_render_image_uses_the_meme_setup_and_picture_without_touching_siblings(self) -> None:
         for piece in ("image", "immagine"):
@@ -149,6 +151,10 @@ class ImageCommandTest(unittest.TestCase):
                 )
                 saved = json.loads((folder / "handoff.json").read_text())
                 self.assertEqual((saved["post"], saved["handoff_version"]), ("lunedi", 1))
+                self.assertEqual(saved["image"], {"file": str(folder / "image.jpg")})
+                self.assertEqual(saved["reel"]["file"], str(folder / "reel.mp4"))
+                self.assertEqual(saved["carousel"], {"files": [str(folder / "post-1.jpg")]})
+                self.assertEqual(saved["caption_file"], str(folder / "caption.txt"))
                 self.assertFalse((folder / "carousel").exists())
                 self.assertFalse((folder / "reel").exists())
 
