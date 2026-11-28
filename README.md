@@ -365,6 +365,12 @@ and stops if the pin is missing. The reel goes to the social level (-15 LUFS, pe
 -1 dBTP) and the render stops if it stays off; a silent reel (no music in the brand pack and no
 voiceover, only the sound effects) is not brought to a level, only its peak is checked.
 
+To fill and render without internet access, first cache the pinned HyperFrames package and its
+browser. Set `REELFORGE_GSAP_PATH` to the absolute path of a trusted local GSAP 3.14.2
+`gsap.min.js` **before** running `reelforge fill`. HyperFrames loads the copy staged with the
+generated pages instead of requesting it from the CDN. Its local render server still needs
+loopback access. An unset variable keeps the normal CDN behavior.
+
 A post with a voiceover (`voice.wav` and `timings.json` in `voices/` of its folder, written by the
 `voice` skill; `[files]` of `speech_voice` may rename them) gets a reel aligned on it: one block of
 the script per scene, in order, each scene lasting from the start of its block to the start of the
@@ -686,7 +692,9 @@ The tests use no network and no HyperFrames, except `tests/test_e2e.py`: the who
 example post with nothing mocked, from an empty folder to `reel.mp4`, the slides and the caption.
 It runs the real HyperFrames (npx downloads the pinned version the first time) and ffmpeg, so it
 is skipped where `npx`, `ffmpeg` or `ffprobe` are missing, like the CI; alone,
-`uv run python -m unittest tests.test_e2e`. The other tests run on the test project of this repo
+`uv run python -m unittest tests.test_e2e`. With the tools and browser already cached, run that
+module with `REELFORGE_GSAP_PATH` set to exercise the real render offline. The other tests run on
+the test project of this repo
 (`reelforge.toml` at the root, in Italian, with the brand pack of `tests/fixture/brand/`);
 `tests/test_language.py` composes the same examples in English. The reference test compares the
 example projects with the copy in `tests/riferimento/hyperframes/`, the folder of the Renderer

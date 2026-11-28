@@ -7,6 +7,7 @@ only module that writes HyperFrames pages or runs `npx hyperframes`."""
 
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -28,6 +29,7 @@ from .presenter import staged
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
 # The HyperFrames version a script of package.json pins: `npx --yes hyperframes@0.8.204 check`.
 PINNED = re.compile(r"\bhyperframes@(\d[\w.+-]*)")
+GSAP_URL = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"
 # Between apostrophes in hand-written pages, between quotes when the HyperFrames app saves them.
 VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
 SECTION_START = re.compile(r'(<section\b[^>]*?data-start=")\d+(")')
@@ -159,6 +161,20 @@ def pages(format: str) -> Path:
     return FORMATS / format / HyperFrames.name
 
 
+def _write_page(project: Path, source: str) -> None:
+    """Keep the default CDN, or stage the operator's offline animation asset with the page."""
+    if (local := os.environ.get("REELFORGE_GSAP_PATH")) and GSAP_URL in source:
+        asset = Path("assets/gsap.min.js")
+        target = project / asset
+        try:
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(local, target)
+        except OSError as error:
+            sys.exit(f"REELFORGE_GSAP_PATH: cannot stage GSAP: {error}")
+        source = source.replace(GSAP_URL, asset.as_posix(), 1)
+    (project / "index.html").write_text(source)
+
+
 def template(block: Block, format: str, suffix: str) -> str:
     """A HyperFrames template of a block in a format (html, css, js or json); empty if none."""
     if format == "image" and suffix in ("html", "css"):
@@ -183,7 +199,7 @@ def write_carousel(project: Path, post: dict, plan: CarouselPlan) -> None:
     ]
     source = with_variables(assemble("carousel", used, parts), used, post)
     source = ROOT_DURATION.sub(lambda m: f'{m[1]}{plan.seconds:g}"', source, count=1)
-    (project / "index.html").write_text(source)
+    _write_page(project, source)
 
 
 class _FrameRoot(HTMLParser):
@@ -240,7 +256,7 @@ def write_image(project: Path, post: dict, plan: ImagePlan) -> None:
     page = page.replace("    </style>", f"{styles}    </style>", 1)
     source = with_variables(assemble("image", [block], [frame], page), [block], post)
     source = ROOT_DURATION.sub(lambda m: f'{m[1]}{plan.seconds:g}"', source, count=1)
-    (project / "index.html").write_text(source)
+    _write_page(project, source)
 
 
 def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
@@ -288,7 +304,7 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     source = ROOT_DURATION.sub(
         lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
     )
-    (project / "index.html").write_text(source)
+    _write_page(project, source)
 
 
 @dataclass(frozen=True)
