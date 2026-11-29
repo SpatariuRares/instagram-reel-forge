@@ -1,11 +1,13 @@
 """A post in its formats, written by HyperFrames from its Scene Plans: the carousel slides and the
 reel scenes from the blocks."""
 
+import os
 import re
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from reelforge import compose, content, hyperframes, models
 from reelforge.blocks import CATALOG, Sound
@@ -41,6 +43,22 @@ def explainer(*slides: dict) -> dict:
 
 
 class ExplainTest(unittest.TestCase):
+    def test_the_carousel_can_load_gsap_from_its_own_assets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / "gsap.min.js"
+            script.write_bytes(b"/* locally provisioned animation library */")
+            project = root / "carousel"
+            project.mkdir()
+            post = explainer({"tag": "Uno", "title": "Due", "text": "Tre.", "pose": "spiega"})
+            plan = compose.carousel_plan(models.model_of(post).carousel(post))
+            with patch.dict(os.environ, {"REELFORGE_GSAP_PATH": str(script)}):
+                HyperFrames().carousel(project, post, plan)
+            source = (project / "index.html").read_text()
+            self.assertIn('<script src="assets/gsap.min.js"></script>', source)
+            self.assertNotIn("cdn.jsdelivr.net/npm/gsap", source)
+            self.assertEqual((project / "assets/gsap.min.js").read_bytes(), script.read_bytes())
+
     def test_each_slide_of_copy_becomes_a_numbered_slide(self) -> None:
         source = carousel(
             explainer(
