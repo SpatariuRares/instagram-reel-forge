@@ -68,6 +68,21 @@ class OptionalAudioTest(Project):
             (self.root / "brand/effects/my-chime.wav").read_bytes(),
         )
 
+    def test_legacy_effect_folder_warns_until_role_table_is_explicit(self) -> None:
+        self.supply_effects()
+        config = self.root / "brand/brand.toml"
+        config.write_text(config.read_text().split("[style.sfx_roles]")[0])
+        done = self.reelforge("fill", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(
+            "built-in effects are omitted until explicit [style.sfx_roles] entries", done.stderr
+        )
+        self.assertNotIn("<audio", (self.project / "index.html").read_text())
+        config.write_text(config.read_text() + "\n[style.sfx_roles]\n")
+        done = self.reelforge("fill", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("built-in effects are omitted", done.stderr)
+
     def test_bad_explicit_mapping_stops_with_its_configuration_key(self) -> None:
         self.supply_effects()
         config = self.root / "brand/brand.toml"
@@ -100,6 +115,27 @@ class OptionalAudioTest(Project):
         self.assertFalse((self.project / "assets/sfx").exists())
         self.assertNotIn("<audio", (self.project / "index.html").read_text())
 
+    def test_refill_preserves_user_replacements_and_unowned_collisions(self) -> None:
+        self.supply_effects()
+        effects = self.project / "assets/sfx"
+        effects.mkdir(parents=True)
+        clip = effects / "my-chime.wav"
+        clip.write_bytes(b"project-owned")
+        done = self.reelforge("fill", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(clip.read_bytes(), b"project-owned")
+        clip.unlink()
+        done = self.reelforge("fill", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        clip.write_bytes(b"user replacement")
+        config = self.root / "brand/brand.toml"
+        config.write_text(
+            config.read_text().replace('sfx = "brand/effects"\n', "").split("[style.sfx_roles]")[0]
+        )
+        done = self.reelforge("fill", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(clip.read_bytes(), b"user replacement")
+
     def test_custom_block_explicit_sound_source_is_not_reinterpreted_as_a_role(self) -> None:
         self.supply_effects()
         config = self.root / "brand/brand.toml"
@@ -118,15 +154,55 @@ class OptionalAudioTest(Project):
                 '"assets/sfx/role:literal.wav", 0.72, 0.7, at=0.4',
             )
         )
-        shutil.copy(
-            self.root / "brand/effects/my-chime.wav", self.root / "brand/effects/role:literal.wav"
-        )
+        effects = self.project / "assets/sfx"
+        effects.mkdir(parents=True)
+        clip = effects / "role:literal.wav"
+        clip.write_bytes((self.root / "brand/effects/my-chime.wav").read_bytes())
+        (effects / "linked.wav").symlink_to(clip)
         done = self.reelforge("fill", POST)
         self.assertEqual(done.returncode, 0, done.stderr)
         audio = re.findall(r"<audio[^>]+>", (self.project / "index.html").read_text())
         self.assertEqual(len(audio), 1)
         self.assertIn('src="assets/sfx/role:literal.wav"', audio[0])
         self.assertIn('id="sfx-end"', audio[0])
+        for configured in (True, False):
+            if not configured:
+                config.write_text(config.read_text().replace('sfx = "brand/effects"\n', ""))
+            done = self.reelforge("fill", POST)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(
+                clip.read_bytes(), (self.root / "brand/effects/my-chime.wav").read_bytes()
+            )
+            self.assertTrue((effects / "linked.wav").is_symlink())
+            self.assertIn(
+                'src="assets/sfx/role:literal.wav"', (self.project / "index.html").read_text()
+            )
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_short_music_reports_baseline_diagnostic_without_placeholder(self) -> None:
+        self.supply_effects()
+        music = self.root / "brand/music"
+        music.mkdir()
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-i",
+                self.root / "brand/effects/my-chime.wav",
+                music / "short.mp3",
+            ],
+            check=True,
+        )
+        config = self.root / "brand/brand.toml"
+        config.write_text(
+            config.read_text().replace("[style]\n", '[style]\nmusic = "brand/music"\n')
+        )
+        done = self.reelforge("fill", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"{POST}: no track in {music}, the reel stays silent\n", done.stderr)
+        self.assertFalse((self.project / "assets/music.mp3").exists())
+        self.assertNotIn('id="bgm"', (self.project / "index.html").read_text())
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
     def test_project_music_and_voiceover_mix_and_are_removed_when_no_longer_supplied(self) -> None:

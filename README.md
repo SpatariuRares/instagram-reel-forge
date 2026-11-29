@@ -466,7 +466,15 @@ Role filenames are relative to `style.sfx`; choose any filenames. Omit any role 
 sound. An explicitly mapped missing file or invalid mapping stops with its configuration key.
 The Engine never downloads or generates replacement audio. Music selection keeps a deterministic
 rotation among project MP3 tracks long enough for the reel; without one, there is no music clip.
-Refilling removes previously staged effects, music and Voiceover when no longer configured.
+Refilling removes unchanged engine-staged effects when no longer configured; previously staged
+music and Voiceover are also removed when no longer supplied. Effects ownership is recorded in `assets/.reelforge-sfx.json`; destination-only clips, user
+replacements, symlinks and files staged before this manifest existed are never removed or
+replaced. Remove obsolete pre-manifest copies manually if no longer needed.
+
+Migrating an existing `style.sfx` directory: add explicit `[style.sfx_roles]` entries for the
+built-in effects you want. No legacy filenames are inferred. A configured directory without
+that table warns that built-in effects are omitted; an explicitly empty table opts out quietly.
+A music library with files but no track long enough warns and produces no placeholder.
 Custom blocks' existing `Sound(src=...)` sources remain literal project paths, not role names.
 They can opt into a project effect with `Sound(..., src="", role="sticker")`; roles are resolved
 before the provider-neutral Scene Plan reaches the Renderer.

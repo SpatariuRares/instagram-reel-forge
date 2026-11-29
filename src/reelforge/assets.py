@@ -2,9 +2,12 @@
 pack (brand.toml), and the cover art of the brand pack, if it has one. The render copies the
 presenter and the illustrations (render.prepare), the photo block the photos."""
 
+import hashlib
+import json
 import re
 import shutil
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
@@ -57,10 +60,48 @@ def base(project: Path) -> None:
     )
     for font in pack.fonts:
         shutil.copy(font.file, fonts / font.file.name)
+    _effects(project, pack.sfx)
+
+
+def _effects(project: Path, source: Path | None) -> None:
+    """Retire only unchanged engine copies; project clips and replacements are not ours."""
     effects = project / "assets/sfx"
-    shutil.rmtree(effects, ignore_errors=True)
-    if pack.sfx:
-        shutil.copytree(pack.sfx, effects)
+    manifest = project / "assets/.reelforge-sfx.json"
+    if any(path.is_symlink() for path in (effects.parent, effects, manifest)):
+        raise brand.BrandError(f"{effects}: effect staging paths must not be symlinks")
+
+    def safe(name: str) -> Path | None:
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            return None
+        target = effects / path
+        if any((effects / part).is_symlink() for part in (path, *path.parents)):
+            return None
+        return target
+
+    def digest(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    owned = json.loads(manifest.read_text()) if manifest.exists() else {}
+    for name, fingerprint in owned.items():
+        target = safe(name)
+        if target and target.is_file() and digest(target) == fingerprint:
+            target.unlink()
+    staged = {}
+    for original in sorted(source.rglob("*")) if source else ():
+        name = original.relative_to(source).as_posix()
+        target = safe(name)
+        if original.is_file() and target and not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(original, target)
+            staged[name] = digest(target)
+    if staged:
+        manifest.write_text(json.dumps(staged) + "\n")
+    else:
+        manifest.unlink(missing_ok=True)
+    # rmdir never removes project clips, symlinks or nonempty directories.
+    if effects.is_dir() and not any(effects.iterdir()):
+        effects.rmdir()
 
 
 def music(project: Path, cf: str, seconds: int) -> str | None:
@@ -73,6 +114,8 @@ def music(project: Path, cf: str, seconds: int) -> str | None:
     if tracks:
         shutil.copy(tracks[zlib.crc32(cf.encode()) % len(tracks)], target)
         return "assets/music.mp3"
+    if found:
+        print(f"{cf}: no track in {folder}, the reel stays silent", file=sys.stderr)
     target.unlink(missing_ok=True)
     return None
 

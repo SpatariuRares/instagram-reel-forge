@@ -276,6 +276,12 @@ def load(folder: Path, root: Path) -> Brand:
         )
         for role in FONT_ROLES
     )
+    if optional(("style",), "sfx") and "sfx_roles" not in (table("style") or {}):
+        print(
+            f"{file}: built-in effects are omitted until explicit [style.sfx_roles] entries "
+            "map roles to your files; add an empty [style.sfx_roles] table to opt out",
+            file=sys.stderr,
+        )
     return Brand(
         folder=folder,
         name=text(("identity",), "name", "the brand name"),
