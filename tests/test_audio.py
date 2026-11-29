@@ -136,6 +136,34 @@ class OptionalAudioTest(Project):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(clip.read_bytes(), b"user replacement")
 
+    def test_refill_replaces_an_empty_staged_subdirectory_with_a_project_clip(self) -> None:
+        self.supply_effects()
+        source = self.root / "brand/effects"
+        clip = source / "my-chime.wav"
+        original = clip.read_bytes()
+        nested = source / "transition.wav"
+        nested.mkdir()
+        clip.rename(nested / "old.wav")
+        config = self.root / "brand/brand.toml"
+        config.write_text(config.read_text().replace("my-chime.wav", "transition.wav/old.wav"))
+        done = self.reelforge("fill", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        effects = self.project / "assets/sfx"
+        self.assertEqual((effects / "transition.wav/old.wav").read_bytes(), original)
+        unowned = effects / "project-directory"
+        unowned.mkdir()
+
+        (nested / "old.wav").unlink()
+        nested.rmdir()
+        nested.write_bytes(original)
+        config.write_text(config.read_text().replace("transition.wav/old.wav", "transition.wav"))
+        done = self.reelforge("fill", POST)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((effects / "transition.wav").is_file())
+        self.assertEqual((effects / "transition.wav").read_bytes(), original)
+        self.assertIn('src="assets/sfx/transition.wav"', (self.project / "index.html").read_text())
+        self.assertTrue(unowned.is_dir())
+
     def test_custom_block_explicit_sound_source_is_not_reinterpreted_as_a_role(self) -> None:
         self.supply_effects()
         config = self.root / "brand/brand.toml"

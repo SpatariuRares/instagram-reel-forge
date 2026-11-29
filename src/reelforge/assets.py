@@ -85,14 +85,30 @@ def _effects(project: Path, source: Path | None) -> None:
     owned = json.loads(manifest.read_text()) if manifest.exists() else {}
     for name, fingerprint in owned.items():
         target = safe(name)
-        if target and target.is_file() and digest(target) == fingerprint:
+        if (
+            fingerprint is not None
+            and target
+            and target.is_file()
+            and digest(target) == fingerprint
+        ):
             target.unlink()
-    staged = {}
+    owned_dirs = (name for name, fingerprint in owned.items() if fingerprint is None)
+    for name in sorted(owned_dirs, key=lambda name: len(Path(name).parts), reverse=True):
+        target = safe(name)
+        if target and target.is_dir() and not any(target.iterdir()):
+            target.rmdir()
+    staged: dict[str, str | None] = {}
     for original in sorted(source.rglob("*")) if source else ():
         name = original.relative_to(source).as_posix()
         target = safe(name)
         if original.is_file() and target and not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
+            effects.mkdir(exist_ok=True)
+            for parent in reversed(Path(name).parents[:-1]):
+                directory = effects / parent
+                if not directory.exists():
+                    directory.mkdir()
+                    # A null fingerprint records a directory created by staging.
+                    staged[parent.as_posix()] = None
             shutil.copy(original, target)
             staged[name] = digest(target)
     if staged:
