@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .config import ConfigError, project
 from .content import composed_in, creative_summary
+from .texts import hook_text
 
 FILE = "insights.json"
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -82,6 +83,8 @@ def _load_insights(path: Path) -> dict[str, dict]:
     for kind, entry in data.items():
         if not isinstance(entry, dict):
             raise ReportError(f"{path}: «{kind}» must be a JSON object")
+        if not isinstance(entry.get("hook", ""), str):
+            raise ReportError(f"{path}: «{kind}».hook must be a string")
         readings = entry.get("readings")
         if not isinstance(readings, dict):
             raise ReportError(f"{path}: «{kind}».readings must be a JSON object")
@@ -127,7 +130,7 @@ def _compose_post(path: Path, post_id: str) -> tuple[dict, bool]:
     """Load composed post creative data from `path`'s folder, and whether it composed. A post
     the composition stops on (its texts break a rule of today's brand pack, such as a phrase it
     now avoids) still counts: its numbers are real, so its copy.json stands in for the composed
-    post, with a one-line warning on stderr. A missing or unreadable copy.json raises
+    post, with a one-line warning on stderr. An unreadable copy.json raises
     `ReportError`."""
     try:
         return composed_in(post_id, path.parent), True
@@ -143,6 +146,17 @@ def _compose_post(path: Path, post_id: str) -> tuple[dict, bool]:
             file=sys.stderr,
         )
         return json.loads((path.parent / "copy.json").read_text()), False
+
+
+def _creative_without_copy(entry: dict) -> dict:
+    """The creative fields of a post with no copy.json: only the hook the publishing app saved
+    in the entry (the first line of the caption that went out), without its emoji."""
+    return {
+        "model": "",
+        "hook": " ".join(hook_text(entry.get("hook", "")).split()),
+        "outfit": "",
+        "slides": [],
+    }
 
 
 def _number(path: Path, kind: str, day: str, metrics: dict, name: str) -> int | float | None:
@@ -209,10 +223,19 @@ def rows(content: Path, checkpoint: int | None = None) -> list[dict]:
         if not selected:
             continue
         post_id = path.parent.name
-        post, composed = _compose_post(path, post_id)
-        # A copy.json that did not compose may lack what its model builds the carousel from.
-        creative = creative_summary(post, carousel_optional=not composed)
+        if (path.parent / "copy.json").exists():
+            post, composed = _compose_post(path, post_id)
+            # A copy.json that did not compose may lack what its model builds the carousel from.
+            shared = creative_summary(post, carousel_optional=not composed)
+        else:
+            print(
+                f"{path}: «{post_id}» has no copy.json (made outside the Engine): "
+                "reported with the hook of insights.json and no creative choices",
+                file=sys.stderr,
+            )
+            shared = None
         for kind, day, dt, metrics in selected:
+            creative = shared or _creative_without_copy(data[kind])
             collected.append(
                 (dt.astimezone(UTC), _build_row(path, post_id, kind, day, dt, metrics, creative))
             )
