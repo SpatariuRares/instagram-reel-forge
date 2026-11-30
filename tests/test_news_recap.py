@@ -108,12 +108,26 @@ class NewsRecapTest(unittest.TestCase):
                     "news item has its source, the URL of a research fact in facts.json",
                 )
 
-    def test_a_news_item_without_its_tag_stops_naming_it(self) -> None:
-        news = recap(3)["news"]
-        news[0] = {key: value for key, value in news[0].items() if key != "tag"}
+    def test_a_news_item_without_a_tag_is_tagged_with_the_site_of_its_source(self) -> None:
+        news = [{k: v for k, v in entry.items() if k != "tag"} for entry in recap(3)["news"]]
+        news[1] = news[1] | {"source": "https://www.news2.example/story"}
+        facts = {"research": [*FACTS["research"], {"url": news[1]["source"], "fact": "Story 2"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "week").mkdir()
+            (folder / "week/copy.json").write_text(json.dumps(recap(3, news=news)))
+            (folder / "week/facts.json").write_text(json.dumps(facts))
+            post = content.composed("week", folder)
         self.assertEqual(
-            self.stop(recap(3, news=news)),
-            "the slides of The week do not work:\nslide 1 (Headline number 1): tag missing",
+            [slide["tag"] for slide in models.model_of(post).carousel(post) if "source" in slide],
+            ["news1.example", "news2.example", "news3.example"],
+        )
+
+    def test_a_news_item_keeps_the_tag_it_picks(self) -> None:
+        post = composed(recap(3))
+        self.assertEqual(
+            [slide["tag"] for slide in models.model_of(post).carousel(post) if "source" in slide],
+            ["Story 1", "Story 2", "Story 3"],
         )
 
     def test_a_news_item_without_its_source_stops(self) -> None:

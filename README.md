@@ -205,8 +205,8 @@ pack.
 
 A news recap has `"format": "news-recap"` in its `copy.json`, with `name`, `hook`, `emoji`,
 `caption` and `news`, 3 to 5 news items, each with `headline`, `line` (one line on what happened)
-and `source`, the URL of one of the research facts of `facts.json`, plus the `tag` of a point
-(with a presenter, a `pose` too). The `news-recap` model makes each item a point of the
+and `source`, the URL of one of the research facts of `facts.json` (with a presenter, a `pose`
+too). An item without its own `tag` is tagged with the site of its source. The `news-recap` model makes each item a point of the
 explainer: the carousel is the cover, one slide per item and the closing block of the brand pack,
 and the reel the same scenes. A news recap is short, but its length follows the news: there is no
 `reel_seconds` and no fixed total, each item stays for its own reading time like any point. Fewer
