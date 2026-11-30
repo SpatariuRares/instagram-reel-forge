@@ -51,7 +51,7 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
     backend, offer the example source that reads a local file:
     `python3 <plugin root>/examples/facts/from_file.py <file.json>` (format in
     `examples/README.md`). Default: the post type of the page type's preset, with its model
-    (`explainer` with `spiegazione` for `educational`, `meme` with `meme` for `meme`, `promo`
+    (`explainer` with `explainer` for `educational`, `meme` with `meme` for `meme`, `promo`
     with `promo` for `promotional`), without a source. A type without a model takes the
     preset's.
 11. **Voice**: a few sentences on voice and tone, who the page talks to and how.
@@ -85,7 +85,7 @@ project** (for example in `$TMPDIR`), with the keys of `reelforge init` (the doc
   "fonts": {"display": {"family": "Space Grotesk", "file": "fonts/display.woff2", "weight": "300 700"}},
   "presenter": false,
   "hashtags": ["#plainmoney"],
-  "post_types": {"explainer": {"model": "spiegazione", "facts_command": "python3 facts.py"}},
+  "post_types": {"explainer": {"model": "explainer", "facts_command": "python3 facts.py"}},
   "voice": "Short sentences, second person.",
   "providers": {"speech": "elevenlabs", "images": "openai-compatible"},
   "images_settings": {"url": "http://localhost:8080", "model": "gpt-image-1", "key_env": "IMAGES_API_KEY"}

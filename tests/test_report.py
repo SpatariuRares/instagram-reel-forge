@@ -1,5 +1,7 @@
 """Inbound insights.json contract and `reelforge report` CLI (#49)."""
 
+import contextlib
+import io
 import json
 import shutil
 import tempfile
@@ -227,7 +229,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
             [
                 "post-01",
                 "post",
-                "spiegazione",
+                "explainer",
                 "2026-11-21",
                 "Sat",
                 "09:05",
@@ -253,7 +255,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
             [
                 "post-01",
                 "reel",
-                "spiegazione",
+                "explainer",
                 "2026-11-20",
                 "Fri",
                 "18:15",
@@ -334,7 +336,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
             [
                 "post-01",
                 "reel",
-                "spiegazione",
+                "explainer",
                 "2026-11-20",
                 "Fri",
                 "18:15",
@@ -365,7 +367,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 {
                     "post": "post-02",
                     "kind": "post",
-                    "model": "spiegazione",
+                    "model": "explainer",
                     "published": "2026-11-22",
                     "weekday": "Sun",
                     "hour": "10:00",
@@ -388,7 +390,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 {
                     "post": "post-01",
                     "kind": "reel",
-                    "model": "spiegazione",
+                    "model": "explainer",
                     "published": "2026-11-20",
                     "weekday": "Fri",
                     "hour": "18:15",
@@ -543,7 +545,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 ("card-01", "scheda", "copertina-chi", "Smart lamps? Here is how."),
                 (
                     "expl-01",
-                    "spiegazione",
+                    "explainer",
                     "copertina-punto-punto-chiusura",
                     "How does vesting work? Three facts.",
                 ),
@@ -697,7 +699,7 @@ class PresenterlessAndFolderTest(unittest.TestCase):
             [
                 "zero-reach",
                 "reel",
-                "spiegazione",
+                "explainer",
                 "2026-11-25",
                 "Wed",
                 "14:00",
@@ -872,3 +874,42 @@ class ReportErrorsTest(unittest.TestCase):
         self.assertIsInstance(code, str)
         self.assertNotIn("\n", code)
         self.assertIn(str(insights_file), code)
+
+
+class OutdatedTextsTest(unittest.TestCase):
+    """A published post keeps the texts that went out, even after the brand pack's rules change:
+    its numbers still count."""
+
+    def setUp(self) -> None:
+        self.root = make_project(self)
+        self.content = self.root / "content"
+
+    def test_a_published_post_failing_todays_text_rules_is_still_reported_with_a_warning(
+        self,
+    ) -> None:
+        insights = {
+            "reel": {
+                "published": "2026-11-20T18:30:00+01:00",
+                "readings": {"7": {"metrics": {"views": 100, "reach": 50, "saved": 5}}},
+            }
+        }
+        folder = write_explainer(self.content, "old-post", insights=insights)
+        copy = json.loads((folder / "copy.json").read_text())
+        # A phrase the brand pack now avoids (texts.avoid of the fixture brand).
+        copy["caption"] += "\n\nFrase da non dire."
+        (folder / "copy.json").write_text(json.dumps(copy, ensure_ascii=False))
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            out, code = run_cli("report", "--json")
+        self.assertEqual(code, 0)
+        [row] = json.loads(out)
+        self.assertEqual(row["post"], "old-post")
+        self.assertEqual(row["model"], "explainer")
+        # The hook as composed, without its emoji.
+        self.assertEqual(row["hook"], "How does vesting work? Three facts.")
+        # The same creative choices a passing post would report.
+        self.assertEqual(row["slides"], "copertina-punto-punto-chiusura")
+        self.assertEqual((row["views"], row["saved_pct"]), (100, 10.0))
+        [warning] = errors.getvalue().splitlines()
+        self.assertIn("old-post", warning)
+        self.assertIn("frase da non dire", warning.lower())

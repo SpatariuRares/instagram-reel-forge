@@ -252,7 +252,7 @@ if not run(args, content, renders):
                 )
 
     def test_wrapper_reuses_engine_and_project_checks_with_the_same_outcomes(self) -> None:
-        shutil.copytree(ROOT / "src/reelforge/examples/spiegazione", self.root / "posts/trial")
+        shutil.copytree(ROOT / "src/reelforge/examples/explainer", self.root / "posts/trial")
         original = self.config.read_text()
         for command, exit_code, stderr_contains in (
             ([sys.executable, "-c", "assert __import__('sys').argv[1] == 'trial'"], 0, ""),

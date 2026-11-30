@@ -95,7 +95,7 @@ below explains each layer. For code changes, see [Contributing](CONTRIBUTING.md)
 
 | Level | Where | What it says |
 | --- | --- | --- |
-| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel, carousel and single image), the explainer model («spiegazione»), the meme model («meme») and the promotional one («promo»), the text rules, composition, render and checks, the fixed texts of each content language |
+| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel, carousel and single image), the explainer model («explainer»), the meme model («meme») and the promotional one («promo»), the text rules, composition, render and checks, the fixed texts of each content language |
 | **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
 
@@ -128,7 +128,7 @@ language = "en"                 # required: the content language of the posts, "
 formats = ["reel", "carousel", "image"]  # optional: without, the formats of the preset
 
 [post_types.explainer]          # optional: the post types
-model = "spiegazione"
+model = "explainer"
 # facts_command = ["python3", "facts.py"]  # optional: writes the facts as JSON on stdout
 
 [providers]                     # optional: the service that does each kind of work
@@ -165,7 +165,7 @@ blocks.
 | | educational | meme | promotional |
 | --- | --- | --- | --- |
 | description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts | one joke per post: a setup and its punchline on one image, with no facts to check | one offer per post: the hook opens on it, a checked proof holds it up, a call to action closes it |
-| default model | `spiegazione` (the explainer) | `meme` (a setup and a punchline on one image) | `promo` (offer, proof, CTA) |
+| default model | `explainer` (texts and slides of copy.json) | `meme` (a setup and a punchline on one image) | `promo` (offer, proof, CTA) |
 | default post type | `explainer`, with the default model | `meme`, with the default model | `promo`, with the default model |
 | default formats | reel, carousel | image, reel | reel, carousel |
 | critiques | copywriter, substance, find-meme, director, reel-critic | copywriter, find-meme, director, reel-critic (no substance: a meme carries no facts) | copywriter, substance (claims must be checked), director, reel-critic |
@@ -177,8 +177,10 @@ The `promo` model is built like the explainer: its `copy.json` has `"format": "p
 `proof` and `cta`, each a point (or an image) with the rules of the explainer's slides, so the
 figures and the source of the proof must be among the research facts. The post is the cover, the
 offer, the proof, the call to action and the closing block of the brand pack, in the carousel and
-in the reel. `spiegazione`, `meme` and `promo` are reserved: a brand pack model cannot take any
-of them.
+in the reel. `explainer`, `meme` and `promo` are reserved: a brand pack model cannot take any
+of them. The explainer model was called `spiegazione` before: a configuration still naming it
+(`[post_types.*].model`, `[models].default`, `[preset].model`) stops with a one-line error that
+gives the new name, and the example folder of the model is now `examples/explainer/`.
 
 The page types the engine accepts are its presets; another type stops every command with one
 line naming the accepted ones. Without `page.formats` the preset's formats apply; with it, it
@@ -542,7 +544,10 @@ per entry without one), joins each reading with the post's composed creative cho
 `hook`, `outfit`, `slides`), derives `published` (`YYYY-MM-DD`), `weekday` and `hour` (`HH:MM`)
 from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_watch_s` and
 `skip_pct`, and prints a TSV table (or JSON array with `--json`) sorted newest-first. Malformed
-`insights.json` files or invalid checkpoint arguments stop with a one-line error.
+`insights.json` files, a missing `copy.json` or invalid checkpoint arguments stop with a one-line
+error. A published post whose texts no longer pass today's rules (a phrase the brand pack now
+avoids, for example) is still reported: its creative choices come from its `copy.json` as it is,
+with a one-line warning on stderr naming the post and the reason.
 
 ### Public Python imports
 
@@ -624,7 +629,7 @@ application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). 
   "handoff_version": 1,
   "post": "post-01",
   "name": "Compound interest",
-  "model": "spiegazione",
+  "model": "explainer",
   "language": "en",
   "caption": "Stripped caption text",
   "caption_file": "/abs/path/out/post-01/caption.txt",
@@ -730,13 +735,13 @@ brand pack) the skill stops and shows its one line.
              "published": {"name": "published", "path": "/home/me/my-page/content/published"}},
   "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"],
            "preset": {"description": "One subject explained per post: …",
-                      "model": "spiegazione", "post_type": "explainer",
+                      "model": "explainer", "post_type": "explainer",
                       "formats": ["reel", "carousel"],
                       "critiques": ["copywriter", "substance", "find-meme", "director",
                                     "reel-critic"],
                       "copy_rules": ["The hook asks a question or sets a contrast, …", "…"],
                       "metric": "saves"}},
-  "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
+  "post_types": {"explainer": {"model": "explainer", "facts_command": null}},
   "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
                 "images": "codex", "renderer": "hyperframes"},
   "provider_settings": {},

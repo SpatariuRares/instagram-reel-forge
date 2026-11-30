@@ -75,8 +75,8 @@ class ImageCommandTest(unittest.TestCase):
     def test_engine_models_without_an_image_use_their_first_carousel_slide(self) -> None:
         content = self.root / "content"
         post(content, "promo", PROMO_COPY, PROMO_FACTS)
-        shutil.copytree(paths.PREVIEW / "spiegazione", content / "spiegazione")
-        for name in ("spiegazione", "promo"):
+        shutil.copytree(paths.PREVIEW / "explainer", content / "explainer")
+        for name in ("explainer", "promo"):
             with self.subTest(name):
                 _, code = self.render(name)
                 self.assertEqual(code, 0)

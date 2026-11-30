@@ -20,7 +20,7 @@ from .examples import work_in
 
 ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "tests" / "fixture" / "brand"
-EXPLAINER = ROOT / "src" / "reelforge" / "examples" / "spiegazione"
+EXPLAINER = ROOT / "src" / "reelforge" / "examples" / "explainer"
 POST = "prova"
 
 CONFIG = """\

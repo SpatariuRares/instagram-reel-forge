@@ -4,7 +4,7 @@ The page types the engine accepts are the files here: adding a page type is addi
 branch in the code.
 
     description = "One subject explained per post: …"   # one line, shown by init
-    model = "spiegazione"          # the default model of the posts
+    model = "explainer"          # the default model of the posts
     post_type = "explainer"        # the post type init declares, with that model
     formats = ["reel", "carousel"] # the formats when page.formats is not set
     critiques = ["copywriter", …]  # the critiques the skills run, in order

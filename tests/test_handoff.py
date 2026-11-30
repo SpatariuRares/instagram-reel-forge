@@ -219,7 +219,7 @@ class ConfiguredFormatsTest(HandoffProjectTest):
         self.write_config(formats=("image",))
         facts = self.brand_dir / "esempi/scheda/facts.json"
         facts.write_text(facts.read_text().replace("tests/fixture/brand/", "brand/"))
-        examples = ("scheda", "spiegazione")
+        examples = ("scheda", "explainer")
         for command, target in (("sync", "out/preview"), ("reference", "reference")):
             with (
                 self.subTest(command=command),
@@ -299,7 +299,7 @@ class FullRenderHandoffTest(HandoffProjectTest):
         self.assertEqual(data["handoff_version"], 1)
         self.assertEqual(data["post"], "post-01")
         self.assertEqual(data["name"], "Compound interest")
-        self.assertEqual(data["model"], "spiegazione")
+        self.assertEqual(data["model"], "explainer")
         self.assertEqual(data["language"], "en")
         self.assertEqual(
             data["caption"],
@@ -670,7 +670,7 @@ class HandoffCliTest(HandoffProjectTest):
         self.assertEqual(initial["handoff_version"], 1)
         self.assertEqual(initial["post"], "post-01")
         self.assertEqual(initial["name"], "Compound interest")
-        self.assertEqual(initial["model"], "spiegazione")
+        self.assertEqual(initial["model"], "explainer")
         self.assertEqual(initial["language"], "en")
         self.assertEqual(initial["state"], "drafts")
         self.assertFalse(initial["ready"])
@@ -739,7 +739,7 @@ class HandoffCliTest(HandoffProjectTest):
         self.assertIn("post: post-01", summary_after)
         self.assertIn("name: Compound interest", summary_after)
         self.assertIn("state: approved", summary_after)
-        self.assertIn("model: spiegazione, in en", summary_after)
+        self.assertIn("model: explainer, in en", summary_after)
         self.assertIn("ready: yes", summary_after)
         self.assertIn("reel.mp4", summary_after)
         self.assertIn("carousel: 4 slides", summary_after)

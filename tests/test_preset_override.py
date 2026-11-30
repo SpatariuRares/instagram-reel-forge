@@ -29,7 +29,7 @@ class PresetOverrideTest(Project):
     def test_without_an_override_the_preset_is_the_engine_one(self) -> None:
         # The educational preset, as the spec of the page types gives it.
         engine = {
-            "model": "spiegazione",
+            "model": "explainer",
             "post_type": "explainer",
             "formats": ["reel", "carousel"],
             "critiques": ["copywriter", "substance", "find-meme", "director", "reel-critic"],
@@ -135,3 +135,11 @@ class PresetModelTest(Project):
         pack = self.root / "brand/brand.toml"
         pack.write_text(pack.read_text() + '\n[preset]\nmodel = "promo"\n')
         self.assertEqual(self.model_without_format(), "promo")
+
+    def test_the_old_italian_name_of_the_explainer_model_says_its_new_name(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        pack = self.root / "brand/brand.toml"
+        pack.write_text(pack.read_text() + '\n[preset]\nmodel = "spiegazione"\n')
+        with self.assertRaises(SystemExit) as stop:
+            self.model_without_format()
+        self.assertIn("«spiegazione» is now «explainer»", str(stop.exception.code))

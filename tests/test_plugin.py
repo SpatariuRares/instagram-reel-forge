@@ -232,7 +232,7 @@ class AnalyzeSkillTest(unittest.TestCase):
             "build.py",
             "lezioni.md",
             "da-pubblicare",
-            "spiegazione",
+            "explainer",
             "startup",
         ):
             with self.subTest(forbidden=forbidden):

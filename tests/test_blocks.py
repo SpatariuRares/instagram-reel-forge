@@ -105,7 +105,7 @@ class ModelsTest(unittest.TestCase):
     def test_both_models_use_only_blocks_of_the_catalog_in_their_formats(self) -> None:
         card = {"slides": [{"kind": kind} for kind in models.model_of({}).kinds]}
         explainer = {"format": models.EXPLAINER, "slides": [dict(FIGURE), dict(FIGURE)]}
-        for model, post in ((models.model_of({}), card), (models.SPIEGAZIONE, explainer)):
+        for model, post in ((models.model_of({}), card), (models.EXPLAINER_MODEL, explainer)):
             for format in FORMATS:
                 for slide in getattr(model, format)(post):
                     with self.subTest(model.name, format=format, kind=slide["kind"]):
@@ -113,12 +113,12 @@ class ModelsTest(unittest.TestCase):
 
     def test_a_post_without_format_has_the_default_model_of_the_brand_pack(self) -> None:
         self.assertEqual(models.model_of({}).name, "scheda")
-        self.assertEqual([model.name for model in models.all_models()], ["scheda", "spiegazione"])
+        self.assertEqual([model.name for model in models.all_models()], ["scheda", "explainer"])
 
     def test_an_explainer_wraps_its_points_and_alternates_them(self) -> None:
         post = {"format": models.EXPLAINER, "slides": [{"pose": "spiega"}] * 4}
-        self.assertIs(models.model_of(post), models.SPIEGAZIONE)
-        slides = models.SPIEGAZIONE.carousel(post)
+        self.assertIs(models.model_of(post), models.EXPLAINER_MODEL)
+        slides = models.EXPLAINER_MODEL.carousel(post)
         self.assertEqual(
             [slide["kind"] for slide in slides], ["copertina", *["punto"] * 4, "chiusura"]
         )
@@ -136,7 +136,7 @@ class ModelsTest(unittest.TestCase):
         meme = {"kind": "immagine", "image": "meme.png", "title": "EU Inc, il piano"}
         post = {"format": models.EXPLAINER, "slides": [meme, {"pose": "spiega"}, dict(meme)]}
         for format in FORMATS:
-            slides = getattr(models.SPIEGAZIONE, format)(post)
+            slides = getattr(models.EXPLAINER_MODEL, format)(post)
             with self.subTest(format):
                 self.assertEqual(
                     [slide["kind"] for slide in slides],
@@ -149,11 +149,11 @@ class ModelsTest(unittest.TestCase):
                 self.assertNotIn("cover", slides[2])
         # A first slide that cannot open the post leaves the model's own cover.
         later = dict(post, slides=[{"pose": "spiega"}, meme])
-        self.assertEqual(models.SPIEGAZIONE.carousel(later)[0], {"kind": "copertina"})
+        self.assertEqual(models.EXPLAINER_MODEL.carousel(later)[0], {"kind": "copertina"})
 
     def test_a_slide_can_choose_the_side_of_the_presenter(self) -> None:
         post = {"format": models.EXPLAINER, "slides": [{"side": "sinistra"}, {}, {}]}
-        sides = [slide["side"] for slide in models.SPIEGAZIONE.carousel(post)[1:-1]]
+        sides = [slide["side"] for slide in models.EXPLAINER_MODEL.carousel(post)[1:-1]]
         self.assertEqual(sides, ["sinistra", "sinistra", "destra"])
 
     def test_the_previews_pass_the_rules_and_show_every_block(self) -> None:
@@ -167,10 +167,10 @@ class ModelsTest(unittest.TestCase):
     def test_the_reel_of_an_explainer_lasts_its_scenes(self) -> None:
         post = {"format": models.EXPLAINER, "slides": [dict(FIGURE)]}
         # Cover 3, the figure 4 (the minimum), closing 3.
-        self.assertEqual(models.SPIEGAZIONE.reel_seconds(post), 10)
+        self.assertEqual(models.EXPLAINER_MODEL.reel_seconds(post), 10)
         # An image as the cover lasts 4 seconds.
         meme = {"kind": "immagine", "image": "meme.png", "title": "Il piano"}
-        self.assertEqual(models.SPIEGAZIONE.reel_seconds(dict(post, slides=[meme, FIGURE])), 11)
+        self.assertEqual(models.EXPLAINER_MODEL.reel_seconds(dict(post, slides=[meme, FIGURE])), 11)
 
 
 if __name__ == "__main__":

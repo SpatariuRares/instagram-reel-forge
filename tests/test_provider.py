@@ -45,7 +45,7 @@ images = "codex"
 
 # Kept for later.
 [post_types.explainer]
-model = "spiegazione"
+model = "explainer"
 """
 IMAGE_SECTION = """
 [images.openai-compatible]

@@ -241,7 +241,7 @@ class FakeBrandBlocksTest(unittest.TestCase):
 
     def test_a_post_without_format_uses_the_default_model_of_the_brand_pack(self) -> None:
         self.assertEqual(models.model_of({}).name, "vetrina")
-        self.assertEqual([m.name for m in models.all_models()], ["vetrina", "spiegazione"])
+        self.assertEqual([m.name for m in models.all_models()], ["vetrina", "explainer"])
 
     def test_the_model_and_the_block_of_the_brand_pack_are_composed_like_the_engine_ones(
         self,
@@ -333,7 +333,7 @@ class FakeBrandBlocksTest(unittest.TestCase):
 
     def test_a_model_of_the_brand_pack_cannot_take_the_name_of_an_engine_model(self) -> None:
         model = self.root / "marca/modelli/vetrina.py"
-        for name in ("spiegazione", "meme", "promo"):
+        for name in ("explainer", "meme", "promo"):
             with self.subTest(name):
                 model.write_text(SHOWCASE.replace('name="vetrina"', f'name="{name}"'))
                 models._pack_models.cache_clear()
