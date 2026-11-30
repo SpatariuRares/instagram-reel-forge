@@ -29,8 +29,8 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
 2. **Page type**: run `reelforge init --help` and offer the page types listed under
    `--page-type`, each with its one-line description [educational]: `educational` (one subject
    explained per post), `meme` (one joke per post, a setup and its punchline on one image),
-   `news-recap` (the week's news in one post, 3 to 5 sourced items) or `promotional` (one offer
-   per post, with a proof and a call to action).
+   `news-recap` (the week's news in one short recap whose length follows the news, 3 to 5
+   sourced items) or `promotional` (one offer per post, with a proof and a call to action).
    Its Page Type Preset fills the defaults of the next questions.
 3. **Formats** usually produced, among `reel`, `carousel`, `image` [the formats of the page
    type's preset: `reel`, `carousel` for `educational`, `news-recap` and `promotional`; `image`, `reel` for

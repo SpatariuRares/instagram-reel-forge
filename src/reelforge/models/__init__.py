@@ -30,49 +30,28 @@ from pathlib import Path
 
 from .. import brand, config
 from . import explainer, meme, news_recap, promo
-from .meme import meme_image, meme_slides
-from .model import COVER_THEME, POINT, POINT_THEMES, SIDES, Model, closing, explained
+from .meme import meme_slides
+from .model import POINT, Model
 from .news_recap import news_slide
-from .promo import promoted
 
-# The `format` of copy.json that picks each engine model (ENGINE).
+# The `format` of copy.json that picks the explainer model.
 EXPLAINER = explainer.FORMAT
-MEME_FORMAT = meme.FORMAT
-PROMO_FORMAT = promo.FORMAT
-NEWS_RECAP_FORMAT = news_recap.FORMAT
 # The parts of a promotional post in copy.json, in their order: each one a slide.
 PROMO_PARTS = promo.PARTS
 EXPLAINER_MODEL = explainer.MODEL
-MEME = meme.MODEL
-PROMO = promo.MODEL
-NEWS_RECAP = news_recap.MODEL
 # The engine models, by the `format` of copy.json that picks them: their names are reserved.
 ENGINE = {module.FORMAT: module.MODEL for module in (explainer, meme, promo, news_recap)}
 
 __all__ = [
-    "COVER_THEME",
-    "ENGINE",
     "EXPLAINER",
     "EXPLAINER_MODEL",
-    "MEME",
-    "MEME_FORMAT",
-    "NEWS_RECAP",
-    "NEWS_RECAP_FORMAT",
     "POINT",
-    "POINT_THEMES",
-    "PROMO",
-    "PROMO_FORMAT",
     "PROMO_PARTS",
-    "SIDES",
     "Model",
     "all_models",
-    "closing",
-    "explained",
-    "meme_image",
     "meme_slides",
     "model_of",
     "news_slide",
-    "promoted",
 ]
 
 # The fields a brand pack model of before the Renderer boundary may still pass, with what to do

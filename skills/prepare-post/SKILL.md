@@ -82,7 +82,7 @@ the rest of the flow stays.
 ## 1. Length
 
 If `page.formats` includes `reel` and the model uses `reel_seconds` (such as the Engine explainer
-or promo), ask the user the maximum length of the reel (for example 30, 40 or 60 seconds) in one
+or promo; not a news recap, whose reel lasts as long as its news), ask the user the maximum length of the reel (for example 30, 40 or 60 seconds) in one
 direct question and wait. Pass that length to the post-writer.
 
 If `page.formats` omits `reel`, skip the question. When the model requires the field, the

@@ -164,7 +164,7 @@ blocks.
 
 | | educational | meme | promotional | news-recap |
 | --- | --- | --- | --- | --- |
-| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts | one joke per post: a setup and its punchline on one image, with no facts to check | one offer per post: the hook opens on it, a checked proof holds it up, a call to action closes it | the week's news in one post: 3 to 5 items, a headline and one line each, every one with its source |
+| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts | one joke per post: a setup and its punchline on one image, with no facts to check | one offer per post: the hook opens on it, a checked proof holds it up, a call to action closes it | the week's news in one short recap whose length follows the news: 3 to 5 items, a headline and one line each, every one with its source |
 | default model | `explainer` (texts and slides of copy.json) | `meme` (a setup and a punchline on one image) | `promo` (offer, proof, CTA) | `news-recap` (3 to 5 news items, each with its source) |
 | default post type | `explainer`, with the default model | `meme`, with the default model | `promo`, with the default model | `news-recap`, with the default model |
 | default formats | reel, carousel | image, reel | reel, carousel | reel, carousel |
@@ -205,14 +205,14 @@ pack.
 
 A news recap has `"format": "news-recap"` in its `copy.json`, with `name`, `hook`, `emoji`,
 `caption` and `news`, 3 to 5 news items, each with `headline`, `line` (one line on what happened)
-and `source`, the URL of one of the research facts of `facts.json` (with a presenter, a `pose`
-too; `tag` defaults to the site of the source). The `news-recap` model makes each item a point of
-the explainer: the carousel is the cover, one slide per item and the closing block of the brand
-pack, and the reel the same scenes in about 60 seconds: the items share equally, in whole
-seconds, what the cover and the closing leave of 60 seconds, never less than the time to read
-them, so the reel never goes over 60 seconds and ends a few seconds short of it at most. Fewer
-than 3 or more than 5 items, or an item whose source is missing or not among the research facts,
-stops the composition naming `news` and the rule. The example post
+and `source`, the URL of one of the research facts of `facts.json`, plus the `tag` of a point
+(with a presenter, a `pose` too). The `news-recap` model makes each item a point of the
+explainer: the carousel is the cover, one slide per item and the closing block of the brand pack,
+and the reel the same scenes. A news recap is short, but its length follows the news: there is no
+`reel_seconds` and no fixed total, each item stays for its own reading time like any point. Fewer
+than 3 or more than 5 items, or an item whose source is missing or not a text, stops the
+composition naming `news` and the rule; a source not among the research facts stops it like any
+point's. The example post
 `examples/posts/week-in-review/` is one.
 
 The `[providers]` table chooses one Provider per kind of work. Without the table, or without one

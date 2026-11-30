@@ -1,6 +1,7 @@
 """The engine news-recap model of the news-recap page: 3 to 5 news items, each a headline, one
 line and its source from facts.json, composed from copy.json and turned into its Scene Plans: a
-reel of about 60 seconds and a carousel with one slide per item after the cover."""
+reel whose length follows the news (each item its own reading time) and a carousel with one slide
+per item after the cover."""
 
 import json
 import tempfile
@@ -16,6 +17,7 @@ POSES = ("presenta", "spiega", "indica")
 
 def item(n: int) -> dict:
     return {
+        "tag": f"Story {n}",
         "headline": f"Headline number {n}",
         "line": f"What happened in story {n}, in one line.",
         "source": SOURCES[n - 1],
@@ -91,8 +93,27 @@ class NewsRecapTest(unittest.TestCase):
         news[1] = news[1] | {"source": "https://elsewhere.example/"}
         self.assertEqual(
             self.stop(recap(3, news=news)),
-            "copy.json of week: news 2 (Headline number 2): «source» is not among the research "
-            "facts in facts.json",
+            "the slides of The week do not work:\nslide 2 (Headline number 2): the source is not "
+            "among the research facts in facts.json",
+        )
+
+    def test_a_news_item_whose_source_is_not_a_text_stops(self) -> None:
+        for source in (42, ["https://news1.example/story"]):
+            with self.subTest(source=source):
+                news = recap(3)["news"]
+                news[1] = news[1] | {"source": source}
+                self.assertEqual(
+                    self.stop(recap(3, news=news)),
+                    "copy.json of week: news 2 (Headline number 2): «source» is not a text, every "
+                    "news item has its source, the URL of a research fact in facts.json",
+                )
+
+    def test_a_news_item_without_its_tag_stops_naming_it(self) -> None:
+        news = recap(3)["news"]
+        news[0] = {key: value for key, value in news[0].items() if key != "tag"}
+        self.assertEqual(
+            self.stop(recap(3, news=news)),
+            "the slides of The week do not work:\nslide 1 (Headline number 1): tag missing",
         )
 
     def test_a_news_item_without_its_source_stops(self) -> None:
@@ -104,19 +125,25 @@ class NewsRecapTest(unittest.TestCase):
             "has a headline, one line and its source in facts.json",
         )
 
-    def test_the_reel_of_a_news_recap_lasts_about_60_seconds(self) -> None:
-        # The news items share the time the cover and the closing leave, in whole seconds: the
-        # reel never goes over 60 seconds and stays within 5 of it, whatever the count.
+    def test_the_reel_lasts_as_long_as_its_news_with_no_fixed_total(self) -> None:
+        # Each news item stays for its own reading time, like any point (11 words: the 4-second
+        # minimum), so the reel is the cover, the items and the closing, whatever the count.
         for count in (3, 4, 5):
             with self.subTest(count=count):
                 post = composed(recap(count))
                 model = models.model_of(post)
                 reel = compose.reel_plan(post, model.reel(post))
+                self.assertEqual([scene.seconds for scene in reel.scenes[1:-1]], [4] * count)
+                self.assertEqual(reel.seconds, sum(scene.seconds for scene in reel.scenes))
                 self.assertEqual(reel.seconds, model.reel_seconds(post))
-                self.assertLessEqual(reel.seconds, 60)
-                self.assertGreaterEqual(reel.seconds, 55)
-                items = [scene.seconds for scene in reel.scenes[1:-1]]
-                self.assertEqual(len(set(items)), 1, items)
+
+    def test_a_news_scene_is_never_padded_beyond_its_reading_time(self) -> None:
+        news = recap(3)["news"]
+        news[0] = news[0] | {"line": " ".join(["word"] * 33)}
+        post = composed(recap(3, news=news))
+        reel = compose.reel_plan(post, models.model_of(post).reel(post))
+        # 36 words: 1 + 36 / 6 = 7 seconds; the others keep their 4.
+        self.assertEqual([scene.seconds for scene in reel.scenes[1:-1]], [7, 4, 4])
 
     def test_the_first_scene_of_a_news_recap_is_the_cover(self) -> None:
         copy = {"format": "news-recap", "hook": recap(3)["hook"]}

@@ -76,7 +76,8 @@ pack, in `brand.file`) and from the project's rules. A meme (`"format": "meme"`)
 promotional post (`"format": "promo"`) is an explainer with `offer`, `proof` and `cta`, three
 slides, in place of `slides`. A news recap (`"format": "news-recap"`) is an explainer with
 `news` in place of `slides`: 3 to 5 news items, each with `headline`, `line` (one line on what
-happened) and `source` (the URL of a research fact of `facts.json`), with a presenter a `pose`. The engine explainer (`"format": "explainer"`) has
+happened), `source` (the URL of a research fact of `facts.json`) and `tag`, with a presenter a `pose`;
+no `reel_seconds`: the reel lasts as long as its news. The engine explainer (`"format": "explainer"`) has
 `name`, `hook`, `emoji`, `tag_hook`, `reel_seconds` (the length you were given), the whole
 `caption` with its sources, and `slides`. Each slide has `tag`, `title`, with a presenter a `pose`
 (a full pose or a half-length expression that gives the mood of the text, among those of the
