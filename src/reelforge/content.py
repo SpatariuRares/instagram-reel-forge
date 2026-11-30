@@ -1,5 +1,5 @@
 """The texts and facts of a post: facts.json from the source of its type (facts.py), copy.json
-written with the skill, and the post composed from both by its model (models.py), with the
+written with the skill, and the post composed from both by its model (models/), with the
 caption."""
 
 import json
@@ -13,15 +13,15 @@ from .rules import caption_problems, explainer_problems, meme_problems
 from .texts import hook_text
 
 # An explainer (`"format": "explainer"`) is not about a company: facts.json has only the research
-# (`research`), the model is «explainer» (models.py), and copy.json has the rest, with the
-# sources in the caption.
+# (`research`), the model is «explainer» (models/explainer.py), and copy.json has the rest, with
+# the sources in the caption.
 EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
 # A meme (`"format": "meme"`) has no facts either: the setup, the punchline (the hook) and the
-# picture that carries them, in copy.json, the model «meme» (models.py).
+# picture that carries them, in copy.json, the model «meme» (models/meme.py).
 MEME_FIELDS = ("name", "setup", "hook", "image", "caption")
 
 # A promotional post (`"format": "promo"`) is built like an explainer, with the offer, the proof
-# and the call to action in place of `slides`: the model is «promo» (models.py).
+# and the call to action in place of `slides`: the model is «promo» (models/promo.py).
 PROMO_FIELDS = ("name", "hook", "emoji", *PROMO_PARTS, "caption", "reel_seconds")
 
 
