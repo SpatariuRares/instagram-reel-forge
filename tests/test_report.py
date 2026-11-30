@@ -855,8 +855,8 @@ class ReportErrorsTest(unittest.TestCase):
         self.assertNotIn("\n", f_code)
         self.assertIn(str(bad_file), f_code)
 
-    def test_missing_copy_json_stops_with_one_line_naming_insights_file(self) -> None:
-        folder = self.content / "published" / "orphan"
+    def test_non_string_hook_stops_with_one_line_naming_insights_file(self) -> None:
+        folder = self.content / "published" / "film"
         folder.mkdir(parents=True)
         insights_file = folder / "insights.json"
         insights_file.write_text(
@@ -864,6 +864,7 @@ class ReportErrorsTest(unittest.TestCase):
                 {
                     "reel": {
                         "published": "2026-11-20T10:00:00+00:00",
+                        "hook": 42,
                         "readings": {"2": {"metrics": {}}},
                     }
                 }
@@ -874,6 +875,86 @@ class ReportErrorsTest(unittest.TestCase):
         self.assertIsInstance(code, str)
         self.assertNotIn("\n", code)
         self.assertIn(str(insights_file), code)
+        self.assertIn("hook", code)
+
+
+class PostWithoutCopyTest(unittest.TestCase):
+    """A post made outside the Engine (a film with no copy.json) still has real numbers: it is
+    reported with the hook the publishing app saved in insights.json, and no creative choices."""
+
+    def setUp(self) -> None:
+        self.root = make_project(self)
+        self.content = self.root / "content"
+
+    def test_a_post_without_copy_json_is_reported_with_the_insights_hook_and_a_warning(
+        self,
+    ) -> None:
+        folder = self.content / "published" / "film"
+        folder.mkdir(parents=True)
+        (folder / "insights.json").write_text(
+            json.dumps(
+                {
+                    "reel": {
+                        "published": "2026-11-20T11:45:00+01:00",
+                        "hook": "Looking for a job in Turin? 🤖 They hire.",
+                        "readings": {"7": {"metrics": {"views": 80, "reach": 40, "saved": 2}}},
+                    }
+                },
+                ensure_ascii=False,
+            )
+        )
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            out, code = run_cli("report", "7", "--json")
+        self.assertEqual(code, 0)
+        [row] = json.loads(out)
+        self.assertEqual(row["post"], "film")
+        self.assertEqual(row["kind"], "reel")
+        # The hook without its emoji, as for a composed post.
+        self.assertEqual(row["hook"], "Looking for a job in Turin? They hire.")
+        self.assertEqual((row["model"], row["outfit"], row["slides"]), ("", "", ""))
+        self.assertEqual((row["published"], row["hour"]), ("2026-11-20", "11:45"))
+        self.assertEqual((row["views"], row["saved_pct"]), (80, 5.0))
+        [warning] = errors.getvalue().splitlines()
+        self.assertIn("film", warning)
+        self.assertIn("copy.json", warning)
+
+    def test_without_a_hook_the_post_is_still_reported_with_an_empty_hook(self) -> None:
+        folder = self.content / "published" / "film"
+        folder.mkdir(parents=True)
+        (folder / "insights.json").write_text(
+            json.dumps(
+                {
+                    "reel": {
+                        "published": "2026-11-20T11:45:00+01:00",
+                        "readings": {"2": {"metrics": {"reach": 10}}},
+                    }
+                }
+            )
+        )
+        with contextlib.redirect_stderr(io.StringIO()):
+            out, code = run_cli("report", "--json")
+        self.assertEqual(code, 0)
+        [row] = json.loads(out)
+        self.assertEqual((row["post"], row["hook"], row["reach"]), ("film", "", 10))
+
+    def test_a_composed_post_keeps_the_hook_of_its_copy_json(self) -> None:
+        insights = {
+            "reel": {
+                "published": "2026-11-20T18:30:00+01:00",
+                "hook": "Another hook from the caption",
+                "readings": {"7": {"metrics": {"reach": 50}}},
+            }
+        }
+        write_explainer(self.content, "card", insights=insights)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            out, code = run_cli("report", "--json")
+        self.assertEqual(code, 0)
+        [row] = json.loads(out)
+        self.assertEqual(row["hook"], "How does vesting work? Three facts.")
+        self.assertEqual(row["model"], "explainer")
+        self.assertEqual(errors.getvalue(), "")
 
 
 class OutdatedTextsTest(unittest.TestCase):

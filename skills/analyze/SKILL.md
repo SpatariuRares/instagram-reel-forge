@@ -31,6 +31,8 @@ Run `reelforge report <day>` from the project root (default day `7`, or `$0` if 
 
 Each row reports: `post`, `kind`, `model`, `published`, `weekday`, `hour`, `reading`, `hook`, `outfit`, `slides`, `views`, `reach`, `saved`, `shares`, `interactions`, `saved_pct`, `shares_pct`, `avg_watch_s`, `skip_pct`, `follows`, `profile_visits`.
 
+A row with an empty `model` is a post made outside the Engine (no `copy.json`): its `hook` is the first line of the caption that went out, and it has no `outfit` or `slides`. Compare it with the other rows of its `kind` on rates and hook formula; in step 2, skip its `copy.json` and read its critiques only if the folder has them.
+
 ## 2. Texts and critiques
 
 Within each `kind` separately, rank the posts by `page.preset.metric` (using its rate relative to `reach`, and retention rates for reels). For the **top 3** and **bottom 3** posts of each `kind`:

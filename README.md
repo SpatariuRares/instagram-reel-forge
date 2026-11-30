@@ -543,7 +543,9 @@ folders):
 
 Checkpoint keys inside `readings` are positive integer day strings (`"2"`, `"7"`, `"28"`). An
 entry saved before its first reading (`"readings": {}`) may omit `published` and is skipped
-cleanly; optional or unavailable metrics may be `null` or omitted.
+cleanly; optional or unavailable metrics may be `null` or omitted. An entry may also carry `"hook"`, the
+first line of the caption that went out: the report uses it only for a post with no `copy.json`
+(one made outside the Engine, such as a hand-made film).
 
 `reelforge report [checkpoint] [--json]` scans every `insights.json` under `content` (honouring
 `--content=` and `--example`), selects the given integer `checkpoint` (or the highest recorded day
@@ -551,8 +553,9 @@ per entry without one), joins each reading with the post's composed creative cho
 `hook`, `outfit`, `slides`), derives `published` (`YYYY-MM-DD`), `weekday` and `hour` (`HH:MM`)
 from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_watch_s` and
 `skip_pct`, and prints a TSV table (or JSON array with `--json`) sorted newest-first. Malformed
-`insights.json` files, a missing `copy.json` or invalid checkpoint arguments stop with a one-line
-error. A published post whose texts no longer pass today's rules (a phrase the brand pack now
+`insights.json` files or invalid checkpoint arguments stop with a one-line error. A post with no
+`copy.json` is still reported, with the entry's `hook` (without its emoji), empty `model`,
+`outfit` and `slides`, and a one-line warning on stderr. A published post whose texts no longer pass today's rules (a phrase the brand pack now
 avoids, for example) is still reported: its creative choices come from its `copy.json` as it is,
 with a one-line warning on stderr naming the post and the reason.
 
