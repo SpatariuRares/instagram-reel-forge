@@ -25,6 +25,8 @@ WORDS = {field: MAX_WORDS[field] for field in ("tag", "title", "label", "caption
 SCENE_LEAD = 1
 WORDS_PER_SECOND = 6
 SCENE_SECONDS = (4, 9)
+# The field of a reel scene with which a model holds a point longer than the time to read it.
+HOLD = "hold"
 # The presenter to the right of the card or, with `side` «sinistra», to the left (the
 # «explainer» model alternates them, if the slide does not pick).
 LEFT = "sinistra"
@@ -51,9 +53,11 @@ def reading_seconds(slide: dict) -> int:
 
 
 def scene_seconds(slide: dict) -> int:
-    """How long a point stays on screen in the reel: the time to read it, from 4 to 9 seconds."""
+    """How long a point stays on screen in the reel: the time to read it, from 4 to 9 seconds, or
+    longer when the model holds it (`hold`, in whole seconds: the news-recap model shares its 60
+    seconds among the news items), never shorter than the time to read it."""
     low, high = SCENE_SECONDS
-    return min(max(reading_seconds(slide), low), high)
+    return max(min(max(reading_seconds(slide), low), high), int(slide.get(HOLD, 0)))
 
 
 def point_problems(slide: dict, check: Check) -> list[str]:

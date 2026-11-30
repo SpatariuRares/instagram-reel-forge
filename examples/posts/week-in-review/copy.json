@@ -1,0 +1,24 @@
+{
+  "format": "news-recap",
+  "name": "The week in review",
+  "hook": "Three money stories from this week, in one minute. 📰",
+  "emoji": "📰",
+  "caption": "Three money stories from this week, in one minute. 📰\n\nRates held, groceries slowed down, and a savings account with no fee. Sources in the slides.",
+  "news": [
+    {
+      "headline": "Rates stay where they are",
+      "line": "The central bank held its main rate at 4% for the third meeting in a row.",
+      "source": "https://www.example.org/news/rates-held"
+    },
+    {
+      "headline": "Groceries slow down",
+      "line": "Prices rose 0.3% in the month, the smallest rise this year.",
+      "source": "https://www.example.com/news/grocery-prices"
+    },
+    {
+      "headline": "A savings account with no fee",
+      "line": "It pays 3% a year and charges nothing each month.",
+      "source": "https://news.example.net/savings-account"
+    }
+  ]
+}

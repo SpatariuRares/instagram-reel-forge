@@ -1,8 +1,8 @@
 """The rules the engine checks before composing: those of each
-slide come from its block (reelforge/blocks/), here those of the explainer and of the promo model
-(the blocks, the reel length), of the meme (its image), the neighbouring backgrounds and the
-caption; the rules of a brand pack model live in the brand pack. Each one stops with the list of
-those that do not hold."""
+slide come from its block (reelforge/blocks/), here those of the explainer and of the promo and
+news-recap models (the blocks, the reel length), of the meme (its image), the neighbouring
+backgrounds and the caption; the rules of a brand pack model live in the brand pack. Each one
+stops with the list of those that do not hold."""
 
 from reelforge.blocks import CATALOG, RENAMED_BLOCKS, THEME_CLASSES, Check, renamed_block
 

@@ -7,10 +7,19 @@ import sys
 from pathlib import Path
 
 from . import brand
-from .models import EXPLAINER, PROMO_PARTS, Model, all_models, meme_slides, model_of
+from .models import (
+    EXPLAINER,
+    PROMO_PARTS,
+    Model,
+    all_models,
+    meme_slides,
+    model_of,
+    news_slide,
+)
+from .models.news_recap import SECONDS as NEWS_RECAP_SECONDS
 from .paths import post_folder
 from .rules import caption_problems, explainer_problems, meme_problems
-from .texts import hook_text
+from .texts import by_source, hook_text
 
 # An explainer (`"format": "explainer"`) is not about a company: facts.json has only the research
 # (`research`), the model is «explainer» (models/explainer.py), and copy.json has the rest, with
@@ -23,6 +32,13 @@ MEME_FIELDS = ("name", "setup", "hook", "image", "caption")
 # A promotional post (`"format": "promo"`) is built like an explainer, with the offer, the proof
 # and the call to action in place of `slides`: the model is «promo» (models/promo.py).
 PROMO_FIELDS = ("name", "hook", "emoji", *PROMO_PARTS, "caption", "reel_seconds")
+# A news recap (`"format": "news-recap"`) is built like an explainer, with the news items
+# (`news`) in place of `slides`: the model is «news-recap» (models/news_recap.py).
+NEWS_RECAP_FIELDS = ("name", "hook", "emoji", "news", "caption")
+# How many news items a recap has: a week's best, short enough for one reel.
+NEWS_ITEMS = (3, 5)
+# What every news item has: the headline, one line, and its source among the research facts.
+NEWS_ITEM_FIELDS = ("headline", "line", "source")
 
 
 def first_scene(copy: dict | None) -> float:
@@ -102,6 +118,37 @@ def promo(cf: str, saved: Path, copy: dict) -> dict:
     return _with_slides(saved, copy, [copy[part] for part in PROMO_PARTS])
 
 
+def news_recap(cf: str, saved: Path, copy: dict) -> dict:
+    """A news recap, from its folder `saved`: its news items are slides with the rules of the
+    explainer's."""
+    _require(cf, copy, NEWS_RECAP_FIELDS)
+    low, high = NEWS_ITEMS
+    news = copy["news"]
+    if not isinstance(news, list):
+        sys.exit(f"copy.json of {cf}: «news» is not a list of news items")
+    if not low <= (count := len(news)) <= high:
+        sys.exit(
+            f"copy.json of {cf}: «news» has {count} news items, a news recap has {low} to {high}"
+        )
+    research = by_source(_facts(saved).get("research", []))
+    problems = []
+    for n, item in enumerate(news, start=1):
+        if not isinstance(item, dict):
+            problems.append(f"news {n}: not a news item (an object)")
+            continue
+        where = f"news {n} ({item.get('headline', '')})"
+        if missing := [f"«{field}»" for field in NEWS_ITEM_FIELDS if not item.get(field)]:
+            problems.append(
+                f"{where}: {', '.join(missing)} missing, every news item has a headline, one "
+                "line and its source in facts.json"
+            )
+        elif item["source"] not in research:
+            problems.append(f"{where}: «source» is not among the research facts in facts.json")
+    if problems:
+        sys.exit("\n".join(f"copy.json of {cf}: {problem}" for problem in problems))
+    return _with_slides(saved, copy, [news_slide(item) for item in news], NEWS_RECAP_SECONDS)
+
+
 def _require(cf: str, copy: dict, fields: tuple[str, ...]) -> None:
     """Stops if copy.json lacks one of `fields`, naming them."""
     missing = [field for field in fields if not copy.get(field)]
@@ -109,13 +156,22 @@ def _require(cf: str, copy: dict, fields: tuple[str, ...]) -> None:
         sys.exit(f"copy.json of {cf} without {', '.join(missing)}")
 
 
-def _with_slides(saved: Path, copy: dict, slides: list[dict]) -> dict:
+def _facts(saved: Path) -> dict:
+    """facts.json of the post folder `saved`, empty without one."""
+    known = saved / "facts.json"
+    return json.loads(known.read_text()) if known.exists() else {}
+
+
+def _with_slides(
+    saved: Path, copy: dict, slides: list[dict], max_seconds: int | None = None
+) -> dict:
     """copy.json composed with the research of facts.json, if any, once its `slides`, the reel
     length and the caption follow the rules of the explainer."""
-    known = saved / "facts.json"
-    found = json.loads(known.read_text()) if known.exists() else {}
+    found = _facts(saved)
     research = found.get("research", [])
-    problems = explainer_problems(slides, research, copy["reel_seconds"])
+    if max_seconds is None:
+        max_seconds = copy["reel_seconds"]
+    problems = explainer_problems(slides, research, max_seconds)
     problems += caption_problems(copy["caption"], found)
     # The approved illustrations sit next to copy.json, where the render copies them from.
     images = [saved / str(slide["image"]) for slide in slides if "image" in slide]

@@ -95,7 +95,7 @@ below explains each layer. For code changes, see [Contributing](CONTRIBUTING.md)
 
 | Level | Where | What it says |
 | --- | --- | --- |
-| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel, carousel and single image), the explainer model («explainer»), the meme model («meme») and the promotional one («promo»), the text rules, composition, render and checks, the fixed texts of each content language |
+| **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel, carousel and single image), the explainer model («explainer»), the meme model («meme»), the promotional one («promo») and the news-recap one («news-recap»), the text rules, composition, render and checks, the fixed texts of each content language |
 | **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
 
@@ -162,22 +162,22 @@ blocks.
 
 `[page] type` names a Page Type Preset of the Engine, and the preset switches what gets produced:
 
-| | educational | meme | promotional |
-| --- | --- | --- | --- |
-| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts | one joke per post: a setup and its punchline on one image, with no facts to check | one offer per post: the hook opens on it, a checked proof holds it up, a call to action closes it |
-| default model | `explainer` (texts and slides of copy.json) | `meme` (a setup and a punchline on one image) | `promo` (offer, proof, CTA) |
-| default post type | `explainer`, with the default model | `meme`, with the default model | `promo`, with the default model |
-| default formats | reel, carousel | image, reel | reel, carousel |
-| critiques | copywriter, substance, find-meme, director, reel-critic | copywriter, find-meme, director, reel-critic (no substance: a meme carries no facts) | copywriter, substance (claims must be checked), director, reel-critic |
-| copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` | the hook is the punchline; the caption is short | a CTA is required in the caption; the proof's figures and sources are in `facts.json` |
-| main metric | `saves` | `shares` | `profile_visits` |
+| | educational | meme | promotional | news-recap |
+| --- | --- | --- | --- | --- |
+| description | one subject explained per post: the hook opens a question, the slides answer it with sourced facts | one joke per post: a setup and its punchline on one image, with no facts to check | one offer per post: the hook opens on it, a checked proof holds it up, a call to action closes it | the week's news in one post: 3 to 5 items, a headline and one line each, every one with its source |
+| default model | `explainer` (texts and slides of copy.json) | `meme` (a setup and a punchline on one image) | `promo` (offer, proof, CTA) | `news-recap` (3 to 5 news items, each with its source) |
+| default post type | `explainer`, with the default model | `meme`, with the default model | `promo`, with the default model | `news-recap`, with the default model |
+| default formats | reel, carousel | image, reel | reel, carousel | reel, carousel |
+| critiques | copywriter, substance, find-meme, director, reel-critic | copywriter, find-meme, director, reel-critic (no substance: a meme carries no facts) | copywriter, substance (claims must be checked), director, reel-critic | copywriter, substance (every item is sourced), director, reel-critic |
+| copy rules | the hook asks a question or sets a contrast, answered further on; the post delivers what the hook promises, held up by `facts.json` | the hook is the punchline; the caption is short | a CTA is required in the caption; the proof's figures and sources are in `facts.json` | each item is a headline and one line, what happened; every item's source is in `facts.json` |
+| main metric | `saves` | `shares` | `profile_visits` | `follows` |
 
 The `promo` model is built like the explainer: its `copy.json` has `"format": "promo"`, `name`,
 `hook`, `emoji`, `caption`, `reel_seconds` and three slides in place of `slides`, `offer`,
 `proof` and `cta`, each a point (or an image) with the rules of the explainer's slides, so the
 figures and the source of the proof must be among the research facts. The post is the cover, the
 offer, the proof, the call to action and the closing block of the brand pack, in the carousel and
-in the reel. `explainer`, `meme` and `promo` are reserved: a brand pack model cannot take any
+in the reel. `explainer`, `meme`, `promo` and `news-recap` are reserved: a brand pack model cannot take any
 of them. The explainer model was called `spiegazione` before: a configuration still naming it
 (`[post_types.*].model`, `[models].default`, `[preset].model`) stops with a one-line error that
 gives the new name, and the example folder of the model is now `examples/explainer/`.
@@ -202,6 +202,18 @@ punchline), `image` (the picture, with its lettering, next to `copy.json`) and `
 `meme` model makes it one image block (`image`), the setup on the line above the picture: the
 image post and the carousel are that one slide, and the reel adds the closing block of the brand
 pack.
+
+A news recap has `"format": "news-recap"` in its `copy.json`, with `name`, `hook`, `emoji`,
+`caption` and `news`, 3 to 5 news items, each with `headline`, `line` (one line on what happened)
+and `source`, the URL of one of the research facts of `facts.json` (with a presenter, a `pose`
+too; `tag` defaults to the site of the source). The `news-recap` model makes each item a point of
+the explainer: the carousel is the cover, one slide per item and the closing block of the brand
+pack, and the reel the same scenes in about 60 seconds: the items share equally, in whole
+seconds, what the cover and the closing leave of 60 seconds, never less than the time to read
+them, so the reel never goes over 60 seconds and ends a few seconds short of it at most. Fewer
+than 3 or more than 5 items, or an item whose source is missing or not among the research facts,
+stops the composition naming `news` and the rule. The example post
+`examples/posts/week-in-review/` is one.
 
 The `[providers]` table chooses one Provider per kind of work. Without the table, or without one
 of its kinds, the kind takes the default shown above, so a project that never wrote it keeps

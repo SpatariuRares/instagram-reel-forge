@@ -8,7 +8,8 @@ Where things live:
 - model.py: the Model contract, and the helpers the engine models share (`explained`, the slides
   of an explainer, and `closing`, the closing block of the brand pack).
 - one module per engine model, each with its `FORMAT` (the `format` of copy.json that picks it)
-  and its `MODEL`: explainer.py («explainer»), meme.py («meme»), promo.py («promo»).
+  and its `MODEL`: explainer.py («explainer»), meme.py («meme»), promo.py («promo»),
+  news_recap.py («news-recap»).
 - this package: ENGINE, the registry of the engine models by `format`, the only place a `format`
   picks a model, and the brand pack models, one per file with `MODEL` in the `[models]` folder of
   brand.toml.
@@ -28,22 +29,25 @@ from functools import cache
 from pathlib import Path
 
 from .. import brand, config
-from . import explainer, meme, promo
+from . import explainer, meme, news_recap, promo
 from .meme import meme_image, meme_slides
 from .model import COVER_THEME, POINT, POINT_THEMES, SIDES, Model, closing, explained
+from .news_recap import news_slide
 from .promo import promoted
 
 # The `format` of copy.json that picks each engine model (ENGINE).
 EXPLAINER = explainer.FORMAT
 MEME_FORMAT = meme.FORMAT
 PROMO_FORMAT = promo.FORMAT
+NEWS_RECAP_FORMAT = news_recap.FORMAT
 # The parts of a promotional post in copy.json, in their order: each one a slide.
 PROMO_PARTS = promo.PARTS
 EXPLAINER_MODEL = explainer.MODEL
 MEME = meme.MODEL
 PROMO = promo.MODEL
+NEWS_RECAP = news_recap.MODEL
 # The engine models, by the `format` of copy.json that picks them: their names are reserved.
-ENGINE = {module.FORMAT: module.MODEL for module in (explainer, meme, promo)}
+ENGINE = {module.FORMAT: module.MODEL for module in (explainer, meme, promo, news_recap)}
 
 __all__ = [
     "COVER_THEME",
@@ -52,6 +56,8 @@ __all__ = [
     "EXPLAINER_MODEL",
     "MEME",
     "MEME_FORMAT",
+    "NEWS_RECAP",
+    "NEWS_RECAP_FORMAT",
     "POINT",
     "POINT_THEMES",
     "PROMO",
@@ -65,6 +71,7 @@ __all__ = [
     "meme_image",
     "meme_slides",
     "model_of",
+    "news_slide",
     "promoted",
 ]
 
@@ -106,9 +113,10 @@ def _pack_models(folder: Path) -> tuple[Model, ...]:
 
 
 def all_models() -> tuple[Model, ...]:
-    """The models of the project: those of the brand pack, then the explainer. «meme» and «promo»
-    have no example post in reelforge/examples/ yet, so the preview and the reference leave them
-    out; the first scene of «promo» is the explainer's cover."""
+    """The models of the project: those of the brand pack, then the explainer. «meme», «promo»
+    and «news-recap» have no example post in reelforge/examples/ yet, so the preview and the
+    reference leave them out; the first scene of «promo» and «news-recap» is the explainer's
+    cover."""
     folder = brand.current().models
     return (*(_pack_models(folder) if folder else ()), EXPLAINER_MODEL)
 
