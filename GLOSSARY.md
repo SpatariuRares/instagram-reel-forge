@@ -12,8 +12,8 @@ instagram-reel-forge itself: the rules, models, blocks and commands shared by ev
 _Avoid_: framework, the tool
 
 **Page Type**:
-What kind of page a project runs (one of the Engine's Page Type Presets: `educational`, `meme`
-or `promotional`), chosen in `[page] type`; the third level between the Engine and the brand
+What kind of page a project runs (one of the Engine's Page Type Presets: `educational`, `meme`,
+`news-recap` or `promotional`), chosen in `[page] type`; the third level between the Engine and the brand
 pack, it decides what gets produced.
 _Avoid_: page kind, niche, category
 

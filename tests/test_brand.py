@@ -333,7 +333,7 @@ class FakeBrandBlocksTest(unittest.TestCase):
 
     def test_a_model_of_the_brand_pack_cannot_take_the_name_of_an_engine_model(self) -> None:
         model = self.root / "marca/modelli/vetrina.py"
-        for name in ("explainer", "meme", "promo"):
+        for name in ("explainer", "meme", "promo", "news-recap"):
             with self.subTest(name):
                 model.write_text(SHOWCASE.replace('name="vetrina"', f'name="{name}"'))
                 models._pack_models.cache_clear()

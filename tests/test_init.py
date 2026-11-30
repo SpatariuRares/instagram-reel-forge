@@ -788,7 +788,7 @@ class PageTypeTest(Project):
         self.assertEqual(
             done.stderr,
             f"{settings}: page.type is «news», but the engine can only make "
-            "educational, meme, promotional\n",
+            "educational, meme, news-recap, promotional\n",
         )
 
     def test_init_refuses_an_unknown_page_type_and_writes_nothing(self) -> None:
@@ -797,7 +797,7 @@ class PageTypeTest(Project):
         self.assertEqual(
             done.stderr,
             "reelforge init: page_type is «news», but the engine makes "
-            "educational, meme, promotional\n",
+            "educational, meme, news-recap, promotional\n",
         )
         self.assertEqual(files(self.root), {})
 
@@ -874,4 +874,6 @@ class ExampleSourceTest(unittest.TestCase):
     def test_an_unknown_post_stops_with_the_known_ones(self) -> None:
         done = self.run_source(str(EXAMPLES / "facts/facts.json"), "nothing")
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("no facts for «nothing» (it has: compound-interest)", done.stderr)
+        self.assertIn(
+            "no facts for «nothing» (it has: compound-interest, week-in-review)", done.stderr
+        )

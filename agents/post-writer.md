@@ -69,11 +69,15 @@ people, no number that is not in `facts.json`.
 Its fields come from the post's model (`format` in `copy.json`, or the default model of the brand
 pack). Read `page.preset.model`, the default model of the page type: when it is an engine model,
 write the matching `format` in `copy.json`: `"format": "explainer"` for «spiegazione»,
-`"format": "meme"` for «meme» and `"format": "promo"` for «promo». Start from the model's example post (the `[models] examples` folder of the brand
+`"format": "meme"` for «meme», `"format": "promo"` for «promo» and `"format": "news-recap"` for
+«news-recap». Start from the model's example post (the `[models] examples` folder of the brand
 pack, in `brand.file`) and from the project's rules. A meme (`"format": "meme"`) has `name`,
 `setup`, `hook` (the punchline), `image` (the picture next to `copy.json`) and `caption`. A
 promotional post (`"format": "promo"`) is an explainer with `offer`, `proof` and `cta`, three
-slides, in place of `slides`. The engine explainer (`"format": "explainer"`) has
+slides, in place of `slides`. A news recap (`"format": "news-recap"`) is an explainer with
+`news` in place of `slides`: 3 to 5 news items, each with `headline`, `line` (one line on what
+happened), `source` (the URL of a research fact of `facts.json`) and `tag`, with a presenter a `pose`;
+no `reel_seconds`: the reel lasts as long as its news. The engine explainer (`"format": "explainer"`) has
 `name`, `hook`, `emoji`, `tag_hook`, `reel_seconds` (the length you were given), the whole
 `caption` with its sources, and `slides`. Each slide has `tag`, `title`, with a presenter a `pose`
 (a full pose or a half-length expression that gives the mood of the text, among those of the

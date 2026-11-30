@@ -9,6 +9,7 @@ facts and a post. `tests/test_init.py` runs the whole path on them, from an empt
 | `facts/from_file.py` | an example source of facts: reads the facts of a post from a local JSON file |
 | `facts/facts.json` | the facts it reads, one entry per post identifier |
 | `posts/compound-interest/copy.json` | the texts of an explainer post on those facts, in English |
+| `posts/week-in-review/copy.json` | the texts of a news recap (`--page-type news-recap`) on those facts, in English |
 
 ## The brand pack
 

@@ -1,0 +1,11 @@
+# The news-recap page: the week's news in one post, 3 to 5 items, each with its checked source.
+description = "The week's news in one short recap whose length follows the news: 3 to 5 items, a headline and one line each, every one with its source."
+model = "news-recap"
+post_type = "news-recap"
+formats = ["reel", "carousel"]
+critiques = ["copywriter", "substance", "director", "reel-critic"]
+copy_rules = [
+    "Each news item is a headline and one line: what happened, not the opinion on it.",
+    "Every news item has its source, and the source is in facts.json.",
+]
+metric = "follows"

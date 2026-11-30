@@ -1,8 +1,8 @@
 """The rules the engine checks before composing: those of each
-slide come from its block (reelforge/blocks/), here those of the explainer and of the promo model
-(the blocks, the reel length), of the meme (its image), the neighbouring backgrounds and the
-caption; the rules of a brand pack model live in the brand pack. Each one stops with the list of
-those that do not hold."""
+slide come from its block (reelforge/blocks/), here those of the explainer and of the promo and
+news-recap models (the blocks, the reel length but for a news recap), of the meme (its image),
+the neighbouring backgrounds and the caption; the rules of a brand pack model live in the brand
+pack. Each one stops with the list of those that do not hold."""
 
 from reelforge.blocks import CATALOG, RENAMED_BLOCKS, THEME_CLASSES, Check, renamed_block
 
@@ -26,10 +26,11 @@ COVER_MARGIN = 0.05
 SETUP = {"title": "setup"}
 
 
-def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) -> list[str]:
-    """The rules of the «explainer» model, and of the promo model built like it:
+def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int | None) -> list[str]:
+    """The rules of the «explainer» model, and of the promo and news-recap models built like it:
     each slide a block among its own (a point, if it does not pick one), with the block's rules
-    (never the same pose twice in a row), then the whole reel within `max_seconds`."""
+    (never the same pose twice in a row), then the whole reel within `max_seconds` (the
+    `reel_seconds` of copy.json; None, for a news recap, as long as its news)."""
     research = by_source(facts)
     problems = []
     for n, slide in enumerate(slides, start=1):
@@ -45,7 +46,9 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
             continue
         previous = slides[n - 2] if n > 1 else None
         problems += CATALOG[kind].problems_of(slide, Check(where, research, previous=previous))
-    if not problems and (seconds := reel_seconds(slides)) > max_seconds:
+    if max_seconds is None or problems:
+        return problems
+    if (seconds := reel_seconds(slides)) > max_seconds:
         problems.append(
             f"the reel lasts {seconds} seconds, more than the {max_seconds} of reel_seconds: "
             "shorten the texts or remove a slide"

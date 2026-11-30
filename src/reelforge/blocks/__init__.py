@@ -210,7 +210,7 @@ class Block:
     # At most once in the post.
     once: bool = False
     # Can open the post: as the first slide it is the cover, in place of the model's one
-    # (models.py), and its render knows it from the `cover` field the model adds.
+    # (models/), and its render knows it from the `cover` field the model adds.
     opens: bool = False
     # The fields the slide must have, and the word limit of its texts.
     fields: tuple[str, ...] = ()
