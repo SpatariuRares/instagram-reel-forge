@@ -9,7 +9,7 @@ context: fork
 
 Post: `$ARGUMENTS`. Run every command from the project root.
 
-A meme is the post's **hook**: it sits on the cover, full width (the image block, `immagine`, as
+A meme is the post's **hook**: it sits on the cover, full width (the image block, `image`, as
 the first slide), and makes whoever scrolls the feed laugh at first sight, on a phone. The
 protagonist is the page's presenter, if it has one: the meme's scene redrawn in her style and
 outfit, with our lettering. The job is to find the format in which the post's **tension** (what

@@ -5,24 +5,24 @@
   "what": "Officine Lumen progetta lampade che si accendono quando entri e si spengono quando esci.",
   "what_key": "quando entri",
   "slides": [
-    {"kind": "chi"},
+    {"kind": "who"},
     {
-      "kind": "numero",
+      "kind": "number",
       "value": "3",
       "label": "sensori in ogni lampada",
       "source": "https://www.lumen.example/",
       "tag": "In numeri"
     },
     {
-      "kind": "fatto",
+      "kind": "fact",
       "text": "Le lampade sono montate a mano, una alla volta, nella bottega.",
       "source": "https://www.lumen.example/",
       "tag": "Lo sapevi?"
     },
-    {"kind": "foto", "photo": 1, "caption": "La bottega"},
-    {"kind": "domanda", "question": "E se la luce sapesse quando sei in casa?"},
+    {"kind": "photo", "photo": 1, "caption": "La bottega"},
+    {"kind": "question", "question": "E se la luce sapesse quando sei in casa?"},
     {
-      "kind": "lista",
+      "kind": "list",
       "tag": "In breve",
       "title": "Perché piace",
       "items": [

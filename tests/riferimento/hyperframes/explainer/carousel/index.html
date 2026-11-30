@@ -255,7 +255,7 @@
         color: var(--color-text-secondary);
       }
       /* blocks */
-      :where([data-block="copertina"]) {
+      :where([data-block="cover"]) {
         /* The cover: brand at the top, the brand pack art where its composition puts it under the
            hook, the presenter waving, the swipe hint and the sticker at the bottom. */
         .body {
@@ -281,7 +281,7 @@
           margin-top: var(--body-mt, auto);
         }
       }
-      :where([data-block="punto"]) {
+      :where([data-block="point"]) {
         &.slide {
           gap: 56px;
         }
@@ -377,11 +377,11 @@
           text-align: center;
         }
       }
-      :where([data-block="immagine"]) {
+      :where([data-block="image"]) {
         /* The full-width image: the brand with the tag, small, then the title and the image, which
            takes all the space left. It goes out of the margins up to 34 px from the edge: the profile
            grid crops 34 px per side of the 4:5 posts (1080 px of 1012), and there the image is still seen
-           whole. The short title (blocks/immagine) fits on one line; a wide one, all caps, wraps and the
+           whole. The short title (blocks/image) fits on one line; a wide one, all caps, wraps and the
            image shrinks, instead of going past the edge. */
         &.slide {
           justify-content: flex-start;
@@ -413,7 +413,7 @@
           margin-top: 0;
         }
       }
-      :where([data-block="chiusura"]) {
+      :where([data-block="closing"]) {
         &.slide {
           gap: 56px;
         }
@@ -445,7 +445,7 @@
     <div data-hf-id="hf-xfj9" id="root" data-composition-id="main" data-start="0" data-duration="7" data-width="1080" data-height="1350">
       <!-- blocks -->
       <!-- 1. Cover: the brand pack art, then the hook, on acid lime. -->
-      <section data-block="copertina" data-hf-id="hf-49kf" id="p1" class="slide slide--lime clip" data-start="0" data-duration="1" data-track-index="0">
+      <section data-block="cover" data-hf-id="hf-49kf" id="p1" class="slide slide--lime clip" data-start="0" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-sijt" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-z4rn" class="count">1/7</span>
@@ -461,7 +461,7 @@
           <div data-hf-id="hf-dztx" class="sticker"><span data-hf-id="hf-rmiy" data-var-text="emoji">📚</span></div>
         </div>
       </section>
-      <section data-block="punto" data-hf-id="hf-yoly" class="slide slide--light clip" data-start="1" data-duration="1" data-track-index="0">
+      <section data-block="point" data-hf-id="hf-yoly" class="slide slide--light clip" data-start="1" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-8kpp" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-kgyy" class="count">2/7</span>
@@ -475,7 +475,7 @@
           </div>
         </div>
       </section>
-      <section data-block="punto" data-hf-id="hf-yoly" class="slide slide--ink clip" data-start="2" data-duration="1" data-track-index="0">
+      <section data-block="point" data-hf-id="hf-yoly" class="slide slide--ink clip" data-start="2" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-8kpp" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-kgyy" class="count">3/7</span>
@@ -489,7 +489,7 @@
           </div>
         </div>
       </section>
-      <section data-block="punto" data-hf-id="hf-yoly" class="slide slide--soft clip" data-start="3" data-duration="1" data-track-index="0">
+      <section data-block="point" data-hf-id="hf-yoly" class="slide slide--soft clip" data-start="3" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-8kpp" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-kgyy" class="count">4/7</span>
@@ -503,7 +503,7 @@
           </div>
         </div>
       </section>
-      <section data-block="punto" data-hf-id="hf-yoly" class="slide slide--light clip" data-start="4" data-duration="1" data-track-index="0">
+      <section data-block="point" data-hf-id="hf-yoly" class="slide slide--light clip" data-start="4" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-8kpp" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-kgyy" class="count">5/7</span>
@@ -518,7 +518,7 @@
         </div>
       </section>
       <!-- Image: full width, with the title on one line; as the first slide, the cover. -->
-      <section data-block="immagine" data-hf-id="hf-m3k1" class="slide slide--ink clip" data-start="5" data-duration="1" data-track-index="0">
+      <section data-block="image" data-hf-id="hf-m3k1" class="slide slide--ink clip" data-start="5" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-m3k2" class="top">
           <div data-hf-id="hf-m3k3" class="lead">
             <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
@@ -530,7 +530,7 @@
         <img data-hf-id="hf-m3kb" class="picture" src="assets/illustrations/figura.png" alt="">
       </section>
       <!-- Closing: follow the page. -->
-      <section data-block="chiusura" data-hf-id="hf-vfs0" id="end" class="slide slide--soft clip" data-start="6" data-duration="1" data-track-index="0">
+      <section data-block="closing" data-hf-id="hf-vfs0" id="end" class="slide slide--soft clip" data-start="6" data-duration="1" data-track-index="0">
         <svg data-hf-id="hf-y56j" class="ghost mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0cke" href="#mark" /></svg>
         <div data-hf-id="hf-9rms" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>

@@ -248,7 +248,7 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                 ("carousel", "carousel", ("reel",), "post-1.jpg"),
                 ("carosello", "carousel", ("reel",), "post-1.jpg"),
                 ("image", "image", ("reel",), "image.jpg"),
-                ("immagine", "image", ("reel",), "image.jpg"),
+                ("image", "image", ("reel",), "image.jpg"),
                 ("didascalia", None, ("reel",), "caption.txt"),
             )
         ):
@@ -322,7 +322,7 @@ class FullRenderHandoffTest(HandoffProjectTest):
             {
                 "hook": "Saving every month? Here is what happens.",
                 "outfit": "base",
-                "slides": ["copertina", *(["punto"] * 8), "chiusura"],
+                "slides": ["cover", *(["point"] * 8), "closing"],
             },
         )
 
@@ -474,7 +474,7 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
         self.assertEqual(meme_handoff["model"], "meme")
         self.assertEqual(meme_handoff["reel"]["first_scene_seconds"], 4.0)
         self.assertEqual(meme_handoff["reel"]["cover_ms"], 3700)
-        self.assertEqual(meme_handoff["creative"]["slides"], ["immagine"])
+        self.assertEqual(meme_handoff["creative"]["slides"], ["image"])
 
         promo_dir = self.root / "content" / "drafts" / "promo-01"
         promo_dir.mkdir(parents=True)
@@ -519,7 +519,7 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
         self.assertEqual(promo_handoff["model"], "promo")
         self.assertEqual(
             promo_handoff["creative"]["slides"],
-            ["copertina", "punto", "punto", "punto", "chiusura"],
+            ["cover", "point", "point", "point", "closing"],
         )
 
     def test_brand_pack_model_with_slides_records_slide_kinds(self) -> None:
@@ -529,7 +529,7 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
         data = json.loads((self.root / "out" / "scheda-01" / "handoff.json").read_text())
         self.assertEqual(data["model"], "scheda")
         self.assertEqual(data["name"], "Officine Lumen")
-        self.assertEqual(data["creative"]["slides"], ["copertina", "chi"])
+        self.assertEqual(data["creative"]["slides"], ["cover", "who"])
         self.assertEqual(data["reel"]["first_scene_seconds"], 3.0)
         self.assertEqual(data["reel"]["cover_ms"], 2700)
 
@@ -541,8 +541,8 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
 
         custom_model = models.Model(
             name="custom-card",
-            carousel=lambda post: [{"kind": "copertina"}, {"kind": "punto"}],
-            reel=lambda post: [{"kind": "copertina"}],
+            carousel=lambda post: [{"kind": "cover"}, {"kind": "point"}],
+            reel=lambda post: [{"kind": "cover"}],
             compose=lambda *a: {},
         )
         with (
@@ -557,7 +557,7 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
 
         data = json.loads((out_folder / "handoff.json").read_text())
         self.assertEqual(data["model"], "custom-card")
-        self.assertEqual(data["creative"]["slides"], ["copertina", "punto"])
+        self.assertEqual(data["creative"]["slides"], ["cover", "point"])
 
     def write_image_model(self) -> None:
         (self.brand_dir / "models/scheda.py").write_text(
@@ -568,14 +568,14 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
                 def carousel(post):
                     if "carousel_detail" not in post:
                         raise ValueError("a carousel requires carousel_detail")
-                    return [{"kind": "copertina"}, {"kind": "punto"}]
+                    return [{"kind": "cover"}, {"kind": "point"}]
 
                 MODEL = Model(
                     name="scheda",
                     carousel=carousel,
                     reel=lambda post: [],
                     compose=lambda cf, folder, copy: copy,
-                    image=lambda post: {"kind": "copertina"},
+                    image=lambda post: {"kind": "cover"},
                 )
                 """
             )
@@ -586,7 +586,7 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
         for formats, name, pieces, expected_slides in (
             (("image",), "image-only", (), []),
             (("carousel",), "explicit-image", ("image",), []),
-            (("image",), "shared-copy", (), ["copertina", "punto"]),
+            (("image",), "shared-copy", (), ["cover", "point"]),
         ):
             with self.subTest(name):
                 self.write_config(formats=formats)
@@ -635,7 +635,7 @@ class CreativeAndBrandVariantsTest(HandoffProjectTest):
 
         strict_model = models.Model(
             name="strict",
-            carousel=lambda post: [{"kind": "copertina"}, *post["slides"]],
+            carousel=lambda post: [{"kind": "cover"}, *post["slides"]],
             reel=lambda post: [post["slides"][0]],
             compose=lambda *a: {},
         )

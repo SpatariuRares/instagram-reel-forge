@@ -239,7 +239,7 @@
         inset: 0;
       }
       /* blocks */
-      :where([data-block="copertina"]) {
+      :where([data-block="cover"]) {
         /* The cover: the brand pack art where its composition puts it (scaled into the safe zone),
            the presenter waving and the hook at the bottom, readable at frame 0. The hook ends 40px above
            the band of the scenes (down to 1250px): the bottom band of Instagram starts at 1248px, and at
@@ -258,7 +258,7 @@
           transform: none;
         }
       }
-      :where([data-block="chi"]) {
+      :where([data-block="who"]) {
         /* The lime highlighter: it runs over the words of the key fact (what_key) as they come in. */
         #what-card .key {
           background: linear-gradient(var(--color-accent), var(--color-accent)) left / 0% 100% no-repeat;
@@ -295,7 +295,7 @@
     <div data-hf-id="hf-qv3y" id="root" data-composition-id="main" data-start="0" data-duration="8.6" data-width="1080" data-height="1920">
       <!-- blocks -->
       <!-- Cover: the brand pack art, the presenter waving and the hook, already readable at frame 0. -->
-      <section data-block="copertina" data-hf-id="hf-5sid" id="cover" class="scene slide--lime clip" data-start="0" data-duration="3" data-track-index="1">
+      <section data-block="cover" data-hf-id="hf-5sid" id="cover" class="scene slide--lime clip" data-start="0" data-duration="3" data-track-index="1">
         <div data-hf-id="hf-uf5u" id="cover-art" class="art-band" aria-hidden="true" data-layout-ignore><div data-hf-id="hf-ok74" class="art-frame"><div data-hf-id="hf-qws4" class="art-shape"></div></div></div>
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-bcnj" id="cover-presenter" class="presenter" data-layout-ignore><img data-hf-id="hf-20p0" src="assets/presenter/ciao.png" alt=""></div>
@@ -309,7 +309,7 @@
       </section>
       <!-- The sticker. -->
       <!-- 2. Who: the name slamming in, the card rising and the lines one at a time; the presenter explains. -->
-      <div data-block="chi" data-hf-id="hf-204b" id="s2" class="scene slide--light clip" data-start="3" data-duration="5.6" data-track-index="1">
+      <div data-block="who" data-hf-id="hf-204b" id="s2" class="scene slide--light clip" data-start="3" data-duration="5.6" data-track-index="1">
         <svg data-hf-id="hf-4kg7" id="s2-ghost" class="ghost mark" style="left: -420px; top: -300px; color: var(--color-accent-border)" aria-hidden="true" data-layout-ignore=""><use data-hf-id="hf-0cke" href="#mark" /></svg>
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-dvmx" class="band">
@@ -319,7 +319,7 @@
         </div>
         <div data-hf-id="hf-pr2" id="s2-presenter" class="presenter presenter--stack" data-layout-ignore><img data-hf-id="hf-p20" src="assets/presenter/spiega.png" alt=""><img data-hf-id="hf-p21" src="assets/presenter/indica.png" alt=""></div>
       </div>
-      <!-- The beat of the name and the one of the pose change (the engine writes its time: chi/__init__.py). -->
+      <!-- The beat of the name and the one of the pose change (the engine writes its time: who/__init__.py). -->
       <!-- The cut between two scenes: the wipe covers the change, with its whoosh. The engine puts
            one at the start of every scene after the first, halfway on the change, in alternating
            colours. -->
@@ -382,7 +382,7 @@
       // blocks
       // Cover: the question of the hook is already on screen (it is the cover), the answer comes in
       // one word at a time; then the little hop of the greeting and the sticker.
-      blocks.copertina = (scene) => {
+      blocks.cover = (scene) => {
         const at = start(scene);
         const hookWords = splitWords(document.getElementById('hook-text'));
         const asked = hookWords.findIndex((word) => /[?!.…]$/.test(word.textContent));
@@ -402,8 +402,8 @@
       // pace, until 1.2 s from the end of the scene. The key fact (what_key of copy.json) comes in with
       // the highlighter; halfway the presenter changes pose, at the end of the reading the card makes a
       // stamp. Pose and stamp have fixed times: the pace does not depend on where the text wraps. The
-      // scene lasts as long as it takes to read it (chi/__init__.py, WHO_SECONDS).
-      blocks.chi = (scene) => {
+      // scene lasts as long as it takes to read it (who/__init__.py, WHO_SECONDS).
+      blocks.who = (scene) => {
         const S2 = start(scene);
         const WHO = length(scene);
         const S3 = S2 + WHO;

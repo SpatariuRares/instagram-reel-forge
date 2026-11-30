@@ -236,7 +236,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 "7",
                 "How does vesting work? Three facts.",
                 "base",
-                "copertina-punto-punto-chiusura",
+                "cover-point-point-closing",
                 "800",
                 "640",
                 "32",
@@ -262,7 +262,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 "28",
                 "How does vesting work? Three facts.",
                 "base",
-                "copertina-punto-punto-chiusura",
+                "cover-point-point-closing",
                 "1500",
                 "1200",
                 "42",
@@ -343,7 +343,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 "7",
                 "How does vesting work? Three facts.",
                 "linen",
-                "copertina-punto-punto-chiusura",
+                "cover-point-point-closing",
                 "950",
                 "750",
                 "30",
@@ -374,7 +374,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                     "reading": 2,
                     "hook": "How does vesting work? Three facts.",
                     "outfit": "base",
-                    "slides": "copertina-punto-punto-chiusura",
+                    "slides": "cover-point-point-closing",
                     "views": 500,
                     "reach": 400,
                     "saved": 20,
@@ -397,7 +397,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                     "reading": 2,
                     "hook": "How does vesting work? Three facts.",
                     "outfit": "linen",
-                    "slides": "copertina-punto-punto-chiusura",
+                    "slides": "cover-point-point-closing",
                     "views": 400,
                     "reach": 300,
                     "saved": 12,
@@ -502,7 +502,7 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                     "hook": "Smart lamps? Here is how. 💡",
                     "emoji": "💡",
                     "what": "Officine Lumen builds automated lamps.",
-                    "slides": [{"kind": "chi"}],
+                    "slides": [{"kind": "who"}],
                 },
                 ensure_ascii=False,
             )
@@ -542,11 +542,11 @@ class ReportTsvAndJoinTest(unittest.TestCase):
         self.assertEqual(
             [(r["post"], r["model"], r["slides"], r["hook"]) for r in rows],
             [
-                ("card-01", "scheda", "copertina-chi", "Smart lamps? Here is how."),
+                ("card-01", "scheda", "cover-who", "Smart lamps? Here is how."),
                 (
                     "expl-01",
                     "explainer",
-                    "copertina-punto-punto-chiusura",
+                    "cover-point-point-closing",
                     "How does vesting work? Three facts.",
                 ),
             ],
@@ -633,8 +633,8 @@ class ReportTsvAndJoinTest(unittest.TestCase):
         self.assertEqual(
             [(r["post"], r["model"], r["slides"], r["profile_visits"]) for r in rows],
             [
-                ("meme-01", "meme", "immagine", None),
-                ("promo-01", "promo", "copertina-punto-punto-punto-chiusura", 19),
+                ("meme-01", "meme", "image", None),
+                ("promo-01", "promo", "cover-point-point-point-closing", 19),
             ],
         )
 
@@ -706,7 +706,7 @@ class PresenterlessAndFolderTest(unittest.TestCase):
                 "2",
                 "Line one Line two",
                 "",
-                "copertina-punto-punto",
+                "cover-point-point",
                 "50",
                 "0",
                 "5",
@@ -725,7 +725,7 @@ class PresenterlessAndFolderTest(unittest.TestCase):
         self.assertEqual(json_code, 0)
         [example_row] = json.loads(json_out)
         self.assertIsNone(example_row["outfit"])
-        self.assertEqual(example_row["slides"], "copertina-punto-punto")
+        self.assertEqual(example_row["slides"], "cover-point-point")
         self.assertEqual(example_row["saved_pct"], 0.0)
         self.assertEqual(example_row["shares_pct"], 0.0)
         self.assertIsNone(example_row["avg_watch_s"])
@@ -908,7 +908,7 @@ class OutdatedTextsTest(unittest.TestCase):
         # The hook as composed, without its emoji.
         self.assertEqual(row["hook"], "How does vesting work? Three facts.")
         # The same creative choices a passing post would report.
-        self.assertEqual(row["slides"], "copertina-punto-punto-chiusura")
+        self.assertEqual(row["slides"], "cover-point-point-closing")
         self.assertEqual((row["views"], row["saved_pct"]), (100, 10.0))
         [warning] = errors.getvalue().splitlines()
         self.assertIn("old-post", warning)

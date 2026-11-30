@@ -18,6 +18,15 @@ RENDERER = HyperFrames.name
 
 
 class CatalogTest(unittest.TestCase):
+    def test_an_old_italian_block_name_stops_with_its_new_name(self) -> None:
+        for old, new in (("punto", "point"), ("copertina", "cover"), ("chiusura", "closing")):
+            with self.subTest(old), self.assertRaises(SystemExit) as stop:
+                CATALOG[old]
+            self.assertIn(f"«{old}» is now «{new}»", str(stop.exception.code))
+        # A name that was never a block stays an ordinary missing key.
+        with self.assertRaises(KeyError):
+            CATALOG["nessuno"]
+
     def test_every_folder_is_a_block_with_its_own_name(self) -> None:
         # The engine ones and the brand pack ones, each with its own folder.
         pack = brand.current().blocks
@@ -30,7 +39,7 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(block.folder.name, name)
         self.assertEqual(
             sorted(name for name, block in CATALOG.items() if block.folder.parent == pack),
-            ["chiusura"],
+            ["closing"],
         )
 
     def test_every_block_renders_in_a_format_with_its_root_tagged(self) -> None:
@@ -88,12 +97,12 @@ class CatalogTest(unittest.TestCase):
     def test_each_block_checks_its_own_rules(self) -> None:
         research = {FACTS[0]["url"]: FACTS[0]["fact"]}
         cases = [
-            ("numero", {"value": "1.200.000", "label": "x", "source": FIGURE["source"]}, "value"),
-            ("lista", {"title": "Tre", "items": [["💡", "Luce"]]}, "1 rows"),
-            ("foto", {"photo": 2}, "«photo»"),
-            ("punto", dict(FIGURE, pose="ciao"), "the cover and the closing"),
-            ("chi", {"theme": "nero"}, "always «chiaro»"),
-            ("immagine", {"image": "meme.png", "title": "Il piano", "pose": "pensa"}, "pose"),
+            ("number", {"value": "1.200.000", "label": "x", "source": FIGURE["source"]}, "value"),
+            ("list", {"title": "Tre", "items": [["💡", "Luce"]]}, "1 rows"),
+            ("photo", {"photo": 2}, "«photo»"),
+            ("point", dict(FIGURE, pose="ciao"), "the cover and the closing"),
+            ("who", {"theme": "nero"}, "always «chiaro»"),
+            ("image", {"image": "meme.png", "title": "Il piano", "pose": "pensa"}, "pose"),
         ]
         for name, slide, problem in cases:
             with self.subTest(name):
@@ -119,9 +128,7 @@ class ModelsTest(unittest.TestCase):
         post = {"format": models.EXPLAINER, "slides": [{"pose": "spiega"}] * 4}
         self.assertIs(models.model_of(post), models.EXPLAINER_MODEL)
         slides = models.EXPLAINER_MODEL.carousel(post)
-        self.assertEqual(
-            [slide["kind"] for slide in slides], ["copertina", *["punto"] * 4, "chiusura"]
-        )
+        self.assertEqual([slide["kind"] for slide in slides], ["cover", *["point"] * 4, "closing"])
         self.assertEqual(
             [(s["theme"], s["side"]) for s in slides[1:-1]],
             [
@@ -133,14 +140,14 @@ class ModelsTest(unittest.TestCase):
         )
 
     def test_a_first_image_is_the_cover_of_an_explainer(self) -> None:
-        meme = {"kind": "immagine", "image": "meme.png", "title": "EU Inc, il piano"}
+        meme = {"kind": "image", "image": "meme.png", "title": "EU Inc, il piano"}
         post = {"format": models.EXPLAINER, "slides": [meme, {"pose": "spiega"}, dict(meme)]}
         for format in FORMATS:
             slides = getattr(models.EXPLAINER_MODEL, format)(post)
             with self.subTest(format):
                 self.assertEqual(
                     [slide["kind"] for slide in slides],
-                    ["immagine", "punto", "immagine", "chiusura"],
+                    ["image", "point", "image", "closing"],
                 )
                 # The cover on lime; the following slides take turns with the backgrounds,
                 # starting from the first, as before.
@@ -149,7 +156,7 @@ class ModelsTest(unittest.TestCase):
                 self.assertNotIn("cover", slides[2])
         # A first slide that cannot open the post leaves the model's own cover.
         later = dict(post, slides=[{"pose": "spiega"}, meme])
-        self.assertEqual(models.EXPLAINER_MODEL.carousel(later)[0], {"kind": "copertina"})
+        self.assertEqual(models.EXPLAINER_MODEL.carousel(later)[0], {"kind": "cover"})
 
     def test_a_slide_can_choose_the_side_of_the_presenter(self) -> None:
         post = {"format": models.EXPLAINER, "slides": [{"side": "sinistra"}, {}, {}]}
@@ -169,7 +176,7 @@ class ModelsTest(unittest.TestCase):
         # Cover 3, the figure 4 (the minimum), closing 3.
         self.assertEqual(models.EXPLAINER_MODEL.reel_seconds(post), 10)
         # An image as the cover lasts 4 seconds.
-        meme = {"kind": "immagine", "image": "meme.png", "title": "Il piano"}
+        meme = {"kind": "image", "image": "meme.png", "title": "Il piano"}
         self.assertEqual(models.EXPLAINER_MODEL.reel_seconds(dict(post, slides=[meme, FIGURE])), 11)
 
 

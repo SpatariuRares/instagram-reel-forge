@@ -1,7 +1,7 @@
 """«scheda» («card»), the model of the test brand pack: the card of a company with the engine
-blocks the explainer does not use (chi, numero, fatto, foto, domanda, lista), so the example of
+blocks the explainer does not use (who, number, fact, photo, question, list), so the example of
 the model shows them all in the preview and in the reference. The carousel has the cover and the
-slides of copy.json, with their backgrounds; the reel the cover and chi. The same contract as a
+slides of copy.json, with their backgrounds; the reel the cover and who. The same contract as a
 real brand pack model: a file with MODEL, which imports only the public API of the engine."""
 
 import json
@@ -23,7 +23,7 @@ from reelforge.api import (
 # The texts the copy.json of a card always has.
 FIELDS = ("hook", "emoji", "what", "slides")
 # The blocks the slides of copy.json can pick.
-KINDS = ("chi", "numero", "fatto", "foto", "domanda", "lista")
+KINDS = ("who", "number", "fact", "photo", "question", "list")
 
 
 def compose(cf: str, folder: Path, copy: dict) -> dict:
@@ -81,8 +81,8 @@ def caption(post: dict, facts: dict) -> str:
 
 MODEL = Model(
     name="scheda",
-    carousel=lambda post: [{"kind": "copertina"}, *post["slides"]],
-    reel=lambda post: [{"kind": "copertina"}, {"kind": "chi"}],
+    carousel=lambda post: [{"kind": "cover"}, *post["slides"]],
+    reel=lambda post: [{"kind": "cover"}, {"kind": "who"}],
     compose=compose,
     kinds=KINDS,
 )

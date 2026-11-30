@@ -4,7 +4,7 @@ slide come from its block (reelforge/blocks/), here those of the explainer and o
 caption; the rules of a brand pack model live in the brand pack. Each one stops with the list of
 those that do not hold."""
 
-from reelforge.blocks import CATALOG, THEME_CLASSES, Check
+from reelforge.blocks import CATALOG, RENAMED_BLOCKS, THEME_CLASSES, Check, renamed_block
 
 from . import brand_texts
 from .models import EXPLAINER_MODEL, POINT
@@ -36,9 +36,12 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
         where = f"slide {n} ({slide.get('title', '')})"
         kind = slide.get("kind", POINT)
         if kind not in EXPLAINER_MODEL.kinds:
-            problems.append(
-                f"{where}: unknown kind «{kind}», they are {', '.join(EXPLAINER_MODEL.kinds)}"
-            )
+            if kind in RENAMED_BLOCKS:
+                problems.append(f"{where}: unknown kind «{kind}»: {renamed_block(kind)}")
+            else:
+                problems.append(
+                    f"{where}: unknown kind «{kind}», they are {', '.join(EXPLAINER_MODEL.kinds)}"
+                )
             continue
         previous = slides[n - 2] if n > 1 else None
         problems += CATALOG[kind].problems_of(slide, Check(where, research, previous=previous))

@@ -70,7 +70,7 @@ class PromoTest(unittest.TestCase):
         # test brand pack.
         self.assertEqual(
             [scene.block for scene in reel.scenes],
-            ["copertina", "punto", "punto", "punto", "chiusura"],
+            ["cover", "point", "point", "point", "closing"],
         )
         self.assertEqual(
             [scene.slide.get("title") for scene in reel.scenes[1:4]],
@@ -80,7 +80,7 @@ class PromoTest(unittest.TestCase):
         carousel = compose.carousel_plan(model.carousel(post))
         self.assertEqual(
             [(slide.block, slide.number) for slide in carousel.slides],
-            [("copertina", 1), ("punto", 2), ("punto", 3), ("punto", 4), ("chiusura", 5)],
+            [("cover", 1), ("point", 2), ("point", 3), ("point", 4), ("closing", 5)],
         )
         self.assertEqual(carousel.slides[3].slide["title"], "Provala a casa tua")
 

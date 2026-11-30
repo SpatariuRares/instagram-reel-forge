@@ -70,7 +70,7 @@ class EngineBoundaryTest(unittest.TestCase):
     def test_the_engine_says_nothing_of_italy_its_regions_or_the_registry(self) -> None:
         files = engine_files()
         self.assertIn(PACKAGE / "render.py", files)
-        self.assertIn(PACKAGE / "blocks/copertina/hyperframes/carousel.html", files)
+        self.assertIn(PACKAGE / "blocks/cover/hyperframes/carousel.html", files)
         self.assertIn(PACKAGE / "formats/reel/hyperframes/index.html", files)
         self.assertIn(PACKAGE / "examples/explainer/copy.json", files)
         for path in files:
@@ -83,7 +83,7 @@ class EngineBoundaryTest(unittest.TestCase):
     def test_the_engine_imports_nothing_outside_itself_and_the_standard_library(self) -> None:
         files = [path for path in engine_files() if path.suffix == ".py"]
         self.assertIn(PACKAGE / "cli.py", files)
-        self.assertIn(PACKAGE / "blocks/punto/__init__.py", files)
+        self.assertIn(PACKAGE / "blocks/point/__init__.py", files)
         for path in files:
             with self.subTest(str(path.relative_to(PACKAGE))):
                 self.assertEqual(outside_imports(path.read_text(), _package(path)), [])
@@ -129,7 +129,7 @@ class BoundaryCheckerTest(unittest.TestCase):
         self.assertEqual(outside_imports("import build\n"), ["build"])
 
     def test_relative_and_standard_imports_stay_inside(self) -> None:
-        self.assertEqual(outside_imports("from .. import Block\n", "reelforge.blocks.punto"), [])
+        self.assertEqual(outside_imports("from .. import Block\n", "reelforge.blocks.point"), [])
         self.assertEqual(outside_imports("from . import render\n", "reelforge"), [])
         self.assertEqual(outside_imports("import json\nfrom pathlib import Path\n"), [])
         self.assertEqual(outside_imports("from reelforge.blocks import CATALOG\n"), [])

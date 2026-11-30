@@ -94,14 +94,14 @@ class FakeRendererTest(unittest.TestCase):
                 (
                     "image",
                     folder / "image",
-                    compose.ImagePlan({"kind": "copertina"}, "copertina", 1),
+                    compose.ImagePlan({"kind": "cover"}, "cover", 1),
                 ),
             ],
         )
         # The projects hold what the Renderer wrote, and nothing of HyperFrames.
         self.assertEqual((folder / "carousel/fake.txt").read_text(), "7 slides\n")
         self.assertEqual((folder / "reel/fake.txt").read_text(), "26 seconds\n")
-        self.assertEqual((folder / "image/fake.txt").read_text(), "copertina\n")
+        self.assertEqual((folder / "image/fake.txt").read_text(), "cover\n")
         for format in ("carousel", "reel", "image"):
             for name in ("index.html", "hyperframes.json", "package.json"):
                 self.assertFalse((folder / format / name).exists(), f"{format}/{name}")

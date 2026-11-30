@@ -239,7 +239,7 @@
         inset: 0;
       }
       /* blocks */
-      :where([data-block="copertina"]) {
+      :where([data-block="cover"]) {
         /* The cover: the brand pack art where its composition puts it (scaled into the safe zone),
            the presenter waving and the hook at the bottom, readable at frame 0. The hook ends 40px above
            the band of the scenes (down to 1250px): the bottom band of Instagram starts at 1248px, and at
@@ -258,7 +258,7 @@
           transform: none;
         }
       }
-      :where([data-block="punto"]) {
+      :where([data-block="point"]) {
         /* With the half-length expression, lower than the full figure, the text has 80 px more. */
         &.scene:has(.presenter--bust) .band {
           height: 1000px;
@@ -341,10 +341,10 @@
           text-align: center;
         }
       }
-      :where([data-block="immagine"]) {
+      :where([data-block="image"]) {
         /* The image as wide as the safe zone (6% on the sides, 65 px), under the tag and the title:
            the band ends where the bottom one of Instagram starts, and the image takes the space left,
-           uncropped. The short title (blocks/immagine) fits on one line; a wide one, all caps, wraps and
+           uncropped. The short title (blocks/image) fits on one line; a wide one, all caps, wraps and
            the image shrinks, instead of going past the edge. */
         .picture-band {
           left: 65px;
@@ -365,7 +365,7 @@
           object-fit: contain;
         }
       }
-      :where([data-block="chiusura"]) {
+      :where([data-block="closing"]) {
         #end-title {
           font-size: 170px;
         }
@@ -406,7 +406,7 @@
     <div data-hf-id="hf-qv3y" id="root" data-composition-id="main" data-start="0" data-duration="26" data-width="1080" data-height="1920">
       <!-- blocks -->
       <!-- Cover: the brand pack art, the presenter waving and the hook, already readable at frame 0. -->
-      <section data-block="copertina" data-hf-id="hf-5sid" id="cover" class="scene slide--lime clip" data-start="0" data-duration="3" data-track-index="1">
+      <section data-block="cover" data-hf-id="hf-5sid" id="cover" class="scene slide--lime clip" data-start="0" data-duration="3" data-track-index="1">
         <div data-hf-id="hf-uf5u" id="cover-art" class="art-band" aria-hidden="true" data-layout-ignore><div data-hf-id="hf-ok74" class="art-frame"><div data-hf-id="hf-qws4" class="art-shape"></div></div></div>
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-bcnj" id="cover-presenter" class="presenter" data-layout-ignore><img data-hf-id="hf-20p0" src="assets/presenter/ciao.png" alt=""></div>
@@ -420,7 +420,7 @@
       </section>
       <!-- The sticker. -->
       <!-- A point of the explainer: tag, title and card, with the presenter below. -->
-      <section data-block="punto" data-hf-id="hf-00bi" class="scene slide--light clip" data-start="3" data-duration="4" data-track-index="1">
+      <section data-block="point" data-hf-id="hf-00bi" class="scene slide--light clip" data-start="3" data-duration="4" data-track-index="1">
         <svg data-hf-id="hf-y56j" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0qvf" href="#mark" /></svg>
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-14r4" class="band band--clip">
@@ -431,7 +431,7 @@
         <div data-hf-id="hf-216h" class="presenter" data-layout-ignore><img data-hf-id="hf-bhvj" src="assets/presenter/spiega.png" alt=""></div>
       </section>
       <!-- A point of the explainer: tag, title and card, with the presenter below. -->
-      <section data-block="punto" data-hf-id="hf-00bi" class="scene slide--ink clip" data-start="7" data-duration="4" data-track-index="1">
+      <section data-block="point" data-hf-id="hf-00bi" class="scene slide--ink clip" data-start="7" data-duration="4" data-track-index="1">
         <svg data-hf-id="hf-y56j" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0qvf" href="#mark" /></svg>
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-14r4" class="band band--clip">
@@ -442,7 +442,7 @@
         <div data-hf-id="hf-216h" class="presenter presenter--left" data-layout-ignore><img data-hf-id="hf-bhvj" src="assets/presenter/indica.png" alt=""></div>
       </section>
       <!-- A point of the explainer: tag, title and card, with the presenter below. -->
-      <section data-block="punto" data-hf-id="hf-00bi" class="scene slide--soft clip" data-start="11" data-duration="4" data-track-index="1">
+      <section data-block="point" data-hf-id="hf-00bi" class="scene slide--soft clip" data-start="11" data-duration="4" data-track-index="1">
         <svg data-hf-id="hf-y56j" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0qvf" href="#mark" /></svg>
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-14r4" class="band band--clip">
@@ -453,7 +453,7 @@
         <div data-hf-id="hf-216h" class="presenter" data-layout-ignore><img data-hf-id="hf-bhvj" src="assets/presenter/presenta.png" alt=""></div>
       </section>
       <!-- A point of the explainer: tag, title and card, with the presenter below. -->
-      <section data-block="punto" data-hf-id="hf-00bi" class="scene slide--light clip" data-start="15" data-duration="4" data-track-index="1">
+      <section data-block="point" data-hf-id="hf-00bi" class="scene slide--light clip" data-start="15" data-duration="4" data-track-index="1">
         <svg data-hf-id="hf-y56j" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0qvf" href="#mark" /></svg>
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-14r4" class="band band--clip">
@@ -464,7 +464,7 @@
         <div data-hf-id="hf-216h" class="presenter presenter--left presenter--bust" data-layout-ignore><img data-hf-id="hf-bhvj" src="assets/presenter/sorpresa.png" alt=""></div>
       </section>
       <!-- Image: full width, with the title on one line, on screen from the first frame (as the first scene it is the reel cover). -->
-      <section data-block="immagine" data-hf-id="hf-m4k1" class="scene slide--ink clip" data-start="19" data-duration="4" data-track-index="1">
+      <section data-block="image" data-hf-id="hf-m4k1" class="scene slide--ink clip" data-start="19" data-duration="4" data-track-index="1">
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-m4k6" class="band band--clip picture-band">
           <span data-hf-id="hf-m4k7" class="tag">Un'immagine</span>
@@ -474,7 +474,7 @@
       </section>
       <!-- Closing: follow the page, with the presenter cheering. The brand slot keeps the
            spelling of the first release, which the engine still accepts. -->
-      <section data-block="chiusura" data-hf-id="hf-gvfw" id="end" class="scene slide--soft clip" data-start="23" data-duration="3" data-track-index="1">
+      <section data-block="closing" data-hf-id="hf-gvfw" id="end" class="scene slide--soft clip" data-start="23" data-duration="3" data-track-index="1">
         <svg data-hf-id="hf-nngb" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-zy9d" href="#mark" /></svg>
         <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
         <div data-hf-id="hf-a71x" class="band band--clip">
@@ -570,7 +570,7 @@
       // blocks
       // Cover: the question of the hook is already on screen (it is the cover), the answer comes in
       // one word at a time; then the little hop of the greeting and the sticker.
-      blocks.copertina = (scene) => {
+      blocks.cover = (scene) => {
         const at = start(scene);
         const hookWords = splitWords(document.getElementById('hook-text'));
         const asked = hookWords.findIndex((word) => /[?!.…]$/.test(word.textContent));
@@ -589,7 +589,7 @@
       // A point of the explainer: tag and title, the card with the lines coming in one at a time (or
       // the list item by item) until just before the cut, the presenter hopping every 2.5 s and the
       // card making a stamp before the cut; the background leaf turns slowly.
-      blocks.punto = (scene) => {
+      blocks.point = (scene) => {
         const at = start(scene);
         const seconds = length(scene);
         const q = (selector) => scene.querySelector(selector);
@@ -628,7 +628,7 @@
       // Image: title and image are on screen from the first frame (as the first scene it is the reel
       // cover) and settle; then the tag comes in and the image makes a small stamp every second, which
       // keeps the reel alive without moving its lettering while it is read.
-      blocks.immagine = (scene) => {
+      blocks.image = (scene) => {
         const at = start(scene);
         const seconds = length(scene);
         const q = (selector) => scene.querySelector(selector);
@@ -640,7 +640,7 @@
           tl.to(picture, { scale: 0.985, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 1 }, t);
       };
       // Closing, with the presenter cheering and jumping.
-      blocks.chiusura = (scene) => {
+      blocks.closing = (scene) => {
         const at = start(scene);
         slam('#end-title', at);
         tl.fromTo('#end-follow', { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.55, ease }, at + 0.2);

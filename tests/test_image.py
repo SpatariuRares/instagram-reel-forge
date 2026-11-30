@@ -37,21 +37,21 @@ def pack_with_model(root: Path, model: str) -> Path:
 
 class ImagePlanTest(unittest.TestCase):
     def test_the_frame_keeps_its_block_and_nested_data_across_adapter_calls(self) -> None:
-        model_slide = {"kind": "punto", "items": [["✅", "The original"]]}
-        expected = {"kind": "punto", "items": [["✅", "The original"]]}
+        model_slide = {"kind": "point", "items": [["✅", "The original"]]}
+        expected = {"kind": "point", "items": [["✅", "The original"]]}
         plan = compose.image_plan(model_slide)
 
-        model_slide["kind"] = "numero"
+        model_slide["kind"] = "number"
         model_slide["items"][0][1] = "Changed by the model"
         with self.subTest(source="model"):
-            self.assertEqual((plan.block, plan.seconds, plan.slide), ("punto", 1, expected))
+            self.assertEqual((plan.block, plan.seconds, plan.slide), ("point", 1, expected))
 
         adapter_slide = plan.slide
         self.assertIsInstance(adapter_slide, dict)
-        adapter_slide["kind"] = "immagine"
+        adapter_slide["kind"] = "image"
         adapter_slide["items"][0].append("Changed by the Renderer")
         with self.subTest(source="renderer"):
-            self.assertEqual((plan.block, plan.seconds, plan.slide), ("punto", 1, expected))
+            self.assertEqual((plan.block, plan.seconds, plan.slide), ("point", 1, expected))
 
 
 class ImageCommandTest(unittest.TestCase):
@@ -80,7 +80,7 @@ class ImageCommandTest(unittest.TestCase):
             with self.subTest(name):
                 _, code = self.render(name)
                 self.assertEqual(code, 0)
-                self.assertEqual(FakeRenderer.calls[-1][2].slide, {"kind": "copertina"})
+                self.assertEqual(FakeRenderer.calls[-1][2].slide, {"kind": "cover"})
                 self.assertEqual(
                     (self.root / "out" / name / "image.jpg").read_bytes(), b"single frame"
                 )
@@ -90,7 +90,7 @@ class ImageCommandTest(unittest.TestCase):
         override = SHOWCASE.replace(
             "    compose=compose,", "    image=lambda post: {'kind': 'faro'},\n    compose=compose,"
         )
-        for model, expected in ((SHOWCASE, "copertina"), (override, "faro")):
+        for model, expected in ((SHOWCASE, "cover"), (override, "faro")):
             with self.subTest(expected), tempfile.TemporaryDirectory(dir=self.root) as tmp:
                 root = Path(tmp)
                 pack = brand.load(pack_with_model(root, model), root)
@@ -131,7 +131,7 @@ class ImageCommandTest(unittest.TestCase):
         self.assertEqual(saved["image"], {"file": str(folder / "image.jpg")})
 
     def test_render_image_uses_the_meme_setup_and_picture_without_touching_siblings(self) -> None:
-        for piece in ("image", "immagine"):
+        for piece in ("image", "image"):
             with self.subTest(piece), tempfile.TemporaryDirectory(dir=self.root) as tmp:
                 examples = Path(tmp)
                 write_meme(examples, COPY)
@@ -153,8 +153,8 @@ class ImageCommandTest(unittest.TestCase):
                 self.assertTrue(project.is_dir())
                 self.assertEqual((folder / "image.jpg").read_bytes(), b"single frame")
                 expected = compose.ImagePlan(
-                    slide={"kind": "immagine", "image": "meme.png", "title": "Lunedì mattina"},
-                    block="immagine",
+                    slide={"kind": "image", "image": "meme.png", "title": "Lunedì mattina"},
+                    block="image",
                     seconds=1,
                 )
                 self.assertEqual(
@@ -252,7 +252,7 @@ class HyperFramesImageTest(unittest.TestCase):
         pack = brand.load(write_fake_brand(self.root), self.root)
         post(self.content, "faro", EXPLAINER)
         illustrated = EXPLAINER | {
-            "slides": [{"kind": "immagine", "image": "meme.png", "title": "Il faro"}]
+            "slides": [{"kind": "image", "image": "meme.png", "title": "Il faro"}]
         }
         (post(self.content, "illustrated", illustrated) / "meme.png").write_bytes(b"png")
         with (

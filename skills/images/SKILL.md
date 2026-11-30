@@ -98,7 +98,7 @@ generated image would need an AI label). Public symbols (a flag, a map) are fine
 
 The format, the lettering and the blank template are chosen by the user among the proposals of
 the `find-meme` skill. The cover takes the meme only if the post's model takes an image block
-(`immagine`) as its first slide (the engine's explainer model does): `reelforge check` says so.
+(`image`) as its first slide (the engine's explainer model does): `reelforge check` says so.
 
 1. **Two references only.** The blank template (in `<drafts>/references/`, where `find-meme`
    put it) and, with a presenter, **one** PNG of her in the post's outfit (`outfit` of
@@ -125,7 +125,7 @@ the `find-meme` skill. The cover takes the meme only if the post's model takes a
    version without lettering goes into `meme_library` (or `image_library`), with a row in its
    index.
 5. **Into the post.** The first item of `slides`:
-   `{"kind": "immagine", "image": "meme.png", "title": "<title>", "image_has_presenter": true}`
+   `{"kind": "image", "image": "meme.png", "title": "<title>", "image_has_presenter": true}`
    (`image_has_presenter` only if she is in it; the title at most 5 words and 20 characters, in
    `page.language`), then `reelforge check <post id>` and `reelforge render <post id>`.
 

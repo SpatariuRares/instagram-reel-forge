@@ -9,7 +9,7 @@ HyperFrames; a narrow seam would leave every future provider parsing HyperFrames
 
 ## Consequences
 
-- Block templates move under a folder per Renderer (for example `blocks/punto/hyperframes/`), for
+- Block templates move under a folder per Renderer (for example `blocks/point/hyperframes/`), for
   engine blocks and brand-pack blocks alike. This is a breaking change for brand packs: there is no
   fallback to the old location, a brand-pack block must be moved.
 - No second provider is written now: HyperFrames is the only implementation until a concrete
