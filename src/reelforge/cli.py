@@ -21,6 +21,10 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     reference               # rewrite folders.reference with example projects for page.formats
     check <name>            # the rules on copy.json and facts.json, without composing, then any
                             # project checks declared in [checks] of reelforge.toml
+    presenter-track <name>  # (extra dependencies) after the final audio: voice.wav analysed once
+                            # into voices/presenter-track.json (visemes and talking bob), which
+                            # render reads to lip sync the talking poses; without it she stays
+                            # still; run it again when the audio is redone
     fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)
     render <name>           # fill, check and render page.formats (reel.mp4, post-N.jpg, image.jpg);
                             # always write caption.txt and handoff.json
@@ -84,6 +88,7 @@ from . import (
     provider,
     report,
     states,
+    visemes,
 )
 from .config import ConfigError, project
 from .content import composed
@@ -176,6 +181,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
                 sys.exit(str(error))
         case ["check", cf]:
             print(checked(cf, content))
+        case ["presenter-track", cf]:
+            print(visemes.presenter_track(cf, content))
         case ["fill", cf]:
             prepare(cf, content, out)
         case ["render", cf]:

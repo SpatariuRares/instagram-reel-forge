@@ -4,9 +4,12 @@ expressions come from the brand pack; the blocks ask for a pose by role (`greet`
 …), and in their fragments the image is `assets/presenter/<role>.png`. A brand pack without a
 presenter works: the blocks remove her."""
 
+import json
 import re
 import shutil
+import struct
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from .brand import Presenter
@@ -60,3 +63,60 @@ def dress(project: Path, presenter: Presenter, outfit: str, poses: tuple[str, ..
     target = project / "assets/presenter"
     shutil.rmtree(target, ignore_errors=True)
     shutil.copytree(source, target, ignore=shutil.ignore_patterns(*SHEETS))
+
+
+@dataclass(frozen=True)
+class Mouth:
+    """A mouth patch of a talking pose: its viseme, its image in the reel project and its box on
+    the pose PNG as it is on disk (not mirrored), in pose pixels."""
+
+    viseme: str
+    src: str
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+@dataclass(frozen=True)
+class Talking:
+    """A talking pose: its size in pixels and its mouth patches, from its fit file."""
+
+    pose: str
+    width: int
+    height: int
+    mouths: tuple[Mouth, ...]
+
+
+def talking(presenter: Presenter, outfit: str, pose: str) -> Talking | None:
+    """The talking pose `pose` of the outfit, with its mouths; None if the brand pack does not
+    list it among the talking poses of the outfit ([presenter.talking]). Stops on a fit file it
+    cannot read."""
+    if pose not in presenter.talking.get(outfit, ()):
+        return None
+    file = presenter.fit_file(outfit, pose)
+    try:
+        fit = json.loads(file.read_text())
+        mouths = tuple(
+            Mouth(
+                viseme,
+                f"assets/presenter/{box['file']}",
+                float(box["x"]),
+                float(box["y"]),
+                float(box["w"]),
+                float(box["h"]),
+            )
+            for viseme, box in fit["mouths"].items()
+        )
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        sys.exit(f"{file}: not a mouth fit file ({error}): cut it again with `reelforge mouths`")
+    width, height = png_size(presenter.folder / outfit / f"{pose}.png")
+    return Talking(pose, width, height, mouths)
+
+
+def png_size(file: Path) -> tuple[int, int]:
+    """The width and height of a PNG, from its header; stops if it is not a PNG."""
+    head = file.read_bytes()[:24]
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        sys.exit(f"{file}: not a PNG")
+    return struct.unpack(">II", head[16:24])

@@ -484,6 +484,8 @@ reelforge image sheets|memes|illustrations <name> <prompt.txt> [references…]
 reelforge outfit <sheet> <name>       # (extra `outfit`) the cut-out poses of a sheet
 reelforge expressions <sheet> <outfit> <1-4>
 reelforge mouths <sheet> <outfit> <pose>  # (extra `outfit`) the mouth patches of a talking pose
+reelforge presenter-track <post>  # (extra `outfit`) after the final audio: the presenter track
+                              # (visemes and talking bob) from voice.wav, for render
 ```
 
 The command names of the first release still work as aliases: `riferimento` (reference),
@@ -557,6 +559,25 @@ When preparing a reel, `fill` and `render` stop before writing anything if only 
 files is there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timings.json`
 without the `start` of each block, or starts that would give a scene of no length) or if the
 script has more blocks than the reel scenes. Without the two files the reel is the same as before.
+
+Lip sync of the presenter is a separate step after the final audio: `reelforge presenter-track
+<post>` (extra `outfit`: numpy) analyses `voice.wav` once and writes the **presenter track**
+`voices/presenter-track.json` next to it: one viseme per frame (15 per second: `rest` in silence,
+`closed` on short dips, `fv` on fricatives, `small` when quiet, `round` / `open` / `wide` when
+louder, from the loudness and brightness of the voice, so any language works) and the envelope of
+the talking bob. The same `voice.wav` gives the same track. `fill` and `render` only read it (no
+extra dependency): in each voiced reel scene whose presenter is in a **talking pose** of the
+post's outfit, the mouth patches follow the visemes over the pose and she bobs with the voice in
+place of the periodic hop. Redo the step whenever the audio is redone: a track older than
+`voice.wav` stops `fill` and `render` with one line:
+
+```text
+my-post: /home/me/content/my-post/voices/presenter-track.json is older than voice.wav: run `reelforge presenter-track my-post` again
+```
+
+The fallback rule: a brand pack without a presenter, a presenter without talking poses, a post
+without a Voiceover and a voiced post without a track all render exactly as before, with a still
+pose. Only the reel moves; carousels and images never read the track.
 
 ### Inbound insights contract (`insights.json`)
 
@@ -902,7 +923,8 @@ Bundled third-party assets retain their own terms: the example fonts use the
 [SIL Open Font License](examples/brand/fonts/OFL-inter.txt)
 ([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)). No audio files are bundled.
 
-Third-party code: the mouth fit (`src/reelforge/mouths.py`) derives its algorithms from
-`mouth-fit.py` of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
+Third-party code: the mouth fit (`src/reelforge/mouths.py`) and the presenter track
+(`src/reelforge/visemes.py`) derive their algorithms from `mouth-fit.py` and `build-presenter.py`
+of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
 MIT License, Copyright (c) 2026 Kenneth Villar ([license text](docs/licenses/talking-explainer.txt)).
 The modules derived from it carry this attribution in their header.

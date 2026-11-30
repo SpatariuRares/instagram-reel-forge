@@ -90,3 +90,9 @@ _Avoid_: animated pose, speaking pose
 The image of one **Talking pose**'s head with the neutral mouth and six mouths, from which the
 mouth patches of that pose are cut.
 _Avoid_: viseme sheet, face sheet
+
+**Presenter track**:
+The file the presenter track step writes next to `voice.wav` once the **Voiceover** is final:
+one viseme per frame and the talking bob, which `render` reads to lip sync each **Talking pose**.
+Without it the presenter stays still.
+_Avoid_: lip sync file, mouth track, viseme file

@@ -10,7 +10,7 @@ dependencies = []
 
 [project.optional-dependencies]
 # One-off: the presenter poses from a ChatGPT sheet (outfit.py) and the mouths of a talking pose
-# from its mouth sheet (mouths.py).
+# from its mouth sheet (mouths.py); the presenter track step (visemes.py), after the final audio.
 outfit = ["numpy", "pillow"]
 
 [project.scripts]

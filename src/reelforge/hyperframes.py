@@ -20,7 +20,7 @@ from pathlib import Path
 from reelforge.blocks import CATALOG, Block, Fill, Sound
 
 from . import brand
-from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan
+from .compose import CarouselPlan, CarouselSlide, ImagePlan, PresenterTrack, ReelPlan
 from .language import localized
 from .paths import FORMATS
 from .presenter import staged
@@ -52,6 +52,12 @@ CUT_TRACK = 3
 MUSIC_ID, WHOOSH_ID = "hf-o2hm", "hf-9x5y"
 # Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
 STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
+# The presenter of a scene with a presenter track: her element with the pose image alone in it.
+TALKING = re.compile(r'(<div [^>]*class="presenter[^"]*"[^>]*)>(<img [^>]*>)</div>')
+# In a reel with a presenter track, the hop of the page skips a talking presenter: the talking
+# bob moves her (talk.js).
+HOP = "const hop = (target, at) =>"
+TALKING_HOP = "const hop = (target, at) => 'talking' in target.dataset ? tl :"
 # Where the @font-face rules and the logo of the brand pack go in the page.
 FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
 # The brand slot of the blocks; brand pack blocks written before the English engine use the
@@ -272,6 +278,8 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     for scene in plan.scenes:
         source = CATALOG[scene.block].fill(part(scene.slide, "reel"), scene.slide, fill)
         times = f'data-start="{scene.start:g}" data-duration="{scene.seconds:g}"'
+        if scene.presenter:
+            source = talking(source, scene.presenter)
         parts.append(TIMES.sub(times, source, count=1))
     for cut in plan.cuts:
         parts.append(
@@ -298,6 +306,8 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         ]
         clips.append(Clip(plan.voiceover, 1 + max(tracks)))
     clips.sort(key=lambda c: c.track)
+    if any(scene.presenter for scene in plan.scenes):
+        page = talking_page(page)
     # The music keeps the indentation it had in the page, so the projects do not change.
     audio = [("      " if c is music else "") + clip(c) for c in clips]
     source = assemble("reel", used, parts + audio, page)
@@ -305,6 +315,48 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
     )
     _write_page(project, source)
+
+
+def talking(source: str, track: PresenterTrack) -> str:
+    """The presenter of the fragment of a scene with a presenter track: the pose in a wrapper
+    that bobs (`talk`) with the mouth patches over it, each where its fit file puts it, in
+    fractions of the pose; the visemes and the bob of the scene in her data, for talk.js."""
+    width, height = track.size
+
+    def share(value: float, whole: int) -> str:
+        return f"{round(100 * value / whole, 3):g}%"
+
+    mouths = "".join(
+        f'<img data-viseme="{mouth.viseme}" src="{html.escape(mouth.src)}"'
+        f' style="left:{share(mouth.x, width)};top:{share(mouth.y, height)};'
+        f'width:{share(mouth.w, width)};height:{share(mouth.h, height)}" alt="">'
+        for mouth in track.mouths
+    )
+    visemes = html.escape(json.dumps(track.visemes, separators=(",", ":")))
+    bob = html.escape(json.dumps(track.bob, separators=(",", ":")))
+    data = (
+        f' data-talking data-frame="{track.bob_frame:g}" data-visemes="{visemes}" data-bob="{bob}"'
+    )
+    return TALKING.sub(
+        lambda m: (
+            f'{m[1]}{data}><div class="talk">{m[2]}<div class="mouths">{mouths}</div></div></div>'
+        ),
+        source,
+        count=1,
+    )
+
+
+def talking_page(page: str) -> str:
+    """The page of a reel with a presenter track: the style and the script of the talking
+    presenter (talk.css, talk.js) and the hop that skips her."""
+    reel = pages("reel")
+    styles = textwrap.indent((reel / "talk.css").read_text(), "      ")
+    script = textwrap.indent((reel / "talk.js").read_text(), "      ")
+    return (
+        page.replace(STYLES, STYLES + styles, 1)
+        .replace(SCRIPTS, SCRIPTS + script, 1)
+        .replace(HOP, TALKING_HOP, 1)
+    )
 
 
 @dataclass(frozen=True)

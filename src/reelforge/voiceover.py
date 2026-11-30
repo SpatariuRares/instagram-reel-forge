@@ -2,7 +2,8 @@
 voice.wav, the whole spoken audio, and timings.json, where each block of the script starts and
 ends. One script block is one scene of the reel: the voiceover sets how long the scenes last and
 becomes a track of the reel (compose.reel_plan). A post without the two files has no voiceover
-and its reel stays as it was."""
+and its reel stays as it was. Next to them, the presenter track (visemes.py, `reelforge
+presenter-track`) lip syncs the talking poses; without it the presenter stays still."""
 
 import json
 import shutil
@@ -21,6 +22,10 @@ FOLDER = "voices"
 KEY = "speech_voice"
 # Where the reel project keeps its copy of voice.wav: with it the reel is voiced (place, voiced).
 ASSET = "assets/voice.wav"
+# The presenter track, next to voice.wav, and the version of its format render reads.
+TRACK = "presenter-track.json"
+TRACK_VERSION = 1
+VISEMES = ("rest", "closed", "fv", "small", "round", "open", "wide")
 
 
 @dataclass(frozen=True)
@@ -33,12 +38,27 @@ class FileNames:
 
 
 @dataclass(frozen=True)
+class Track:
+    """The presenter track (visemes.py): one viseme per frame of the mouth, frame i from
+    i/mouth_rate - lead seconds, and one level of the talking bob per frame, frame i at
+    i/bob_rate seconds."""
+
+    mouth_rate: float
+    lead: float
+    visemes: tuple[str, ...]
+    bob_rate: float
+    bob: tuple[float, ...]
+
+
+@dataclass(frozen=True)
 class Voiceover:
-    """voice.wav, how long it lasts and where each block of the script starts, in seconds."""
+    """voice.wav, how long it lasts and where each block of the script starts, in seconds; and
+    the presenter track, if the step wrote it."""
 
     wav: Path
     seconds: float
     starts: tuple[float, ...]
+    track: Track | None = None
 
     def scene_ends(self) -> tuple[float, ...]:
         """Where each voiced scene of the reel ends, on its time grid (hundredths of a second):
@@ -84,7 +104,38 @@ def found(cf: str, content: Path, scenes: int) -> Voiceover | None:
             f"{cf}: the voiceover has {len(starts)} blocks and the reel {scenes} scenes:"
             " one script block per scene"
         )
-    return Voiceover(wav, seconds, starts)
+    return Voiceover(wav, seconds, starts, track_of(cf, folder / TRACK, wav))
+
+
+def track_of(cf: str, file: Path, wav: Path) -> Track | None:
+    """The presenter track next to voice.wav; None without it. Stops if it is older than
+    voice.wav (the audio was redone after it) or if it is not a track of this version."""
+    if not file.is_file():
+        return None
+    if file.stat().st_mtime < wav.stat().st_mtime:
+        sys.exit(
+            f"{cf}: {file} is older than {wav.name}: run `reelforge presenter-track {cf}` again"
+        )
+    try:
+        data = json.loads(file.read_text())
+        if data["version"] != TRACK_VERSION:
+            raise ValueError(f"version {data['version']!r}, not {TRACK_VERSION}")
+        mouth, bob = data["mouth"], data["bob"]
+        track = Track(
+            float(mouth["rate"]),
+            float(mouth["lead"]),
+            tuple(mouth["visemes"]),
+            float(bob["rate"]),
+            tuple(float(level) for level in bob["envelope"]),
+        )
+    except (ValueError, KeyError, TypeError) as error:
+        sys.exit(
+            f"{cf}: {file} is not a presenter track ({error}): run `reelforge presenter-track {cf}`"
+        )
+    unknown = sorted(set(track.visemes) - set(VISEMES))
+    if unknown or track.mouth_rate <= 0 or track.bob_rate <= 0:
+        sys.exit(f"{cf}: {file} is not a presenter track: run `reelforge presenter-track {cf}`")
+    return track
 
 
 def place(project: Path, voiceover: Voiceover | None) -> None:

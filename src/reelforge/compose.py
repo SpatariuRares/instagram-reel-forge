@@ -10,8 +10,9 @@ from reelforge.blocks import CATALOG, Sound
 
 from . import brand
 from .models import model_of
+from .presenter import Mouth, talking
 from .rules import WIPE
-from .voiceover import ASSET, Voiceover
+from .voiceover import ASSET, Track, Voiceover
 
 # The sounds of the reel format: the music (the engine picks it from the brand pack tracks, as
 # long as the reel), lower under a Voiceover, the whoosh of each cut and the Voiceover, from the
@@ -87,15 +88,34 @@ def carousel_plan(slides: list[dict]) -> CarouselPlan:
 
 
 @dataclass(frozen=True)
+class PresenterTrack:
+    """The lip sync of the talking presenter of a scene: her pose, its size in pixels and its
+    mouth patches (where they go on the pose as it is on disk); the visemes as changes, each
+    (time in the reel, viseme), the first at the start of the scene, `rest` showing the pose's
+    own mouth; the talking bob, one (time in the reel, level from 0 to 1) per frame of
+    `bob_frame` seconds. Times in hundredths of a second."""
+
+    pose: str
+    size: tuple[int, int]
+    mouths: tuple[Mouth, ...]
+    visemes: tuple[tuple[float, str], ...]
+    bob_frame: float
+    bob: tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True)
 class ReelScene:
     """A scene of the reel in the Scene Plan: its slide, the block it picks, when it starts and
-    how long it lasts, in seconds, and the sounds of its block, at their time in the reel."""
+    how long it lasts, in seconds, the sounds of its block, at their time in the reel, and the
+    lip sync of its presenter if she is in a talking pose and the Voiceover has a presenter
+    track."""
 
     slide: dict
     block: str
     start: float
     seconds: float
     sounds: tuple[Sound, ...]
+    presenter: PresenterTrack | None = None
 
 
 @dataclass(frozen=True)
@@ -146,7 +166,9 @@ def reel_plan(
             for cue in block.sounds
             if (sound := effect(cue)) is not None
         )
-        planned.append(ReelScene(scene, scene["kind"], at, seconds, sounds))
+        track = voiceover.track if voiced and voiceover else None
+        lips = presenter_track(post, scene, at, seconds, track) if track else None
+        planned.append(ReelScene(scene, scene["kind"], at, seconds, sounds, lips))
         at = round(at + seconds, 2)
     cuts = []
     for n, scene in enumerate(planned[1:], start=1):
@@ -159,6 +181,37 @@ def reel_plan(
     spoken = replace(VOICEOVER, seconds=round(voiceover.seconds, 2)) if voiceover else None
     after_cuts = model_of(post).music_after_cuts
     return ReelPlan(tuple(planned), tuple(cuts), music, spoken, at, after_cuts)
+
+
+def presenter_track(
+    post: dict, slide: dict, start: float, seconds: float, track: Track
+) -> PresenterTrack | None:
+    """The lip sync of the scene from `start` for `seconds`, if its slide shows the presenter in
+    a talking pose of the post's outfit; otherwise None, and she stays still."""
+    presenter = brand.current().presenter
+    if presenter is None or slide.get("presenter", True) is False or "pose" not in slide:
+        return None
+    pose = talking(presenter, post.get("outfit", presenter.base_outfit), slide["pose"])
+    if pose is None:
+        return None
+    end = round(start + seconds, 2)
+    changes = [
+        (max(0.0, round(i / track.mouth_rate - track.lead, 2)), viseme)
+        for i, viseme in enumerate(track.visemes)
+        if i == 0 or viseme != track.visemes[i - 1]
+    ]
+    first = next((viseme for at, viseme in reversed(changes) if at <= start), "rest")
+    visemes = ((start, first), *((at, v) for at, v in changes if start < at < end))
+    times = ((round(i / track.bob_rate, 2), level) for i, level in enumerate(track.bob))
+    bob = tuple((at, level) for at, level in times if start <= at < end)
+    return PresenterTrack(
+        pose.pose,
+        (pose.width, pose.height),
+        pose.mouths,
+        visemes,
+        round(1 / track.bob_rate, 4),
+        bob,
+    )
 
 
 def effect(cue: Sound) -> Sound | None:
