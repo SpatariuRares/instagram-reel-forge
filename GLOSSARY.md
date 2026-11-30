@@ -80,3 +80,13 @@ _Avoid_: video engine, engine, motore video
 **Image Provider**:
 The Provider that generates illustrations and images from a prompt and reference images.
 _Avoid_: image AI, image generator
+
+**Talking pose**:
+A pose of the presenter, listed per outfit in the brand pack, that has mouth patches and a fit
+file, so the **Engine** can move her mouth over it while the **Voiceover** plays.
+_Avoid_: animated pose, speaking pose
+
+**Mouth sheet**:
+The image of one **Talking pose**'s head with the neutral mouth and six mouths, from which the
+mouth patches of that pose are cut.
+_Avoid_: viseme sheet, face sheet

@@ -1,9 +1,9 @@
 """The engine boundary: the reelforge package, with its blocks, formats, examples and assets,
 knows nothing of a project that uses it. It does not name the country, the regions or the company
 registry of the first project that used it, it imports nothing outside itself and the standard
-library (except the extra dependencies of outfit), and importing it has no side effects: the
-configuration is read on first use, not on import, and does not depend on the folder it is
-imported from.
+library (except the extra dependencies of the sheet cutters), and importing it has no side
+effects: the configuration is read on first use, not on import, and does not depend on the folder
+it is imported from.
 
 On the other side of the boundary, the project itself checks that it imports only the supported
 surfaces (reelforge.api and reelforge.cli_extension)."""
@@ -17,7 +17,9 @@ import unittest
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "src" / "reelforge"
-# The extra dependencies of outfit.py (`instagram-reel-forge[outfit]`), imported only in there.
+# The extra dependencies of outfit.py and mouths.py (`instagram-reel-forge[outfit]`), imported
+# only in those.
+CUTTERS = ("outfit.py", "mouths.py")
 EXTRAS = {"numpy", "PIL"}
 # The country of the first project (in English or Italian, any inflection), the regions (also
 # `region_key`) and its company registry.
@@ -88,8 +90,8 @@ class EngineBoundaryTest(unittest.TestCase):
             with self.subTest(str(path.relative_to(PACKAGE))):
                 self.assertEqual(outside_imports(path.read_text(), _package(path)), [])
 
-    def test_only_outfit_uses_the_extra_dependencies(self) -> None:
-        for path in (p for p in engine_files() if p.suffix == ".py" and p.name != "outfit.py"):
+    def test_only_the_sheet_cutters_use_the_extra_dependencies(self) -> None:
+        for path in (p for p in engine_files() if p.suffix == ".py" and p.name not in CUTTERS):
             with self.subTest(str(path.relative_to(PACKAGE))):
                 found = imported(path.read_text(), _package(path))
                 self.assertEqual([m for m in found if _top(m) in EXTRAS], [])

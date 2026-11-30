@@ -32,6 +32,9 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     greet = "hello"
     celebrate = "cheer"
 
+    [presenter.talking]                  # optional: the talking poses of each outfit, each
+    base = ["explain", "point"]          # with its mouth-fit-<pose>.json (`reelforge mouths`)
+
     [blocks]                             # optional: the brand pack blocks
     folder = "brand/blocks"              # one folder per block, like reelforge/blocks/
 
@@ -110,7 +113,7 @@ KNOWLEDGE = {
     "images": "the project's rules for images: where they may appear, how they are saved",
     "meme_library": "the folder of the approved memes (defaults to image_library)",
     "presenter_guide": "the presenter's outfits, poses and expressions, and when to use each",
-    "presenter_prompts": "the prompts of the presenter's outfit and expression sheets",
+    "presenter_prompts": "the prompts of the presenter's outfit, expression and mouth sheets",
     "reel_taste": "the page's decisions on how its reels look: presenter, camera, cuts",
     "reel_calibration": "reference reels already judged, with why they pass or must be redone",
     "direction_decisions": "the direction proposals the user accepted or rejected, and why",
@@ -123,6 +126,10 @@ KNOWLEDGE = {
 KNOWLEDGE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 # The mark of an SVG: its viewBox and what it has inside.
 SVG = re.compile(r"<svg\b[^>]*?\bviewBox=\"([^\"]+)\"[^>]*>(.*)</svg>", re.DOTALL)
+
+
+# The fit file of a talking pose in its outfit folder, written by `reelforge mouths`.
+MOUTH_FIT = "mouth-fit-{pose}.json"
 
 
 class BrandError(ConfigError):
@@ -158,10 +165,16 @@ class Presenter:
     poses: tuple[str, ...]
     expression_sheets: tuple[tuple[str, ...], ...]
     roles: Mapping[str, str]
+    # The talking poses of each outfit ([presenter.talking]): those with mouths to lip sync.
+    talking: Mapping[str, tuple[str, ...]] = MappingProxyType({})
 
     @property
     def expressions(self) -> tuple[str, ...]:
         return tuple(name for sheet in self.expression_sheets for name in sheet)
+
+    def fit_file(self, outfit: str, pose: str) -> Path:
+        """The fit file of a talking pose: where its mouth patches go on the pose."""
+        return self.folder / outfit / MOUTH_FIT.format(pose=pose)
 
 
 @dataclass(frozen=True)
@@ -392,13 +405,32 @@ def _presenter(file: Path, data: dict | None, root: Path) -> Presenter | None:
             raise BrandError(
                 f"{file}: presenter.roles.{role} is «{pose}», which is not among presenter.poses"
             )
-    return Presenter(
+    talking = data.get("talking", {})
+    if not isinstance(talking, dict):
+        raise BrandError(f"{file}: presenter.talking is a table outfit = [pose, …]")
+    found = Presenter(
         folder=root / data["folder"],
         base_outfit=data["base_outfit"],
         poses=poses,
         expression_sheets=expression_sheets,
         roles=MappingProxyType(dict(roles)),
+        talking=MappingProxyType(
+            {outfit: names(f"talking.{outfit}", value) for outfit, value in talking.items()}
+        ),
     )
+    for outfit, chosen in found.talking.items():
+        for pose in chosen:
+            if pose not in poses:
+                raise BrandError(
+                    f"{file}: presenter.talking.{outfit} is «{pose}», which is not among "
+                    "presenter.poses"
+                )
+            if not found.fit_file(outfit, pose).is_file():
+                raise BrandError(
+                    f"{file}: presenter.talking.{outfit}: «{pose}» has no fit file "
+                    f"{found.fit_file(outfit, pose)} (cut its mouths with `reelforge mouths`)"
+                )
+    return found
 
 
 @cache

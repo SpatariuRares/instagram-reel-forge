@@ -308,6 +308,46 @@ value of the wrong kind, stops every command with one line naming it:
 /home/me/my-page/brand/brand.toml: preset.metrics is not a field of the Page Type Preset a brand pack overrides, which are model, formats, critiques, copy_rules, metric
 ```
 
+`[presenter.talking]` lists the **talking poses** of each outfit: the poses that get mouth
+patches for lip sync. It is optional, and a presenter without it loads as before. Each talking
+pose must be one of `presenter.poses`, and its outfit folder must hold its fit file
+`mouth-fit-<pose>.json`; otherwise every command stops with one line:
+
+```toml
+[presenter.talking]
+base = ["explain", "point"]   # start with a few poses of one outfit
+```
+
+```text
+/home/me/my-page/brand/brand.toml: presenter.talking.base: «explain» has no fit file /home/me/my-page/brand/presenter/base/mouth-fit-explain.json (cut its mouths with `reelforge mouths`)
+```
+
+`reelforge mouths <sheet> <outfit> <pose>` (extra `outfit`: numpy and Pillow) writes that fit
+file from a **mouth sheet** of the pose. The sheet is a 4×2 grid of equal cells on pure white,
+one front-facing head per cell, in this order:
+
+```text
+neutral   closed   small   open
+wide      round    fv      (empty)
+```
+
+Prompt guidance for the Image Provider (keep it in the `presenter_prompts` file): "A 4×2 grid of
+the same character's head, front-facing, identical size and position in every cell, wide white
+gutters, pure white #FFFFFF background, no text, no shadows. Draw the head exactly as in the
+attached pose. Cell 1: the neutral face of the pose. Cells 2-7 keep the neutral face and change
+ONLY the mouth: 2 closed (M, B, P), 3 slightly open, 4 open (A), 5 wide with the teeth (E), 6 round
+(O, U), 7 top teeth on the lower lip (F, V). Cell 8 empty." Attach the pose PNG as the reference.
+
+The command aligns the heads, takes the window where the mouths differ from the neutral one, finds
+the neutral head on the pose, and writes into the outfit folder the six patches
+`mouths/<pose>/<viseme>.png` (RGBA, feathered, skin-matched, at the pose's scale), the fit file
+`mouth-fit-<pose>.json` (each patch's `file`, `x`, `y`, `w`, `h` in pixels of the pose PNG as it
+is on disk, plus `scale`, `match` and the `head` box), and keeps the sheet as
+`mouth-sheet-<pose>.<ext>` to redo the cut. Like `foglio.*` and `espressioni-*`, mouth sheets and
+fit files are not copied into the reel project; the patches are. It stops with one line on a pose
+that is not among `presenter.poses`, a sheet that is not an image, an empty cell, or a neutral head
+it cannot find on the pose. Talking poses do not change the render yet.
+
 A brand pack block has the same contract as an Engine block: a folder with `BLOCK` in
 `__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`.
 Use `data-block="<block name>"` on the template root and `<!-- brand -->` for the brand slot
@@ -443,6 +483,7 @@ reelforge image sheets|memes|illustrations <name> <prompt.txt> [references…]
                               # the same, any image
 reelforge outfit <sheet> <name>       # (extra `outfit`) the cut-out poses of a sheet
 reelforge expressions <sheet> <outfit> <1-4>
+reelforge mouths <sheet> <outfit> <pose>  # (extra `outfit`) the mouth patches of a talking pose
 ```
 
 The command names of the first release still work as aliases: `riferimento` (reference),
@@ -797,7 +838,7 @@ skills and agents of the plugin that read them (*writes*: the skill also writes 
 | `images` | the project's rules for images: where they may appear, how they are saved | `images`, `find-meme` |
 | `meme_library` | the folder of the approved memes; without, `image_library` | `prepare-post`, `images` (*writes*), `find-meme` |
 | `presenter_guide` | the presenter's outfits, poses and expressions, and when to use each | `images` (*writes*), `find-meme` |
-| `presenter_prompts` | the prompts of the presenter's outfit and expression sheets | `images` |
+| `presenter_prompts` | the prompts of the presenter's outfit, expression and mouth sheets | `images` |
 | `reel_taste` | the page's decisions on how its reels look: presenter, camera, cuts | `reel-critic`, `director` |
 | `reel_calibration` | reference reels already judged, with why they pass or must be redone | `reel-critic` |
 | `direction_decisions` | the direction proposals the user accepted or rejected, and why | `director`, `prepare-post` (*writes*) |
@@ -860,3 +901,8 @@ ReelForge-owned code and documentation are available under the [MIT License](LIC
 Bundled third-party assets retain their own terms: the example fonts use the
 [SIL Open Font License](examples/brand/fonts/OFL-inter.txt)
 ([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)). No audio files are bundled.
+
+Third-party code: the mouth fit (`src/reelforge/mouths.py`) derives its algorithms from
+`mouth-fit.py` of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
+MIT License, Copyright (c) 2026 Kenneth Villar ([license text](docs/licenses/talking-explainer.txt)).
+The modules derived from it carry this attribution in their header.

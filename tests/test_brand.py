@@ -474,6 +474,62 @@ class LoadTest(unittest.TestCase):
         self.assertIn("presenter.roles.celebrate", str(error.exception))
         self.assertIn("«vola»", str(error.exception))
 
+    def talking(self, poses: str) -> None:
+        """A brand pack whose presenter lists `poses` as the talking poses of «base»."""
+        presenter = textwrap.dedent(
+            f"""
+            [presenter]
+            folder = "marca/guida"
+            base_outfit = "base"
+            poses = ["saluta", "spiega", "indica"]
+
+            [presenter.talking]
+            base = {poses}
+            """
+        )
+        (self.folder / "brand.toml").write_text(FAKE_TOML + presenter)
+
+    def test_a_presenter_without_talking_poses_has_none(self) -> None:
+        self.talking('["spiega"]')
+        text = (self.folder / "brand.toml").read_text()
+        (self.folder / "brand.toml").write_text(text.split("[presenter.talking]")[0])
+        self.assertEqual(dict(brand.load(self.folder, self.root).presenter.talking), {})
+
+    def test_the_talking_poses_of_an_outfit_with_their_fit_files(self) -> None:
+        outfit = self.root / "marca/guida/base"
+        outfit.mkdir(parents=True)
+        for pose in ("spiega", "indica"):
+            (outfit / f"mouth-fit-{pose}.json").write_text("{}")
+        self.talking('["spiega", "indica"]')
+        loaded = brand.load(self.folder, self.root).presenter
+        self.assertEqual(dict(loaded.talking), {"base": ("spiega", "indica")})
+
+    def test_a_talking_pose_must_be_one_of_the_poses(self) -> None:
+        self.talking('["vola"]')
+        with self.assertRaises(BrandError) as error:
+            brand.load(self.folder, self.root)
+        self.assertIn(
+            "presenter.talking.base is «vola», which is not among presenter.poses",
+            str(error.exception),
+        )
+        self.assertNotIn("\n", str(error.exception))
+
+    def test_a_talking_pose_without_its_fit_file_names_the_missing_file(self) -> None:
+        self.talking('["spiega"]')
+        with self.assertRaises(BrandError) as error:
+            brand.load(self.folder, self.root)
+        missing = self.root / "marca/guida/base/mouth-fit-spiega.json"
+        self.assertIn(
+            f"presenter.talking.base: «spiega» has no fit file {missing}", str(error.exception)
+        )
+        self.assertNotIn("\n", str(error.exception))
+
+    def test_talking_poses_are_a_table_of_lists_of_names(self) -> None:
+        self.talking('"spiega"')
+        with self.assertRaises(BrandError) as error:
+            brand.load(self.folder, self.root)
+        self.assertIn("presenter.talking.base is a list of names", str(error.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
