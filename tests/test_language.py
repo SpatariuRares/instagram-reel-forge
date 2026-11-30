@@ -62,12 +62,12 @@ class EnglishPostTest(unittest.TestCase):
         self.assertEqual(
             sorted(self.pages),
             [
+                "explainer/carousel/index.html",
+                "explainer/image/index.html",
+                "explainer/reel/index.html",
                 "scheda/carousel/index.html",
                 "scheda/image/index.html",
                 "scheda/reel/index.html",
-                "spiegazione/carousel/index.html",
-                "spiegazione/image/index.html",
-                "spiegazione/reel/index.html",
             ],
         )
 
@@ -78,9 +78,9 @@ class EnglishPostTest(unittest.TestCase):
         self.assertIn("Source: lumen.example", carousel)
         self.assertIn(">Who they are</span>", carousel)
         self.assertIn("Startup name", carousel)
-        figure = self.pages["spiegazione/carousel/index.html"]
+        figure = self.pages["explainer/carousel/index.html"]
         self.assertIn('<p class="source">Source: dati.example</p>', figure)
-        self.assertIn("Hook, without emoji", self.pages["spiegazione/reel/index.html"])
+        self.assertIn("Hook, without emoji", self.pages["explainer/reel/index.html"])
 
     def test_no_italian_fixed_text_is_left(self) -> None:
         for name, page in self.pages.items():

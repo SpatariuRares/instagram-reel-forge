@@ -40,7 +40,7 @@ model = "startup"
 facts_command = [{python}, "fonte.py"]
 
 [post_types.tema]
-model = "spiegazione"
+model = "explainer"
 """
 
 # The facts the fake source writes, with a name that tells the identifier it received.

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HOOK = ROOT / "hooks" / "check-post.sh"
 BRAND = ROOT / "tests" / "fixture" / "brand"
 # An explainer post (reelforge/examples/): the engine's model, whatever the brand pack declares.
-EXPLAINER = ROOT / "src" / "reelforge" / "examples" / "spiegazione"
+EXPLAINER = ROOT / "src" / "reelforge" / "examples" / "explainer"
 POST = "prova"
 
 CONFIG = """\

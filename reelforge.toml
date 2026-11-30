@@ -25,5 +25,5 @@ type = "educational"
 language = "it"
 formats = ["reel", "carousel", "image"]
 
-[post_types.spiegazione]
-model = "spiegazione"
+[post_types.explainer]
+model = "explainer"

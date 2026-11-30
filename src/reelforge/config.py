@@ -209,6 +209,15 @@ class ConfigError(Exception):
     """The configuration is missing, unreadable or lacks a field: the message says which."""
 
 
+# Engine models renamed in English: the old name stops with the new one, never guessed.
+RENAMED_MODELS = {"spiegazione": "explainer"}
+
+
+def renamed_model(old: str) -> str:
+    """What to say about a model still called by its old name (RENAMED_MODELS)."""
+    return f"«{old}» is now «{RENAMED_MODELS[old]}»: rename it"
+
+
 @dataclass(frozen=True)
 class Config:
     root: Path
@@ -459,6 +468,8 @@ def _post_types(file: Path, table: object) -> dict[str, PostType]:
         model = declared.get("model")
         if not isinstance(model, str) or not model.strip():
             raise ConfigError(f"{file}: {where}.model is missing (the default model), a string")
+        if model in RENAMED_MODELS:
+            raise ConfigError(f"{file}: {where}.model {renamed_model(model)}")
         command = declared.get("facts_command")
         if isinstance(command, str):
             command = shlex.split(command)

@@ -26,7 +26,7 @@ from .examples import name_fake_modules, write_fake_modules
 ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "tests" / "fixture" / "brand"
 # The example post of the explainer (reelforge/examples/): texts and facts of an explainer.
-EXPLAINER = ROOT / "src" / "reelforge" / "examples" / "spiegazione"
+EXPLAINER = ROOT / "src" / "reelforge" / "examples" / "explainer"
 
 VALID = """\
 [folders]
@@ -418,11 +418,11 @@ model = "startup"
 facts_command = ["python3", "source.py", "--json"]
 
 [post_types.topic]
-model = "spiegazione"
+model = "explainer"
 facts_command = "python3 other.py"
 
 [post_types.free]
-model = "spiegazione"
+model = "explainer"
 """
 
 
@@ -467,11 +467,22 @@ class PostTypesTest(ProjectTest):
             load(self.inside)
         self.assertIn("post_types.story", str(error.exception))
 
+    def test_the_old_italian_name_of_the_explainer_model_says_its_new_name(self) -> None:
+        old = POST_TYPES.replace(
+            '[post_types.topic]\nmodel = "explainer"', '[post_types.topic]\nmodel = "spiegazione"'
+        )
+        self.write_config(VALID + old)
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        message = str(error.exception)
+        self.assertIn("post_types.topic.model", message)
+        self.assertIn("«spiegazione» is now «explainer»", message)
+
     def test_the_test_project_declares_the_explainer_without_source(self) -> None:
         types = load(ROOT).post_types
-        self.assertEqual(set(types), {"spiegazione"})
-        self.assertEqual(types["spiegazione"].model, "spiegazione")
-        self.assertIsNone(types["spiegazione"].facts_command)
+        self.assertEqual(set(types), {"explainer"})
+        self.assertEqual(types["explainer"].model, "explainer")
+        self.assertIsNone(types["explainer"].facts_command)
 
 
 # The Providers a project gets when it chooses none.

@@ -12,7 +12,7 @@ from unittest import mock
 from reelforge import compose, config, models, render, renderer
 from reelforge.loudness import Loudness
 
-EXAMPLE = models.SPIEGAZIONE.name
+EXAMPLE = models.EXPLAINER_MODEL.name
 
 
 class FakeRenderer:
@@ -64,7 +64,7 @@ class FakeRendererTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
-        self.content = render.examples_of(models.SPIEGAZIONE)
+        self.content = render.examples_of(models.EXPLAINER_MODEL)
         FakeRenderer.calls = []
         # The project's Renderer is the default one, HyperFrames: the fake takes its place.
         self.assertEqual(config.project().providers["renderer"], "hyperframes")

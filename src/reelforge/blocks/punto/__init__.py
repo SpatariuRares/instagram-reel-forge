@@ -26,7 +26,7 @@ SCENE_LEAD = 1
 WORDS_PER_SECOND = 6
 SCENE_SECONDS = (4, 9)
 # The presenter to the right of the card or, with `side` «sinistra», to the left (the
-# «spiegazione» model alternates them, if the slide does not pick).
+# «explainer» model alternates them, if the slide does not pick).
 LEFT = "sinistra"
 SIDES = ("destra", LEFT)
 # The presenter in the fragments, which a slide without her (`"presenter": false`) removes.

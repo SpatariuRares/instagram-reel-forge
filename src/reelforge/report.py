@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -122,10 +123,14 @@ def _selected_reading(
     return day, dt, readings[day]["metrics"]
 
 
-def _compose_post(path: Path, post_id: str) -> dict:
-    """Load composed post creative data from `path`'s folder or raise `ReportError`."""
+def _compose_post(path: Path, post_id: str) -> tuple[dict, bool]:
+    """Load composed post creative data from `path`'s folder, and whether it composed. A post
+    the composition stops on (its texts break a rule of today's brand pack, such as a phrase it
+    now avoids) still counts: its numbers are real, so its copy.json stands in for the composed
+    post, with a one-line warning on stderr. A missing or unreadable copy.json raises
+    `ReportError`."""
     try:
-        return composed_in(post_id, path.parent)
+        return composed_in(post_id, path.parent), True
     except (OSError, json.JSONDecodeError, ConfigError) as error:
         raise ReportError(f"{path}: cannot compose post «{post_id}» ({error})") from None
     except SystemExit as error:
@@ -133,7 +138,11 @@ def _compose_post(path: Path, post_id: str) -> dict:
         reason = "; ".join(line.strip() for line in raw.splitlines() if line.strip()).replace(
             ":; ", ": "
         )
-        raise ReportError(f"{path}: cannot compose post «{post_id}» ({reason})") from None
+        print(
+            f"{path}: «{post_id}» does not compose ({reason}): reported from its copy.json",
+            file=sys.stderr,
+        )
+        return json.loads((path.parent / "copy.json").read_text()), False
 
 
 def _number(path: Path, kind: str, day: str, metrics: dict, name: str) -> int | float | None:
@@ -200,8 +209,9 @@ def rows(content: Path, checkpoint: int | None = None) -> list[dict]:
         if not selected:
             continue
         post_id = path.parent.name
-        post = _compose_post(path, post_id)
-        creative = creative_summary(post)
+        post, composed = _compose_post(path, post_id)
+        # A copy.json that did not compose may lack what its model builds the carousel from.
+        creative = creative_summary(post, carousel_optional=not composed)
         for kind, day, dt, metrics in selected:
             collected.append(
                 (dt.astimezone(UTC), _build_row(path, post_id, kind, day, dt, metrics, creative))

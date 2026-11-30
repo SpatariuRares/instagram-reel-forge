@@ -72,7 +72,7 @@ class EngineBoundaryTest(unittest.TestCase):
         self.assertIn(PACKAGE / "render.py", files)
         self.assertIn(PACKAGE / "blocks/copertina/hyperframes/carousel.html", files)
         self.assertIn(PACKAGE / "formats/reel/hyperframes/index.html", files)
-        self.assertIn(PACKAGE / "examples/spiegazione/copy.json", files)
+        self.assertIn(PACKAGE / "examples/explainer/copy.json", files)
         for path in files:
             text = path.read_bytes().decode("utf-8", "ignore")
             for n, line in enumerate(text.splitlines(), start=1):

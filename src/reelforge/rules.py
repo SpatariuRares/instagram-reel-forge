@@ -7,7 +7,7 @@ those that do not hold."""
 from reelforge.blocks import CATALOG, THEME_CLASSES, Check
 
 from . import brand_texts
-from .models import POINT, SPIEGAZIONE
+from .models import EXPLAINER_MODEL, POINT
 from .texts import EMOJI, HASHTAG, by_source
 
 MAX_SLIDES = 10  # the Instagram limit for a carousel
@@ -27,7 +27,7 @@ SETUP = {"title": "setup"}
 
 
 def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) -> list[str]:
-    """The rules of the «spiegazione» (explainer) model, and of the promo model built like it:
+    """The rules of the «explainer» model, and of the promo model built like it:
     each slide a block among its own (a point, if it does not pick one), with the block's rules
     (never the same pose twice in a row), then the whole reel within `max_seconds`."""
     research = by_source(facts)
@@ -35,9 +35,9 @@ def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int) 
     for n, slide in enumerate(slides, start=1):
         where = f"slide {n} ({slide.get('title', '')})"
         kind = slide.get("kind", POINT)
-        if kind not in SPIEGAZIONE.kinds:
+        if kind not in EXPLAINER_MODEL.kinds:
             problems.append(
-                f"{where}: unknown kind «{kind}», they are {', '.join(SPIEGAZIONE.kinds)}"
+                f"{where}: unknown kind «{kind}», they are {', '.join(EXPLAINER_MODEL.kinds)}"
             )
             continue
         previous = slides[n - 2] if n > 1 else None
@@ -77,7 +77,7 @@ def slide_themes(slides: list[dict]) -> list[str]:
 def reel_seconds(slides: list[dict]) -> int:
     """How long the reel of the explainer lasts: the cover (or the image that makes it), one scene
     per slide and the closing."""
-    return SPIEGAZIONE.reel_seconds({"slides": slides})
+    return EXPLAINER_MODEL.reel_seconds({"slides": slides})
 
 
 def cover_ms(first_scene: float) -> int:

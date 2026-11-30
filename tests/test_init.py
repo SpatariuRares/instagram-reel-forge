@@ -154,8 +154,8 @@ class AnswersTest(Project):
         "colors": {"background": "#ffffff", "text": "#000000", "accent": "#ff6600"},
         "presenter": True,
         "post_types": {
-            "explainer": {"model": "spiegazione"},
-            "company": {"model": "spiegazione", "facts_command": ["python3", "facts.py"]},
+            "explainer": {"model": "explainer"},
+            "company": {"model": "explainer", "facts_command": ["python3", "facts.py"]},
         },
         "hashtags": ["#conti", "#soldi"],
         "emoji": False,
@@ -501,7 +501,7 @@ class InfoTest(Project):
             {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"]},
         )
         self.assertIn("preset", found["page"])
-        self.assertEqual(found["post_types"]["explainer"]["model"], "spiegazione")
+        self.assertEqual(found["post_types"]["explainer"]["model"], "explainer")
         self.assertEqual(found["post_types"]["explainer"]["facts_command"][0], sys.executable)
         self.assertEqual(
             found["brand"],
@@ -555,7 +555,7 @@ class InfoTest(Project):
                 },
                 "post_types": {
                     "explainer": {
-                        "model": "spiegazione",
+                        "model": "explainer",
                         "facts_command": [
                             sys.executable,
                             str(EXAMPLES / "facts/from_file.py"),
@@ -661,7 +661,7 @@ class PageTypeTest(Project):
 
     # The educational preset, as the spec of the page types gives it: today's behaviour.
     EDUCATIONAL = {
-        "model": "spiegazione",
+        "model": "explainer",
         "post_type": "explainer",
         "formats": ["reel", "carousel"],
         "critiques": ["copywriter", "substance", "find-meme", "director", "reel-critic"],
@@ -748,7 +748,7 @@ class PageTypeTest(Project):
                 written = tomllib.loads((self.root / "reelforge.toml").read_text())
                 self.assertEqual(written["page"]["type"], "educational")
                 self.assertEqual(written["page"]["formats"], ["reel", "carousel"])
-                self.assertEqual(written["post_types"], {"explainer": {"model": "spiegazione"}})
+                self.assertEqual(written["post_types"], {"explainer": {"model": "explainer"}})
 
     def test_init_writes_the_meme_formats_and_post_type_and_info_gives_the_meme_preset(
         self,
@@ -820,8 +820,8 @@ class PageTypeTest(Project):
         self.assertEqual(
             written["post_types"],
             {
-                "company": {"model": "spiegazione"},
-                "news": {"model": "spiegazione", "facts_command": "python3 news.py"},
+                "company": {"model": "explainer"},
+                "news": {"model": "explainer", "facts_command": "python3 news.py"},
             },
         )
 

@@ -13,7 +13,7 @@ from .rules import caption_problems, explainer_problems, meme_problems
 from .texts import hook_text
 
 # An explainer (`"format": "explainer"`) is not about a company: facts.json has only the research
-# (`research`), the model is «spiegazione» (models.py), and copy.json has the rest, with the
+# (`research`), the model is «explainer» (models.py), and copy.json has the rest, with the
 # sources in the caption.
 EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
 # A meme (`"format": "meme"`) has no facts either: the setup, the punchline (the hook) and the

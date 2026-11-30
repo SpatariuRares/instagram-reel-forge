@@ -1,7 +1,7 @@
 """The models: how a post becomes a sequence of blocks of the catalog
 (reelforge/blocks/ and the brand pack blocks), in the carousel and in the reel. The engine has
 three models, each picked by the `format` of copy.json: the explainer model (`"format":
-"explainer"`), «spiegazione», the meme model (`"format": "meme"`), «meme», and the promo model
+"explainer"`), «explainer», the meme model (`"format": "meme"`), «meme», and the promo model
 (`"format": "promo"`), «promo». The others come with the brand pack, one per file with `MODEL` in
 the `[models]` folder of brand.toml. A post without `format` uses the default model of the brand
 pack or, without one, the model of the Page Type Preset (model_of). A model picks the blocks and
@@ -108,8 +108,8 @@ def _explainer(cf: str, folder: Path, copy: dict) -> dict:
     return explainer(cf, folder, copy)
 
 
-SPIEGAZIONE = Model(
-    name="spiegazione",
+EXPLAINER_MODEL = Model(
+    name="explainer",
     carousel=explained,
     reel=explained,
     compose=_explainer,
@@ -171,11 +171,11 @@ PROMO = Model(
     carousel=promoted,
     reel=promoted,
     compose=_promo,
-    kinds=SPIEGAZIONE.kinds,
+    kinds=EXPLAINER_MODEL.kinds,
     music_after_cuts=True,
 )
 # The engine models, by the `format` of copy.json that picks them: their names are reserved.
-ENGINE = {EXPLAINER: SPIEGAZIONE, MEME_FORMAT: MEME, PROMO_FORMAT: PROMO}
+ENGINE = {EXPLAINER: EXPLAINER_MODEL, MEME_FORMAT: MEME, PROMO_FORMAT: PROMO}
 
 
 @cache
@@ -210,7 +210,7 @@ def all_models() -> tuple[Model, ...]:
     have no example post in reelforge/examples/ yet, so the preview and the reference leave them
     out; the first scene of «promo» is the explainer's cover."""
     folder = brand.current().models
-    return (*(_pack_models(folder) if folder else ()), SPIEGAZIONE)
+    return (*(_pack_models(folder) if folder else ()), EXPLAINER_MODEL)
 
 
 def model_of(post: dict) -> Model:
@@ -220,6 +220,11 @@ def model_of(post: dict) -> Model:
     if post.get("format") in ENGINE:
         return ENGINE[post["format"]]
     default = brand.current().default_model or config.project().preset.model
+    if default in config.RENAMED_MODELS:
+        sys.exit(
+            f"the model of a post without «format»: {config.renamed_model(default)} in "
+            "[models].default or [preset].model of brand.toml"
+        )
     for model in (*all_models(), *ENGINE.values()):
         if model.name == default:
             return model

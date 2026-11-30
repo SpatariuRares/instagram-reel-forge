@@ -29,7 +29,7 @@ class ReferenceTest(unittest.TestCase):
     def test_the_reference_is_kept_in_the_folder_of_the_renderer(self) -> None:
         folder = reference.folder()
         self.assertEqual(folder.name, renderer.current().name)
-        for model in ("scheda", "spiegazione"):
+        for model in ("scheda", "explainer"):
             projects = {path.name for path in (folder / model).iterdir()}
             self.assertEqual(projects, {"carousel", "reel", "image"})
             for format in projects:
@@ -64,8 +64,8 @@ class ReferenceTest(unittest.TestCase):
         diff = "\n".join(differences)
         # The closing is in both formats of the explainer (the profile post has none).
         for format in ("carousel", "reel"):
-            self.assertIn(f"--- reference/spiegazione/{format}/index.html", diff)
-            self.assertIn(f"+++ projects/spiegazione/{format}/index.html", diff)
+            self.assertIn(f"--- reference/explainer/{format}/index.html", diff)
+            self.assertIn(f"+++ projects/explainer/{format}/index.html", diff)
         self.assertRegex(diff, r"@@ -\d+(,\d+)? \+\d+(,\d+)? @@")
         self.assertRegex(diff, r"(?m)^-\s+<span [^>]*>[^<]*</span>$")
         self.assertRegex(diff, r"(?m)^\+\s+<span [^>]*>[^<]* CAMBIATO</span>$")
@@ -102,14 +102,12 @@ class ExamplesTest(unittest.TestCase):
 
     def test_each_model_takes_its_example_from_where_it_is(self) -> None:
         folders = {model.name: render.examples_of(model) for model in models.all_models()}
-        self.assertEqual(
-            folders, {"scheda": brand.current().examples, "spiegazione": paths.PREVIEW}
-        )
+        self.assertEqual(folders, {"scheda": brand.current().examples, "explainer": paths.PREVIEW})
 
     def test_without_examples_in_the_brand_pack_the_engine_ones_are_used(self) -> None:
         pack = replace(brand.current(), examples=None)
         with mock.patch.object(brand, "current", lambda: pack):
-            self.assertEqual(render.examples_of(models.SPIEGAZIONE), paths.PREVIEW)
+            self.assertEqual(render.examples_of(models.EXPLAINER_MODEL), paths.PREVIEW)
 
 
 if __name__ == "__main__":
