@@ -255,7 +255,7 @@
         color: var(--color-text-secondary);
       }
       /* blocks */
-      :where([data-block="copertina"]) {
+      :where([data-block="cover"]) {
         /* The cover: brand at the top, the brand pack art where its composition puts it under the
            hook, the presenter waving, the swipe hint and the sticker at the bottom. */
         .body {
@@ -281,7 +281,7 @@
           margin-top: var(--body-mt, auto);
         }
       }
-      :where([data-block="chi"]) {
+      :where([data-block="who"]) {
         /* The big name above the card with what it does. */
         .name {
           font-size: 136px;
@@ -291,7 +291,7 @@
           height: 470px;
         }
       }
-      :where([data-block="numero"]) {
+      :where([data-block="number"]) {
         .source {
           font-size: 30px;
           font-weight: var(--weight-bold);
@@ -310,7 +310,7 @@
           font-size: 88px;
         }
       }
-      :where([data-block="fatto"]) {
+      :where([data-block="fact"]) {
         .source {
           font-size: 30px;
           font-weight: var(--weight-bold);
@@ -331,7 +331,7 @@
           line-height: 1.02;
         }
       }
-      :where([data-block="foto"]) {
+      :where([data-block="photo"]) {
         /* A photo from the facts of the post, full page. The gradients keep the brand at the top and
            the caption at the bottom readable. */
         .photo,
@@ -352,8 +352,8 @@
             rgb(17 21 10 / 0.75)
           );
         }
-        &.foto .top,
-        &.foto .caption-card {
+        &.photo .top,
+        &.photo .caption-card {
           position: relative;
         }
         .caption-card {
@@ -374,7 +374,7 @@
           display: none;
         }
       }
-      :where([data-block="domanda"]) {
+      :where([data-block="question"]) {
         /* A single question, full page, before the answer. */
         .question {
           position: relative;
@@ -394,7 +394,7 @@
           color: var(--color-action);
         }
       }
-      :where([data-block="lista"]) {
+      :where([data-block="list"]) {
         /* A title and 3 to 5 rows, each with its emoji. */
         .list {
           display: flex;
@@ -429,7 +429,7 @@
     <div data-hf-id="hf-xfj9" id="root" data-composition-id="main" data-start="0" data-duration="7" data-width="1080" data-height="1350">
       <!-- blocks -->
       <!-- 1. Cover: the brand pack art, then the hook, on acid lime. -->
-      <section data-block="copertina" data-hf-id="hf-49kf" id="p1" class="slide slide--lime clip" data-start="0" data-duration="1" data-track-index="0">
+      <section data-block="cover" data-hf-id="hf-49kf" id="p1" class="slide slide--lime clip" data-start="0" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-sijt" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-z4rn" class="count">1/7</span>
@@ -446,7 +446,7 @@
         </div>
       </section>
       <!-- Who: the big name and the tilted card, with the presenter pointing at it. -->
-      <section data-block="chi" data-hf-id="hf-prja" id="chi" class="slide slide--light clip" data-start="1" data-duration="1" data-track-index="0">
+      <section data-block="who" data-hf-id="hf-prja" id="who" class="slide slide--light clip" data-start="1" data-duration="1" data-track-index="0">
         <svg data-hf-id="hf-ym6y" class="ghost mark" style="left: -300px; top: -260px; color: var(--color-accent-border)" aria-hidden="true" data-layout-ignore=""><use data-hf-id="hf-0qvf" href="#mark" /></svg>
         <div data-hf-id="hf-8kpp" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
@@ -465,7 +465,7 @@
         </div>
       </section>
       <!-- Number: a research figure, with its source. -->
-      <section data-block="numero" data-hf-id="hf-bjct" class="slide slide--ink clip" data-start="2" data-duration="1" data-track-index="0" style="--figure-size: 460px">
+      <section data-block="number" data-hf-id="hf-bjct" class="slide slide--ink clip" data-start="2" data-duration="1" data-track-index="0" style="--figure-size: 460px">
         <div data-hf-id="hf-ak8u" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-vx3r" class="count">3/7</span>
@@ -478,7 +478,7 @@
         <p data-hf-id="hf-uhr8" class="source">Fonte: lumen.example</p>
       </section>
       <!-- Fact: a research fact in large type, like a quote. -->
-      <section data-block="fatto" data-hf-id="hf-luq8" class="slide slide--soft clip" data-start="3" data-duration="1" data-track-index="0">
+      <section data-block="fact" data-hf-id="hf-luq8" class="slide slide--soft clip" data-start="3" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-a5xt" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-x7oa" class="count">4/7</span>
@@ -491,7 +491,7 @@
         <p data-hf-id="hf-mrks" class="source">Fonte: lumen.example</p>
       </section>
       <!-- Photo: a photo from the facts of the post, with the optional caption. -->
-      <section data-block="foto" data-hf-id="hf-chj9" class="slide slide--ink clip foto" data-start="4" data-duration="1" data-track-index="0">
+      <section data-block="photo" data-hf-id="hf-chj9" class="slide slide--ink clip photo" data-start="4" data-duration="1" data-track-index="0">
         <img data-hf-id="hf-r7j3" class="photo" src="assets/photo-1.png" alt="" data-layout-ignore>
         <div data-hf-id="hf-qzkg" class="photo-scrim" data-layout-ignore></div>
         <div data-hf-id="hf-c5gy" class="top">
@@ -501,7 +501,7 @@
         <p data-hf-id="hf-t7cx" class="caption-card">La bottega</p>
       </section>
       <!-- Question: a single question, before the answer. -->
-      <section data-block="domanda" data-hf-id="hf-exit" class="slide slide--lime clip" data-start="5" data-duration="1" data-track-index="0">
+      <section data-block="question" data-hf-id="hf-exit" class="slide slide--lime clip" data-start="5" data-duration="1" data-track-index="0">
         <p data-hf-id="hf-vrk7" class="ghost-mark display" aria-hidden="true" data-layout-ignore>?</p>
         <div data-hf-id="hf-bcuw" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
@@ -511,7 +511,7 @@
         <span data-hf-id="hf-6q51" class="swipe">Scorri →</span>
       </section>
       <!-- List: a title and 3 to 5 rows with their emoji. -->
-      <section data-block="lista" data-hf-id="hf-jqaa" class="slide slide--light clip" data-start="6" data-duration="1" data-track-index="0">
+      <section data-block="list" data-hf-id="hf-jqaa" class="slide slide--light clip" data-start="6" data-duration="1" data-track-index="0">
         <div data-hf-id="hf-ayjv" class="top">
           <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
           <span data-hf-id="hf-wc00" class="count">7/7</span>

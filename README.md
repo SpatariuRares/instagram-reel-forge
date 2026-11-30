@@ -182,6 +182,13 @@ of them. The explainer model was called `spiegazione` before: a configuration st
 (`[post_types.*].model`, `[models].default`, `[preset].model`) stops with a one-line error that
 gives the new name, and the example folder of the model is now `examples/explainer/`.
 
+The blocks have English names too: `who`, `cover`, `question`, `fact`, `photo`, `image`, `list`,
+`number` and `point` (they were `chi`, `copertina`, `domanda`, `fatto`, `foto`, `immagine`,
+`lista`, `numero` and `punto`). An old name in a slide's `kind` of copy.json or in `closing` of
+brand.toml stops with a one-line error that gives the new one; a brand pack renames its own block
+folders the same way (`blocks.RENAMED_BLOCKS` also lists `chiusura`, `dove`, `gancio` and `sito`).
+The render-piece alias `immagine` of the CLI is unchanged.
+
 The page types the engine accepts are its presets; another type stops every command with one
 line naming the accepted ones. Without `page.formats` the preset's formats apply; with it, it
 wins. `init` takes its default formats, post type and model from the preset, and
@@ -192,7 +199,7 @@ pack can override the fields of the preset that steer the skills with its `[pres
 
 A meme post has `"format": "meme"` in its `copy.json`, with `name`, `setup`, `hook` (the
 punchline), `image` (the picture, with its lettering, next to `copy.json`) and `caption`. The
-`meme` model makes it one image block (`immagine`), the setup on the line above the picture: the
+`meme` model makes it one image block (`image`), the setup on the line above the picture: the
 image post and the carousel are that one slide, and the reel adds the closing block of the brand
 pack.
 
@@ -650,7 +657,7 @@ application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). 
   "creative": {
     "hook": "Composed hook text",
     "outfit": "base",
-    "slides": ["copertina", "punto", "chiusura"]
+    "slides": ["cover", "point", "closing"]
   }
 }
 ```

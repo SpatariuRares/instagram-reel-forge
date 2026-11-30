@@ -43,7 +43,7 @@ class ReelPlanTest(unittest.TestCase):
     def test_each_scene_lasts_as_its_block_says_one_after_the_other(self) -> None:
         reel = plan()
         self.assertEqual(
-            [scene.block for scene in reel.scenes], ["copertina", "punto", "punto", "chiusura"]
+            [scene.block for scene in reel.scenes], ["cover", "point", "point", "closing"]
         )
         self.assertEqual([scene.start for scene in reel.scenes], [0, 3, 7, 16])
         self.assertEqual([scene.seconds for scene in reel.scenes], [3, 4, 9, 3])
@@ -96,7 +96,7 @@ class ReelPlanTest(unittest.TestCase):
         # The explainer mixes its music after them; a model that says nothing, before them (the
         # card model of the test brand pack, the default of a post without `format`).
         self.assertIs(plan().music_after_cuts, True)
-        card = compose.reel_plan({"name": "Lumen", "what": "Lampade."}, [{"kind": "copertina"}])
+        card = compose.reel_plan({"name": "Lumen", "what": "Lampade."}, [{"kind": "cover"}])
         self.assertIs(card.music_after_cuts, False)
 
     def test_the_sounds_of_a_block_play_at_their_offset_from_the_start_of_its_scene(self) -> None:
@@ -115,9 +115,9 @@ class ReelPlanTest(unittest.TestCase):
     def test_a_block_can_move_a_sound_from_its_offset_by_the_length_of_its_scene(self) -> None:
         # «Who» declares the pose sound 2.8 seconds in, but moves it halfway through its scene:
         # lasting its minimum, 5 seconds, at 2.05 from its start.
-        self.assertEqual([sound.at for sound in CATALOG["chi"].sounds], [0.1, 2.8])
+        self.assertEqual([sound.at for sound in CATALOG["who"].sounds], [0.1, 2.8])
         post = {"name": "Lumen", "what": "Lampade."}
-        scenes = [{"kind": "copertina"}, {"kind": "chi"}]
+        scenes = [{"kind": "cover"}, {"kind": "who"}]
         who = compose.reel_plan(post, scenes).scenes[1]
         self.assertEqual((who.start, who.seconds), (3, 5))
         self.assertEqual(

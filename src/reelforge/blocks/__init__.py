@@ -75,7 +75,7 @@ IMAGE_HAS_PRESENTER = "image_has_presenter"
 
 @dataclass(frozen=True)
 class Check:
-    """What the checks of a slide need: how to name it in the messages («slide 2 (numero)»), the
+    """What the checks of a slide need: how to name it in the messages («slide 2 (number)»), the
     research facts by URL, the photos of the post and the slide before, if any."""
 
     where: str
@@ -375,6 +375,30 @@ def catalog_of(pack: brand.Brand) -> dict[str, Block]:
     return ENGINE | found
 
 
+# Blocks renamed in English, the engine's and the Auxio brand pack's: an old name in copy.json or
+# brand.toml stops with the new one, never guessed.
+RENAMED_BLOCKS = {
+    "chi": "who",
+    "copertina": "cover",
+    "domanda": "question",
+    "fatto": "fact",
+    "foto": "photo",
+    "immagine": "image",
+    "lista": "list",
+    "numero": "number",
+    "punto": "point",
+    "chiusura": "closing",
+    "dove": "where",
+    "gancio": "hook",
+    "sito": "site",
+}
+
+
+def renamed_block(old: str) -> str:
+    """What to say about a block still called by its old name (RENAMED_BLOCKS)."""
+    return f"«{old}» is now «{RENAMED_BLOCKS[old]}»: rename it in copy.json or brand.toml"
+
+
 class Catalog(Mapping[str, Block]):
     """The catalog of the project's blocks: the engine ones and those of its brand pack
     (brand.current), by name."""
@@ -383,7 +407,10 @@ class Catalog(Mapping[str, Block]):
         return catalog_of(brand.current())
 
     def __getitem__(self, name: str) -> Block:
-        return self._blocks()[name]
+        blocks = self._blocks()
+        if name not in blocks and name in RENAMED_BLOCKS:
+            sys.exit(f"the block {renamed_block(name)}")
+        return blocks[name]
 
     def __iter__(self) -> Iterator[str]:
         return iter(self._blocks())

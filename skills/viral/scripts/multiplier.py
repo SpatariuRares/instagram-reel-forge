@@ -97,7 +97,7 @@ LABELS = {
     "en": {name: name for name in PATTERNS["en"]},
     "it": {
         "number": "cifra",
-        "question": "domanda",
+        "question": "question",
         "contrast": "contrasto",
         "you": "tu-quotidiano",
         "pointer": "rimando",

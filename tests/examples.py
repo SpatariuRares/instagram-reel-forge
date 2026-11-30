@@ -50,7 +50,7 @@ def write_post(folder: Path, cf: str, state: str = "") -> None:
         "hook": "Lampade che si accendono da sole? Ecco come. 💡",
         "emoji": "💡",
         "what": "Officine Lumen fa lampade che si accendono quando entri.",
-        "slides": [{"kind": "chi"}],
+        "slides": [{"kind": "who"}],
     }
     (target / "facts.json").write_text(json.dumps(facts, ensure_ascii=False))
     (target / "copy.json").write_text(json.dumps(copy, ensure_ascii=False))

@@ -170,11 +170,11 @@ class OptionalAudioTest(Project):
         config.write_text(
             config.read_text().split("[style.sfx_roles]")[0]
             + '\n[blocks]\nfolder = "brand/blocks"\n\n[models]\n'
-            'folder = "brand/models"\nclosing = "chiusura"\n'
+            'folder = "brand/models"\nclosing = "closing"\n'
         )
         (self.root / "brand/models").mkdir()
-        block = self.root / "brand/blocks/chiusura"
-        shutil.copytree(EXAMPLES.parent / "tests/fixture/brand/blocks/chiusura", block)
+        block = self.root / "brand/blocks/closing"
+        shutil.copytree(EXAMPLES.parent / "tests/fixture/brand/blocks/closing", block)
         code = block / "__init__.py"
         code.write_text(
             code.read_text().replace(

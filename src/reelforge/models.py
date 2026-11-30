@@ -29,7 +29,7 @@ PROMO_FORMAT = "promo"
 # The parts of a promotional post in copy.json, in their order: each one a slide.
 PROMO_PARTS = ("offer", "proof", "cta")
 # The block of a slide of an explainer that does not pick one (`kind`).
-POINT = "punto"
+POINT = "point"
 # The backgrounds of the slides of an explainer, in turn, and the side of the presenter,
 # alternating; the cover always on lime.
 POINT_THEMES = ("chiaro", "nero", "tenue")
@@ -88,9 +88,9 @@ def explained(post: dict) -> list[dict]:
     it does not pick another block), with the backgrounds in turn and the presenter right and left
     if the slide does not pick the side, and the closing block of the brand pack, if it has one. A
     first slide of a block that can open the post (an image) is the cover, on lime, in place of
-    `copertina`."""
+    `cover`."""
     slides = [{"kind": POINT, **slide} for slide in post.get("slides", [])]
-    cover = {"kind": "copertina"}
+    cover = {"kind": "cover"}
     if slides and getattr(CATALOG.get(slides[0]["kind"]), "opens", False):
         cover = dict(slides.pop(0), cover=True, theme=COVER_THEME)
     middle = [
@@ -113,15 +113,15 @@ EXPLAINER_MODEL = Model(
     carousel=explained,
     reel=explained,
     compose=_explainer,
-    kinds=(POINT, "immagine"),
+    kinds=(POINT, "image"),
     music_after_cuts=True,
 )
 
 
 def meme_image(post: dict) -> dict:
-    """The slide of a meme: one image (`immagine`), the picture of copy.json with the setup on the
+    """The slide of a meme: one image (`image`), the picture of copy.json with the setup on the
     line above it; the punchline is the hook, in the lettering of the picture."""
-    return {"kind": "immagine", "image": post.get("image", ""), "title": post.get("setup", "")}
+    return {"kind": "image", "image": post.get("image", ""), "title": post.get("setup", "")}
 
 
 def meme_slides(post: dict) -> list[dict]:
@@ -147,7 +147,7 @@ MEME = Model(
     carousel=meme_slides,
     reel=_meme_reel,
     compose=_meme,
-    kinds=("immagine",),
+    kinds=("image",),
     image=meme_image,
 )
 

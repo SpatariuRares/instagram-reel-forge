@@ -92,7 +92,7 @@ SHOWCASE = """\
 from reelforge.models import Model
 from reelforge.texts import hook_text
 
-SLIDES = ({"kind": "copertina"}, {"kind": "faro"})
+SLIDES = ({"kind": "cover"}, {"kind": "faro"})
 
 
 def compose(cf, folder, copy):
@@ -184,7 +184,7 @@ class FakeBrandTest(unittest.TestCase):
                 self.assertEqual(fonts, ["lanterna-grotesk.woff2", "lanterna-text.woff2"])
 
     def test_without_a_presenter_a_point_needs_no_pose_and_refuses_one(self) -> None:
-        point = CATALOG["punto"]
+        point = CATALOG["point"]
         slide = {"tag": "Luce", "title": "Si vede", "text": "Un fascio stretto."}
         self.assertEqual(point.problems_of(slide, Check("slide 2", {})), [])
         found = point.problems_of(dict(slide, pose="spiega"), Check("slide 2", {}))
@@ -235,7 +235,7 @@ class FakeBrandBlocksTest(unittest.TestCase):
 
     def test_the_block_of_the_brand_pack_is_in_the_catalog_with_the_engine_ones(self) -> None:
         self.assertIn("faro", CATALOG)
-        self.assertIn("punto", CATALOG)
+        self.assertIn("point", CATALOG)
         self.assertEqual(CATALOG["faro"].formats("hyperframes"), ("carousel", "reel"))
         self.assertEqual(CATALOG["faro"].folder, self.root / "marca/blocchi/faro")
 
@@ -248,7 +248,7 @@ class FakeBrandBlocksTest(unittest.TestCase):
     ) -> None:
         projects = self.generate()
         carousel = (projects / "carousel/index.html").read_text()
-        self.assertIn('data-block="copertina"', carousel)
+        self.assertIn('data-block="cover"', carousel)
         self.assertIn('<section data-block="faro" id="faro"', carousel)
         # Its CSS in the page, only in its slides; the brand and the post's variable.
         self.assertIn(':where([data-block="faro"]) {\n        .display {', carousel)
@@ -341,10 +341,10 @@ class FakeBrandBlocksTest(unittest.TestCase):
         models._pack_models.cache_clear()
 
     def test_a_block_of_the_brand_pack_cannot_take_the_name_of_an_engine_block(self) -> None:
-        shutil.copytree(self.root / "marca/blocchi/faro", self.root / "marca/blocchi/punto")
+        shutil.copytree(self.root / "marca/blocchi/faro", self.root / "marca/blocchi/point")
         with self.assertRaises(BrandError) as error:
             blocks.catalog_of(brand.load(self.root / "marca", self.root))
-        self.assertIn("punto", str(error.exception))
+        self.assertIn("point", str(error.exception))
 
 
 class LoadTest(unittest.TestCase):

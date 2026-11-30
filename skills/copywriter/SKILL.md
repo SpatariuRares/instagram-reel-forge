@@ -161,7 +161,7 @@ rule, and when the user contradicts one, say so in the verdict so the caller cor
   further line says a fact, not an adjective.
 - **Slides** (carousel): each slide gives a reason to swipe to the next; the second pays off or
   relaunches the hook. The sequence tells *this* post: a surprising figure of the research deserves
-  a number block (`numero`), a question hook a question block (`domanda`). A title says something
+  a number block (`number`), a question hook a question block (`question`). A title says something
   ("Three questions to ask"), it does not label ("The rules"). Tag, title and text do not repeat
   each other.
 - **Wasted facts**: the strongest fact of `research` is in the hook or in a slide. If an unused

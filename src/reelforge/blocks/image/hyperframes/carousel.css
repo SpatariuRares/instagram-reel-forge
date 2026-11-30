@@ -1,0 +1,34 @@
+/* The full-width image: the brand with the tag, small, then the title and the image, which
+   takes all the space left. It goes out of the margins up to 34 px from the edge: the profile
+   grid crops 34 px per side of the 4:5 posts (1080 px of 1012), and there the image is still seen
+   whole. The short title (blocks/image) fits on one line; a wide one, all caps, wraps and the
+   image shrinks, instead of going past the edge. */
+&.slide {
+  justify-content: flex-start;
+  gap: 36px;
+}
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.lead .tag {
+  padding: 10px 22px;
+  font-size: 28px;
+}
+.tag:empty {
+  display: none;
+}
+.title {
+  line-height: 1.05;
+}
+.picture {
+  flex: 1;
+  min-height: 0;
+  width: 1012px;
+  margin: 0 -62px;
+  object-fit: contain;
+}
+.foot {
+  margin-top: 0;
+}

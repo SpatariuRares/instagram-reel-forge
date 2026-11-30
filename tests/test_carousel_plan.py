@@ -5,10 +5,10 @@ import unittest
 from reelforge import compose
 
 SLIDES = [
-    {"kind": "copertina"},
-    {"kind": "punto", "title": "Uno", "theme": "nero"},
-    {"kind": "foto", "photo": "a.jpg"},
-    {"kind": "chiusura"},
+    {"kind": "cover"},
+    {"kind": "point", "title": "Uno", "theme": "nero"},
+    {"kind": "photo", "photo": "a.jpg"},
+    {"kind": "closing"},
 ]
 
 
@@ -17,7 +17,7 @@ class CarouselPlanTest(unittest.TestCase):
         plan = compose.carousel_plan(SLIDES)
         self.assertEqual(
             [(slide.block, slide.number) for slide in plan.slides],
-            [("copertina", 1), ("punto", 2), ("foto", 3), ("chiusura", 4)],
+            [("cover", 1), ("point", 2), ("photo", 3), ("closing", 4)],
         )
         self.assertEqual(plan.total, 4)
         self.assertEqual(plan.slides[1].slide, SLIDES[1])

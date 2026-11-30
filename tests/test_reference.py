@@ -51,7 +51,7 @@ class ReferenceTest(unittest.TestCase):
         def changed(block: Block, renderer: str, format: str, suffix: str) -> str:
             """The closing fragment with one extra word in its last fixed text."""
             source = original(block, renderer, format, suffix)
-            if block.name != "chiusura" or suffix != "html":
+            if block.name != "closing" or suffix != "html":
                 return source
             head, _, tail = source.rpartition("</span>")
             return f"{head} CAMBIATO</span>{tail}"

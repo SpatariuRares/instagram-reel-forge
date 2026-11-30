@@ -103,9 +103,9 @@ class ExplainTest(unittest.TestCase):
     def test_each_block_brings_its_css_once_inside_its_scope(self) -> None:
         text = {"tag": "Cos'è", "title": "Uno", "text": "Una legge.", "pose": "spiega"}
         source = carousel(explainer(text, dict(text, pose="pensa")))
-        self.assertEqual(source.count(':where([data-block="punto"]) {'), 1)
-        self.assertEqual(source.count('<section data-block="punto"'), 2)
-        self.assertNotIn(':where([data-block="numero"])', source)
+        self.assertEqual(source.count(':where([data-block="point"]) {'), 1)
+        self.assertEqual(source.count('<section data-block="point"'), 2)
+        self.assertNotIn(':where([data-block="number"])', source)
 
 
 class IllustrationTest(unittest.TestCase):
@@ -145,17 +145,17 @@ class ImageTest(unittest.TestCase):
     """A full-width image: as the first slide it is the cover, with the post's tag and the swipe
     hint in the carousel; inside the post, only its title and its tag."""
 
-    MEME = {"kind": "immagine", "image": "meme.png", "title": "EU Inc, il piano"}
+    MEME = {"kind": "image", "image": "meme.png", "title": "EU Inc, il piano"}
     POST = explainer(
         dict(MEME, image_has_presenter=True),
         {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"},
-        {"kind": "immagine", "image": "carta.webp", "title": "Poi"},
+        {"kind": "image", "image": "carta.webp", "title": "Poi"},
     ) | {"tag_hook": "Da sapere & basta"}
 
     def test_the_cover_is_the_image_instead_of_the_model_one(self) -> None:
         source = carousel(self.POST)
-        self.assertNotIn('data-block="copertina"', source)
-        self.assertEqual(source.count('<section data-block="immagine"'), 2)
+        self.assertNotIn('data-block="cover"', source)
+        self.assertEqual(source.count('<section data-block="image"'), 2)
         self.assertIn('src="assets/illustrations/meme.png"', source)
         self.assertIn('src="assets/illustrations/carta.webp"', source)
         self.assertIn('class="title display">EU Inc, il piano</h2>', source)
@@ -172,11 +172,11 @@ class ImageTest(unittest.TestCase):
         total, source = reel(self.POST)
         # The image 4 s, the point 4, the later image 4, the closing 3.
         self.assertEqual(total, 15)
-        self.assertRegex(source, r'data-block="immagine"[^>]*data-start="0" data-duration="4"')
-        self.assertRegex(source, r'data-block="immagine"[^>]*data-start="8" data-duration="4"')
-        self.assertNotIn('data-block="copertina"', source)
+        self.assertRegex(source, r'data-block="image"[^>]*data-start="0" data-duration="4"')
+        self.assertRegex(source, r'data-block="image"[^>]*data-start="8" data-duration="4"')
+        self.assertNotIn('data-block="cover"', source)
         self.assertNotIn("Scorri", source)
-        self.assertEqual(source.count("blocks.immagine = "), 1)
+        self.assertEqual(source.count("blocks.image = "), 1)
         self.assertEqual(content.first_scene(self.POST), 4)
 
 
@@ -197,7 +197,7 @@ class NoPresenterTest(unittest.TestCase):
     def test_both_formats_drop_the_presenter_of_that_slide_only(self) -> None:
         for format, source in (("carousel", carousel(self.POST)), ("reel", reel(self.POST)[1])):
             with self.subTest(format):
-                points = source.split('<section data-block="punto"')[1:]
+                points = source.split('<section data-block="point"')[1:]
                 self.assertNotIn('class="presenter', points[0])
                 self.assertIn('src="assets/presenter/spiega.png"', points[1])
                 self.assertIn('src="assets/illustrations/meme.png"', points[0])
@@ -256,7 +256,7 @@ class ExplainReelTest(unittest.TestCase):
         self.assertIn('src="assets/presenter/indica.png"', source)
         self.assertNotIn("Un pezzo dell'azienda", source)
         # The script of each block, only once.
-        self.assertEqual(source.count("blocks.punto = "), 1)
+        self.assertEqual(source.count("blocks.point = "), 1)
 
 
 class ReelSoundsTest(unittest.TestCase):
@@ -332,9 +332,7 @@ class ReelSoundsTest(unittest.TestCase):
         plan = replace(plan, scenes=(replace(cover, sounds=(new,)), *plan.scenes[1:]))
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as stop:
             hyperframes.write_reel(Path(tmp), post, plan)
-        self.assertIn(
-            str(CATALOG["copertina"].folder / "hyperframes/reel.json"), str(stop.exception)
-        )
+        self.assertIn(str(CATALOG["cover"].folder / "hyperframes/reel.json"), str(stop.exception))
         self.assertIn("«sfx-new»", str(stop.exception))
 
 

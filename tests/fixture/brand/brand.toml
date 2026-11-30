@@ -44,7 +44,7 @@ folder = "tests/fixture/brand/blocks"
 [models]
 folder = "tests/fixture/brand/models"
 default = "scheda"
-closing = "chiusura"
+closing = "closing"
 examples = "tests/fixture/brand/esempi"
 
 [texts]

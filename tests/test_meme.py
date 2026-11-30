@@ -47,7 +47,7 @@ class MemeTest(unittest.TestCase):
         post = self.composed(COPY)
         plan = compose.carousel_plan(models.model_of(post).carousel(post))
         [slide] = plan.slides
-        self.assertEqual((slide.block, slide.number, plan.total), ("immagine", 1, 1))
+        self.assertEqual((slide.block, slide.number, plan.total), ("image", 1, 1))
         self.assertEqual(
             (slide.slide["image"], slide.slide["title"]), ("meme.png", "Lunedì mattina")
         )
@@ -56,7 +56,7 @@ class MemeTest(unittest.TestCase):
         post = self.composed(COPY)
         plan = compose.reel_plan(post, models.model_of(post).reel(post))
         # The image for the time to look at it (4 s), the closing of the test brand pack (3 s).
-        self.assertEqual([scene.block for scene in plan.scenes], ["immagine", "chiusura"])
+        self.assertEqual([scene.block for scene in plan.scenes], ["image", "closing"])
         self.assertEqual([scene.start for scene in plan.scenes], [0, 4])
         self.assertEqual(plan.seconds, 7)
         self.assertEqual(plan.scenes[0].slide["title"], "Lunedì mattina")
