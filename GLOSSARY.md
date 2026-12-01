@@ -35,6 +35,15 @@ cover timing and creative choices, so an external publishing app can consume ren
 importing Engine code.
 _Avoid_: queue manifest, bundle
 
+**Post brief**:
+The decisions already made for one post of a batch, written by the `to-briefs` skill as
+`brief.md` in the post's work folder in the renders folder: a TOML header between `+++` lines
+(`id`, `kind` post or resource, `type`, `formats`, `blocked_by`, `status` ready, in-progress or
+done, `plan`) and a body with the angle, hook, facts to use, model, acceptance criteria (the
+critiques of the **Page Type Preset**) and a log of departures. A shared resource, such as a new
+outfit sheet, is a brief of kind `resource` that blocks the posts needing it.
+_Avoid_: ticket, task, post spec
+
 **Insights**:
 The `insights.json` file written beside a published post by an external publishing app (with each
 published kind's timestamp and reading checkpoints) and read by `reelforge report` to join

@@ -828,6 +828,12 @@ claude plugin install instagram-reel-forge@instagram-reel-forge
 
 `claude --plugin-dir <checkout>` loads the plugin from a local checkout instead, for development.
 
+The skills: `init` (a new project), `prepare-post` (one post from facts to an approved render,
+with the `post-writer` agent and the critiques `copywriter`, `substance`, `find-meme`, `director`
+and `reel-critic`), `images`, `voice`, `viral` (the swipe file), `analyze` (the lessons) and
+`to-briefs` (one Post brief per post of a batch agreed in the conversation, and one per shared
+resource, with `scripts/frontier.py` to list which briefs are ready, blocked or done).
+
 The plugin calls the `reelforge` on PATH. After a Write or Edit of a post's `copy.json` or
 `facts.json`, the hook finds the project's `reelforge.toml` walking up from the edited file (or,
 for content kept in another repository, from the session folder) and runs `reelforge check
