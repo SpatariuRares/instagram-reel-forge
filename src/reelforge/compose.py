@@ -8,7 +8,8 @@ from dataclasses import dataclass, field, replace
 
 from reelforge.blocks import CATALOG, Sound
 
-from . import brand
+from . import blinks, brand
+from .blinks import Blink
 from .models import model_of
 from .presenter import Mouth, talking
 from .rules import WIPE
@@ -101,6 +102,8 @@ class PresenterTrack:
     visemes: tuple[tuple[float, str], ...]
     bob_frame: float
     bob: tuple[tuple[float, float], ...]
+    # The blinks of the scene, if her pose has an eyelid patch and the track has blinks.
+    blink: Blink | None = None
 
 
 @dataclass(frozen=True)
@@ -168,6 +171,7 @@ def reel_plan(
         )
         track = voiceover.track if voiced and voiceover else None
         lips = presenter_track(post, scene, at, seconds, track) if track else None
+        lips = with_blinks(post, lips, at, seconds, track) if lips else None
         planned.append(ReelScene(scene, scene["kind"], at, seconds, sounds, lips))
         at = round(at + seconds, 2)
     cuts = []
@@ -212,6 +216,19 @@ def presenter_track(
         round(1 / track.bob_rate, 4),
         bob,
     )
+
+
+def with_blinks(
+    post: dict, lips: PresenterTrack, start: float, seconds: float, track: Track
+) -> PresenterTrack:
+    """The lip sync of the scene with the blinks of the track that fall in it, if her talking
+    pose has an eyelid patch (blinks.py); otherwise unchanged."""
+    if not track.blinks:
+        return lips
+    presenter = brand.current().presenter
+    patch = blinks.eyelids(presenter, post.get("outfit", presenter.base_outfit), lips.pose)
+    blink = blinks.blinked(patch, track.blink_duration, track.blinks, start, seconds)
+    return replace(lips, blink=blink) if blink else lips
 
 
 def effect(cue: Sound) -> Sound | None:

@@ -24,9 +24,10 @@ SHOWN = (
     re.compile(r'\n?[ \t]*<img [^>]*src="assets/presenter/[^"]*"[^>]*>'),
 )
 # The files of an outfit folder that are not poses: the character sheet, the expression sheets
-# and the mouth sheets, kept to redo the cut-outs (outfit.py, mouths.py), and the fit files of
-# the talking poses. The mouth patches themselves (mouths/<pose>/) are copied.
-SHEETS = ("foglio.*", "espressioni-*", "mouth-sheet-*", "mouth-fit-*")
+# and the mouth and eyelid sheets, kept to redo the cut-outs (outfit.py, mouths.py, eyelids.py),
+# and the fit files of the talking poses. The patches themselves (mouths/<pose>/, eyelids/) are
+# copied.
+SHEETS = ("foglio.*", "espressioni-*", "mouth-sheet-*", "mouth-fit-*", "eyelid-sheet-*")
 
 
 def pose(presenter: Presenter, role: str) -> str:

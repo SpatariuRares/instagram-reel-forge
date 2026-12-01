@@ -36,6 +36,7 @@ faces, and finding the head on the pose by itself (normalized cross-correlation 
 import json
 import shutil
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from .outfit import INK, grown, required
@@ -64,6 +65,30 @@ STEPS = 80
 MATCH = 0.5
 
 
+@dataclass(frozen=True)
+class Layout:
+    """A sheet of heads to cut patches from: its cells (the neutral head first), its grid, how
+    the message of an empty cell describes it, whether the patches are on the upper half of the
+    head (the eyes) or on the lower one (the mouth), and what they are, for the messages."""
+
+    cells: tuple[str, ...]
+    columns: int
+    rows: int
+    described: str
+    upper: bool
+    what: str
+
+
+MOUTH_LAYOUT = Layout(
+    CELLS,
+    COLUMNS,
+    ROWS,
+    f"a mouth sheet is a 4×2 grid of the same head on white, {', '.join(CELLS)} and an empty cell",
+    False,
+    "the mouths",
+)
+
+
 def mouths(sheet: Path, outfit: str, pose: str) -> None:
     """The six mouth patches of `pose` in the outfit `outfit`, and its fit file, from `sheet`."""
     presenter = required()
@@ -75,11 +100,14 @@ def mouths(sheet: Path, outfit: str, pose: str) -> None:
     fit, patches = fitted(sheet, folder / f"{pose}.png")
     (folder / "mouths" / pose).mkdir(parents=True, exist_ok=True)
     kept = folder / f"{MOUTH_SHEET.format(pose=pose)}{sheet.suffix}"
+    eyelids = previous(presenter.fit_file(outfit, pose)).get("eyelids")
     fit = {"pose": pose, "sheet": kept.name, **fit, "mouths": {}}
     for viseme, (patch, box) in zip(VISEMES, patches, strict=True):
         file = f"mouths/{pose}/{viseme}.png"
         patch.save(folder / file)
         fit["mouths"][viseme] = {"file": file, **box}
+    if eyelids is not None:  # the eyelids of the pose (eyelids.py) stay
+        fit["eyelids"] = eyelids
     if sheet.resolve() != kept.resolve():
         shutil.copy(sheet, kept)
     target = presenter.fit_file(outfit, pose)
@@ -87,9 +115,19 @@ def mouths(sheet: Path, outfit: str, pose: str) -> None:
     print(target)
 
 
-def fitted(sheet: Path, pose: Path) -> tuple[dict, list]:
-    """The fit of the mouths of `sheet` on `pose` (scale, match, head) and, per viseme, its
-    patch (a PIL image) and its box in pose pixels. Stops if the sheet cannot be read."""
+def previous(fit: Path) -> dict:
+    """The fit file already written for a pose; empty without one or if it cannot be read."""
+    try:
+        found = json.loads(fit.read_text())
+    except OSError, ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def fitted(sheet: Path, pose: Path, layout: Layout = MOUTH_LAYOUT) -> tuple[dict, list]:
+    """The fit of the patches of `sheet` on `pose` (scale, match, head) and, per cell after the
+    neutral head, its patch (a PIL image) and its box in pose pixels. Stops if the sheet cannot be
+    read."""
     import numpy as np  # only for the sheets: the engine stays without dependencies
     from PIL import Image, UnidentifiedImageError
 
@@ -97,9 +135,9 @@ def fitted(sheet: Path, pose: Path) -> tuple[dict, list]:
         rgb = np.array(Image.open(sheet).convert("RGB")).astype(np.float64)
     except OSError, UnidentifiedImageError:
         raise SystemExit(f"{sheet}: not an image") from None
-    heads = cut_heads(sheet, rgb)
+    heads = cut_heads(sheet, rgb, layout)
     neutral = heads[0]
-    top, bottom, left, right = window(sheet, neutral, heads[1:])
+    top, bottom, left, right = window(sheet, neutral, heads[1:], layout)
     on_pose = np.array(Image.open(pose).convert("RGBA")).astype(np.float64)
     alpha = on_pose[..., 3] / 255
     flat = on_pose[..., :3] * alpha[..., None] + 255 * (1 - alpha[..., None])
@@ -135,23 +173,21 @@ def fitted(sheet: Path, pose: Path) -> tuple[dict, list]:
     return fit, patches
 
 
-def cut_heads(sheet: Path, rgb) -> list:
-    """The seven heads of the sheet, all the size of the neutral one and aligned to it by
-    translation on the part above the mouth. Stops on an empty cell."""
+def cut_heads(sheet: Path, rgb, layout: Layout = MOUTH_LAYOUT) -> list:
+    """The heads of the sheet, all the size of the neutral one and aligned to it by translation
+    on the half of the head without the patches. Stops on an empty cell."""
     import numpy as np
 
     h, w = rgb.shape[:2]
     ink = grey(rgb) < INK * 255 / 100
     boxes = []
-    for n, name in enumerate(CELLS):
-        row, column = divmod(n, COLUMNS)
-        top, left = row * h // ROWS, column * w // COLUMNS
-        cell = ink[top : (row + 1) * h // ROWS, left : (column + 1) * w // COLUMNS]
+    columns, rows = layout.columns, layout.rows
+    for n, name in enumerate(layout.cells):
+        row, column = divmod(n, columns)
+        top, left = row * h // rows, column * w // columns
+        cell = ink[top : (row + 1) * h // rows, left : (column + 1) * w // columns]
         if not cell.any():
-            raise SystemExit(
-                f"{sheet}: cell {n + 1} ({name}) is empty: a mouth sheet is a 4×2 grid of the "
-                f"same head on white, {', '.join(CELLS)} and an empty cell"
-            )
+            raise SystemExit(f"{sheet}: cell {n + 1} ({name}) is empty: {layout.described}")
         ys, xs = np.nonzero(cell)
         boxes.append((top + ys.min(), top + ys.max() + 1, left + xs.min(), left + xs.max() + 1))
     pad = MARGIN + ALIGN + max(h, w)
@@ -163,7 +199,9 @@ def cut_heads(sheet: Path, rgb) -> list:
         return padded[pad + y : pad + y + size[0], pad + x : pad + x + size[1]]
 
     neutral = crop(top - MARGIN, left - MARGIN)
-    upper = grey(neutral)[: int(size[0] * BELOW)]
+    middle = int(size[0] * BELOW)
+    steady = slice(middle, None) if layout.upper else slice(0, middle)
+    upper = grey(neutral)[steady]
     heads = [neutral]
     for top, _, left, _ in boxes[1:]:
         y0, x0 = top - MARGIN, left - MARGIN
@@ -172,26 +210,32 @@ def cut_heads(sheet: Path, rgb) -> list:
         ]
         y, x = min(
             tries,
-            key=lambda at: np.abs(grey(crop(*at))[: len(upper)] - upper).mean(),
+            key=lambda at: np.abs(grey(crop(*at))[steady] - upper).mean(),
         )
         heads.append(crop(y, x))
     return heads
 
 
-def window(sheet: Path, neutral, mouths: list) -> tuple[int, int, int, int]:
-    """The window of the mouths on the heads (top, bottom, left, right): the box of the pixels
-    where a mouth differs from the neutral head, below the eyes, grown so its feather stays on
-    the skin around. Stops if no mouth differs."""
+def window(
+    sheet: Path, neutral, mouths: list, layout: Layout = MOUTH_LAYOUT
+) -> tuple[int, int, int, int]:
+    """The window of the patches on the heads (top, bottom, left, right): the box of the pixels
+    where a head differs from the neutral one, below the eyes for the mouths (above the middle
+    of the head for the eyes), grown so its feather stays on the skin around. Stops if no head
+    differs."""
     import numpy as np
 
     h, w = neutral.shape[:2]
     changed = np.zeros((h, w), bool)
     for head in mouths:
         changed |= np.abs(head - neutral).max(axis=2) > CHANGE
-    changed[: int(h * BELOW)] = False
+    if layout.upper:
+        changed[int(h * BELOW) :] = False
+    else:
+        changed[: int(h * BELOW)] = False
     changed = grown(~grown(~changed, 1), 1)  # an opening: the stray pixels of the edges go
     if not changed.any():
-        raise SystemExit(f"{sheet}: the mouths do not differ from the neutral head (cell 1)")
+        raise SystemExit(f"{sheet}: {layout.what} do not differ from the neutral head (cell 1)")
     ys, xs = np.nonzero(changed)
     cy, cx = (ys.min() + ys.max() + 1) / 2, (xs.min() + xs.max() + 1) / 2
     hh = (ys.max() + 1 - ys.min()) / 2 * GROW_Y + 0.02 * h

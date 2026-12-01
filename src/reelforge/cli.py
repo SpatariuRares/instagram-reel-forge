@@ -50,6 +50,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
     mouths <sheet> <outfit> <pose>  # (extra dependencies) from the 4×2 mouth sheet the six
                             # mouth patches of a talking pose and its fit file
+    eyelids <sheet> <outfit> <pose>  # (extra dependencies) from the 2×1 eyelid sheet the
+                            # eyelid patch of a talking pose, into its fit file: she blinks
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
                             # the PostToolUse payload on stdin; exit 2 with broken rules or
                             # failing checks, exit 0 with stderr if extra checks could not run
@@ -75,6 +77,7 @@ from . import (
     blocks,
     brand,
     checks,
+    eyelids,
     handoff,
     hook,
     images,
@@ -226,6 +229,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             outfit.expressions(Path(sheet), name, int(number))
         case ["mouths", sheet, name, pose]:
             mouths.mouths(Path(sheet), name, pose)
+        case ["eyelids", sheet, name, pose]:
+            eyelids.eyelids(Path(sheet), name, pose)
         case _:
             return False
     return True

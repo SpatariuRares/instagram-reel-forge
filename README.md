@@ -346,7 +346,29 @@ is on disk, plus `scale`, `match` and the `head` box), and keeps the sheet as
 `mouth-sheet-<pose>.<ext>` to redo the cut. Like `foglio.*` and `espressioni-*`, mouth sheets and
 fit files are not copied into the reel project; the patches are. It stops with one line on a pose
 that is not among `presenter.poses`, a sheet that is not an image, an empty cell, or a neutral head
-it cannot find on the pose. Talking poses do not change the render yet.
+it cannot find on the pose.
+
+`reelforge eyelids <sheet> <outfit> <pose>` (extra `outfit`) gives a talking pose its blinks. It
+reads an **eyelid sheet** of the pose, a 2×1 grid of equal cells on pure white:
+
+```text
+neutral   blink
+```
+
+Prompt guidance for the Image Provider (keep it in the `presenter_prompts` file too): "A 2×1 grid
+of the same character's head, front-facing, identical size and position in both cells, wide white
+gutters, pure white #FFFFFF background, no text, no shadows. Draw the head exactly as in the
+attached pose. Cell 1: the neutral face of the pose, eyes open. Cell 2: the same face with ONLY the
+eyes closed, relaxed, nothing else changed." Attach the pose PNG as the reference.
+
+The command takes the window where the closed eyes differ from the neutral head, finds the neutral
+head on the pose the way `mouths` does, writes the patch `eyelids/<pose>.png` (RGBA, feathered,
+at the pose's scale) and adds it to the fit file of the pose under `eyelids` (`file`, `sheet`,
+`scale`, `match`, `x`, `y`, `w`, `h` in pose pixels), keeping its mouths; `mouths` keeps the
+eyelids in turn. The sheet stays as `eyelid-sheet-<pose>.<ext>` and, like the mouth sheets, is not
+copied into the reel project; the patch is. It stops with one line on a pose that is not among
+`presenter.poses`, a sheet that is not an image, an empty cell, or a neutral head it cannot find on
+the pose. A talking pose without eyelids does not blink.
 
 A brand pack block has the same contract as an Engine block: a folder with `BLOCK` in
 `__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`.
@@ -484,6 +506,7 @@ reelforge image sheets|memes|illustrations <name> <prompt.txt> [references…]
 reelforge outfit <sheet> <name>       # (extra `outfit`) the cut-out poses of a sheet
 reelforge expressions <sheet> <outfit> <1-4>
 reelforge mouths <sheet> <outfit> <pose>  # (extra `outfit`) the mouth patches of a talking pose
+reelforge eyelids <sheet> <outfit> <pose>  # (extra `outfit`) the eyelid patch of a talking pose
 reelforge presenter-track <post>  # (extra `outfit`) after the final audio: the presenter track
                               # (visemes and talking bob) from voice.wav, for render
 ```
@@ -565,10 +588,13 @@ Lip sync of the presenter is a separate step after the final audio: `reelforge p
 `voices/presenter-track.json` next to it: one viseme per frame (15 per second: `rest` in silence,
 `closed` on short dips, `fv` on fricatives, `small` when quiet, `round` / `open` / `wide` when
 louder, from the loudness and brightness of the voice, so any language works) and the envelope of
-the talking bob. The same `voice.wav` gives the same track. `fill` and `render` only read it (no
-extra dependency): in each voiced reel scene whose presenter is in a **talking pose** of the
-post's outfit, the mouth patches follow the visemes over the pose and she bobs with the voice in
-place of the periodic hop. Redo the step whenever the audio is redone: a track older than
+the talking bob, plus the **blinks** (`"blink": {"duration": 0.11, "times": […]}`): the first at
+1.9 s, then one every 2.7 to 4.9 s, drawn from a seed taken from the post's name, moved off the
+0.3 s around each scene start. The same `voice.wav` and post give the same track. `fill` and
+`render` only read it (no extra dependency): in each voiced reel scene whose presenter is in a
+**talking pose** of the post's outfit, the mouth patches follow the visemes over the pose and she
+bobs with the voice in place of the periodic hop; if the pose has eyelids (`reelforge eyelids`)
+she blinks at the track's times that fall in the scene. Redo the step whenever the audio is redone: a track older than
 `voice.wav` stops `fill` and `render` with one line:
 
 ```text
@@ -859,7 +885,7 @@ skills and agents of the plugin that read them (*writes*: the skill also writes 
 | `images` | the project's rules for images: where they may appear, how they are saved | `images`, `find-meme` |
 | `meme_library` | the folder of the approved memes; without, `image_library` | `prepare-post`, `images` (*writes*), `find-meme` |
 | `presenter_guide` | the presenter's outfits, poses and expressions, and when to use each | `images` (*writes*), `find-meme` |
-| `presenter_prompts` | the prompts of the presenter's outfit, expression and mouth sheets | `images` |
+| `presenter_prompts` | prompts of the presenter's outfit, expression, mouth and eyelid sheets | `images` |
 | `reel_taste` | the page's decisions on how its reels look: presenter, camera, cuts | `reel-critic`, `director` |
 | `reel_calibration` | reference reels already judged, with why they pass or must be redone | `reel-critic` |
 | `direction_decisions` | the direction proposals the user accepted or rejected, and why | `director`, `prepare-post` (*writes*) |
@@ -923,8 +949,9 @@ Bundled third-party assets retain their own terms: the example fonts use the
 [SIL Open Font License](examples/brand/fonts/OFL-inter.txt)
 ([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)). No audio files are bundled.
 
-Third-party code: the mouth fit (`src/reelforge/mouths.py`) and the presenter track
-(`src/reelforge/visemes.py`) derive their algorithms from `mouth-fit.py` and `build-presenter.py`
-of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
+Third-party code: the mouth fit (`src/reelforge/mouths.py`), the eyelid fit
+(`src/reelforge/eyelids.py`), the presenter track (`src/reelforge/visemes.py`) and its blinks
+(`src/reelforge/blinks.py`) derive their algorithms from `mouth-fit.py`, `blink-fit.py` and
+`build-presenter.py` of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
 MIT License, Copyright (c) 2026 Kenneth Villar ([license text](docs/licenses/talking-explainer.txt)).
 The modules derived from it carry this attribution in their header.

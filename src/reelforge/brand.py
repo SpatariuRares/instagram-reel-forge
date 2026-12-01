@@ -33,7 +33,8 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     celebrate = "cheer"
 
     [presenter.talking]                  # optional: the talking poses of each outfit, each
-    base = ["explain", "point"]          # with its mouth-fit-<pose>.json (`reelforge mouths`)
+    base = ["explain", "point"]          # with its mouth-fit-<pose>.json (`reelforge mouths`;
+                                         # `reelforge eyelids` adds the eyelids: she blinks)
 
     [blocks]                             # optional: the brand pack blocks
     folder = "brand/blocks"              # one folder per block, like reelforge/blocks/
@@ -113,7 +114,7 @@ KNOWLEDGE = {
     "images": "the project's rules for images: where they may appear, how they are saved",
     "meme_library": "the folder of the approved memes (defaults to image_library)",
     "presenter_guide": "the presenter's outfits, poses and expressions, and when to use each",
-    "presenter_prompts": "the prompts of the presenter's outfit, expression and mouth sheets",
+    "presenter_prompts": "prompts of the presenter's outfit, expression, mouth and eyelid sheets",
     "reel_taste": "the page's decisions on how its reels look: presenter, camera, cuts",
     "reel_calibration": "reference reels already judged, with why they pass or must be redone",
     "direction_decisions": "the direction proposals the user accepted or rejected, and why",

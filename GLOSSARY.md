@@ -91,8 +91,14 @@ The image of one **Talking pose**'s head with the neutral mouth and six mouths, 
 mouth patches of that pose are cut.
 _Avoid_: viseme sheet, face sheet
 
+**Eyelid sheet**:
+The image of one **Talking pose**'s head twice, eyes open and eyes closed, from which the eyelid
+patch of that pose is cut. A **Talking pose** with an eyelid patch blinks.
+_Avoid_: blink sheet, eye sheet
+
 **Presenter track**:
 The file the presenter track step writes next to `voice.wav` once the **Voiceover** is final:
-one viseme per frame and the talking bob, which `render` reads to lip sync each **Talking pose**.
+one viseme per frame, the talking bob and the blink times, which `render` reads to lip sync
+each **Talking pose** (and make it blink, if it has an eyelid patch).
 Without it the presenter stays still.
 _Avoid_: lip sync file, mouth track, viseme file

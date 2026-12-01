@@ -280,6 +280,8 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         times = f'data-start="{scene.start:g}" data-duration="{scene.seconds:g}"'
         if scene.presenter:
             source = talking(source, scene.presenter)
+        if scene.presenter and scene.presenter.blink:
+            source = blinking(source, scene.presenter)
         parts.append(TIMES.sub(times, source, count=1))
     for cut in plan.cuts:
         parts.append(
@@ -308,6 +310,8 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     clips.sort(key=lambda c: c.track)
     if any(scene.presenter for scene in plan.scenes):
         page = talking_page(page)
+    if any(scene.presenter and scene.presenter.blink for scene in plan.scenes):
+        page = blinking_page(page)
     # The music keeps the indentation it had in the page, so the projects do not change.
     audio = [("      " if c is music else "") + clip(c) for c in clips]
     source = assemble("reel", used, parts + audio, page)
@@ -357,6 +361,37 @@ def talking_page(page: str) -> str:
         .replace(SCRIPTS, SCRIPTS + script, 1)
         .replace(HOP, TALKING_HOP, 1)
     )
+
+
+def blinking(source: str, track: PresenterTrack) -> str:
+    """The talking presenter of the fragment with her eyelid patch over the pose (in the `talk`
+    wrapper, so it bobs with her), where its fit file puts it, in fractions of the pose; the
+    blinks of the scene in her data, for blink.js."""
+    width, height = track.size
+    blink = track.blink
+    eyelids = blink.eyelids
+
+    def share(value: float, whole: int) -> str:
+        return f"{round(100 * value / whole, 3):g}%"
+
+    layer = (
+        f'<div class="eyelids"><img src="{html.escape(eyelids.src)}"'
+        f' style="left:{share(eyelids.x, width)};top:{share(eyelids.y, height)};'
+        f'width:{share(eyelids.w, width)};height:{share(eyelids.h, height)}" alt=""></div>'
+    )
+    times = html.escape(json.dumps(blink.times, separators=(",", ":")))
+    data = f' data-blinks="{times}" data-blink="{blink.duration:g}"'
+    source = source.replace(" data-talking", " data-talking" + data, 1)
+    return source.replace('<div class="mouths">', layer + '<div class="mouths">', 1)
+
+
+def blinking_page(page: str) -> str:
+    """The page of a reel whose presenter blinks: the style and the script of her eyelids
+    (blink.css, blink.js)."""
+    reel = pages("reel")
+    styles = textwrap.indent((reel / "blink.css").read_text(), "      ")
+    script = textwrap.indent((reel / "blink.js").read_text(), "      ")
+    return page.replace(STYLES, STYLES + styles, 1).replace(SCRIPTS, SCRIPTS + script, 1)
 
 
 @dataclass(frozen=True)

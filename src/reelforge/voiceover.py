@@ -10,10 +10,10 @@ import shutil
 import sys
 import tomllib
 import wave
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from . import brand
+from . import blinks, brand
 from .paths import post_folder
 
 # The voices folder of a post, and the brand pack's settings of the `voice` skill ([knowledge]),
@@ -48,6 +48,10 @@ class Track:
     visemes: tuple[str, ...]
     bob_rate: float
     bob: tuple[float, ...]
+    # The blinks (blinks.py): how long one lasts and when each starts, in seconds; none in a
+    # track without them.
+    blink_duration: float = 0.0
+    blinks: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -128,6 +132,7 @@ def track_of(cf: str, file: Path, wav: Path) -> Track | None:
             float(bob["rate"]),
             tuple(float(level) for level in bob["envelope"]),
         )
+        track = with_blinks(track, data)
     except (ValueError, KeyError, TypeError) as error:
         sys.exit(
             f"{cf}: {file} is not a presenter track ({error}): run `reelforge presenter-track {cf}`"
@@ -136,6 +141,12 @@ def track_of(cf: str, file: Path, wav: Path) -> Track | None:
     if unknown or track.mouth_rate <= 0 or track.bob_rate <= 0:
         sys.exit(f"{cf}: {file} is not a presenter track: run `reelforge presenter-track {cf}`")
     return track
+
+
+def with_blinks(track: Track, data: dict) -> Track:
+    """The track with the blinks of its `blink` key, if it has one (blinks.read)."""
+    duration, times = blinks.read(data.get(blinks.KEY))
+    return replace(track, blink_duration=duration, blinks=times)
 
 
 def place(project: Path, voiceover: Voiceover | None) -> None:
