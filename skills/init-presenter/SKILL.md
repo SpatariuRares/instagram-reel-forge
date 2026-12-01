@@ -119,7 +119,54 @@ cut, never drawn again.
 
 ## 5. Steps `expressions` and `guide`
 
-Not written yet: say the step is next and what it needs (the reason of the status), and stop.
+### Step `expressions`: her faces
+
+Only after `base-outfit` is `done` in the status: the expression sheet is drawn from the approved
+base sheet, which keeps her the same. If it is not done, go back to section 4.
+
+1. **Choose.** Ask what faces the posts and memes need. A sheet holds six half-length
+   expressions, 3×2, and `[presenter]` takes one to four sheets. Names are lowercase with dashes,
+   different from the poses (offer six such as `surprised`, `smiling`, `puzzled`, `determined`,
+   `laughing`, `shrug`). A `[presenter]` that already declares `expressions` keeps every sheet
+   it has: a new sheet is added after them, and an existing one changes only if the owner asks.
+2. **Prompt.** Write into `presenter_prompts`, under a heading `Expressions <n>` (n the sheet's
+   number, from 1), in English: "A character sheet of the same character as the reference, in
+   the <base outfit> outfit, 3×2 grid, six half-length portraits, one per cell, in this order:
+   <expression: what the face does>, …. Same face, hair and clothes as the reference. Flat 2D
+   style, bold clean outlines, pure white #FFFFFF background, wide white gutters, no text."
+3. **Declare.** Add the sheet to `expressions` in `[presenter]`, a list of sheets
+   (`expressions = [["surprised", …]]`), in the prompt's order: `reelforge expressions` cuts by
+   that number and order. Run `reelforge info --json`, as for every edit.
+4. **Draw.** Say that drawing the sheet uses Image Provider credits, and on a yes follow the
+   `images` skill for `expressions <base outfit> <n>`: it reads the section you just wrote.
+5. **Approve.** Show the sheet (its path in `<presenter folder>/bozze/fogli/`). If the owner does
+   not like it, ask what to change, correct the section in `presenter_prompts` (say what changed),
+   say again that a redraw uses credits, and draw again. Nothing is cut before a yes.
+6. **Cut.** On the yes, `reelforge expressions <sheet> <base outfit> <n>` cuts one PNG per
+   expression into the base outfit folder and keeps the sheet there as `espressioni-<n>.*`. A
+   missing extra `outfit` is handled as in section 4. Show the faces as the `images` skill says.
+
+An approved sheet already there (the status says `the sheet espressioni-<n>.* is there`) is cut,
+never drawn again. The step is done when every declared expression has its PNG.
+
+### Step `guide`: when to use what
+
+`presenter_guide` tells the skills that write posts and pick memes which outfit, pose and
+expression fits a moment. Read `[presenter]` and `presenter_character`, then write it with:
+
+- one section per **outfit** (the base one and any other in the presenter folder): what she
+  wears and when it fits (topics, tone, season);
+- one line per **pose** of `poses`: the gesture, and the moment of a post it suits (opening,
+  explaining, pointing at a figure, closing), with the role of `[presenter.roles]` if it has one;
+- one line per **expression** of every sheet in `expressions`: the face, and the reaction it
+  carries (surprise at a figure, doubt, a joke landing).
+
+Use the names exactly as in `[presenter]`, and name every one of them: check the list before
+saving. Propose the "when to use" lines yourself from the character and the page, and let the
+owner correct them in one pass. Declare it in `[knowledge]` (`presenter_guide = "<path>"`).
+
+An existing `presenter_guide` is never rewritten: offer to add the lines of what it does not name
+yet (a new outfit, a new expression sheet), and write them only on the owner's yes.
 
 ## 6. Step `talking`
 
