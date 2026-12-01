@@ -26,11 +26,22 @@ SKILLS = (
     "viral",
     "analyze",
     "init",
+    "to-briefs",
+    "plan-posts",
 )
 
 
 def read(path: str) -> dict:
     return json.loads((ROOT / path).read_text())
+
+
+def skill_file(name: str) -> tuple[dict[str, str], str]:
+    """The frontmatter fields and the body of `skills/<name>/SKILL.md`, split at its `---` lines."""
+    text = (ROOT / "skills" / name / "SKILL.md").read_text()
+    front, sep, body = text.removeprefix("---\n").partition("\n---\n")
+    if not sep:
+        raise AssertionError(f"skills/{name}/SKILL.md has no closing --- line")
+    return dict(line.split(": ", 1) for line in front.splitlines()), body
 
 
 class ManifestTest(unittest.TestCase):
@@ -66,9 +77,7 @@ class ManifestTest(unittest.TestCase):
                 self.assertTrue((ROOT / folder).is_dir())
 
     def test_the_init_skill_asks_and_calls_init(self) -> None:
-        skill = (ROOT / "skills" / "init" / "SKILL.md").read_text()
-        front, _, body = skill.removeprefix("---\n").partition("\n---\n")
-        fields = dict(line.split(": ", 1) for line in front.splitlines())
+        fields, body = skill_file("init")
         self.assertEqual(fields["name"], "init")
         self.assertTrue(fields["description"])
         self.assertIn("one question at a time", body)
@@ -148,20 +157,69 @@ class KnowledgeKeysTest(unittest.TestCase):
                 self.assertIn(f"`{key}`", skill)
 
 
+class BatchFlowTest(unittest.TestCase):
+    """The batch flow (#85): `plan-posts` writes one Batch plan, `to-briefs` turns it into Post
+    briefs and lists their frontier, `prepare-post` makes each post (#86-#88)."""
+
+    def skill(self, name: str) -> tuple[dict[str, str], str]:
+        return skill_file(name)
+
+    def test_valid_frontmatter(self) -> None:
+        fields, _ = self.skill("plan-posts")
+        self.assertEqual(fields["name"], "plan-posts")
+        self.assertTrue(fields["description"])
+        self.assertTrue(fields["argument-hint"])
+
+    def test_plan_posts_starts_like_prepare_post_and_writes_the_three_sections(self) -> None:
+        _, body = self.skill("plan-posts")
+        for term in (
+            "reelforge info --json",
+            "show its one line and stop",
+            "`plans/`",
+            "## Chosen",
+            "## Shared resources",
+            "## Discarded",
+            "Write no brief",
+        ):
+            with self.subTest(term=term):
+                self.assertIn(term, body)
+
+    def test_to_briefs_reads_a_batch_plan_and_points_back_to_it(self) -> None:
+        _, body = self.skill("to-briefs")
+        self.assertIn("Batch plan", body)
+        self.assertRegex(body, r'plan = "plans/')
+
+    def test_to_briefs_runs_the_frontier_on_a_plan_and_marks_a_resource_done(self) -> None:
+        _, body = self.skill("to-briefs")
+        self.assertIn("frontier.py <renders/plans/<date>.md>", body)
+        self.assertIn("scripts/brief_status.py <renders>/<id>/brief.md done", body)
+
+    def test_plan_posts_speaks_of_batches_not_of_the_calendar(self) -> None:
+        fields, body = self.skill("plan-posts")
+        for text in (fields["description"], body):
+            for word in ("the week", "today", "last week"):
+                with self.subTest(word=word):
+                    self.assertNotIn(word, text.replace("today's date", ""))
+
+    def test_the_readme_and_glossary_name_the_batch_flow(self) -> None:
+        readme = (ROOT / "README.md").read_text()
+        for name in ("`plan-posts`", "`to-briefs`"):
+            with self.subTest(name=name):
+                self.assertIn(name, readme)
+        self.assertIn("**Batch plan**:", (ROOT / "GLOSSARY.md").read_text())
+
+
 class AnalyzeSkillTest(unittest.TestCase):
     """The analyze skill turns `reelforge report` output into `knowledge.lessons` (#50)."""
 
     def test_valid_frontmatter(self) -> None:
-        skill = (ROOT / "skills" / "analyze" / "SKILL.md").read_text()
-        front, sep, _ = skill.removeprefix("---\n").partition("\n---\n")
-        self.assertEqual(sep, "\n---\n")
-        fields = dict(line.split(": ", 1) for line in front.splitlines())
+        fields, _ = skill_file("analyze")
         self.assertEqual(fields["name"], "analyze")
         self.assertTrue(fields["description"])
         self.assertTrue(fields["argument-hint"])
 
     def test_reads_project_context_from_reelforge_info(self) -> None:
-        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        _, body = skill_file("analyze")
         self.assertIn("reelforge info --json", body)
         for field in (
             "page.language",
@@ -177,14 +235,14 @@ class AnalyzeSkillTest(unittest.TestCase):
         self.assertRegex(body, r"stop and ask.*declare")
 
     def test_runs_report_with_fallback_and_empty_guidance(self) -> None:
-        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        _, body = skill_file("analyze")
         self.assertIn("reelforge report", body)
         self.assertIn("7", body)
         self.assertIn("insights.json", body)
         self.assertRegex(body, r"external publishing app")
 
     def test_cross_references_copy_and_critiques_and_compares_within_kind(self) -> None:
-        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        _, body = skill_file("analyze")
         self.assertIn("copy.json", body)
         self.assertIn("critique/", body)
         self.assertRegex(body, r"top\s+3.*bottom\s+3|top\s+3.*and.*bottom\s+3")
@@ -198,7 +256,7 @@ class AnalyzeSkillTest(unittest.TestCase):
                 self.assertIn(group, body)
 
     def test_enforces_prudence_no_pii_and_no_auto_commit(self) -> None:
-        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        _, body = skill_file("analyze")
         lower = body.lower()
         self.assertRegex(lower, r"<5|fewer than 5")
         self.assertIn("signal", lower)
@@ -211,7 +269,7 @@ class AnalyzeSkillTest(unittest.TestCase):
         self.assertRegex(lower, r"never\s+(auto-)?commit|do\s+not\s+commit")
 
     def test_defines_lessons_structure_and_prior_lesson_handling(self) -> None:
-        _, _, body = (ROOT / "skills" / "analyze" / "SKILL.md").read_text().partition("\n---\n")
+        _, body = skill_file("analyze")
         lower = body.lower()
         self.assertRegex(lower, r"(at\s+most\s+3|max(imum)?\s+3).*lessons")
         self.assertRegex(lower, r"(1|one)\s+concrete\s+experiment")

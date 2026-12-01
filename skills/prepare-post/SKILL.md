@@ -1,6 +1,6 @@
 ---
 name: prepare-post
-description: Prepare one post of a reelforge project (an Instagram page made with the instagram-reel-forge engine) from facts to an approved, rendered post — facts and web research, texts, the critiques of the texts, the scene-by-scene design, images, render, the critiques of the reel and the owner's approval with `reelforge approve`. Use when someone asks for a new post (including a reel, carousel, single image or explainer), or to redo a post or one of its pieces (reel, carousel, image or caption). It stops at the approved post: dates, queue and publishing belong to the project.
+description: Prepare one post of a reelforge project (an Instagram page made with the instagram-reel-forge engine) from facts to an approved, rendered post — facts and web research, texts, the critiques of the texts, the scene-by-scene design, images, render, the critiques of the reel and the owner's approval with `reelforge approve`. Use when someone asks for a new post (including a reel, carousel, single image or explainer), or to redo a post or one of its pieces (reel, carousel, image or caption). A post planned in a batch starts from its Post brief (`to-briefs`): a blocked brief stops the flow, a ready one skips the choices it already holds. It stops at the approved post: dates, queue and publishing belong to the project.
 argument-hint: "<post id> [post type] [reel|carousel|image|caption]"
 ---
 
@@ -52,6 +52,63 @@ rewritten where it is. Not found, it is a new draft: its type is `$1`, or the on
 
 A test post (a case for a check, a model or a text to try) lives in `folders.examples`, never with
 the real posts: every command then takes `--example`.
+
+## The brief
+
+A post planned in a batch (the `to-briefs` skill) has a **Post brief**: `<renders>/<id>/brief.md`
+(`<examples>/<id>/brief.md` for a test post). Look for it. **Without one, skip this section**: the
+flow below is unchanged and says nothing about briefs.
+
+With one, run the frontier script of `to-briefs` on the folder that holds it, from the project
+(`python3 …` works as well when `python3` is 3.11 or later):
+
+```sh
+uv run --no-project --python '>=3.11' python ${CLAUDE_SKILL_DIR}/../to-briefs/scripts/frontier.py <renders or examples folder> --json
+```
+
+Find the post's id in `briefs`, then:
+
+- **A problem names this brief** (in `problems`): show those lines and stop; the `to-briefs`
+  skill fixes the brief.
+- **`blocked`**: stop before any work, in one line naming the briefs in `waiting_on` (for example
+  "rent-or-buy is blocked by winter-outfit: make it first"). Start nothing.
+- **`ready`**: set it in progress, then go on:
+
+  ```sh
+  uv run --no-project --python '>=3.11' python ${CLAUDE_SKILL_DIR}/../to-briefs/scripts/brief_status.py <path of the brief> in-progress
+  ```
+
+- **`in-progress`** (a session resumed) or **`done`** (a redo of a post already approved): go on
+  without changing the status.
+
+The brief holds decisions already made with the owner. Take them as decided: **do not ask them
+again and do not invent others**.
+
+- **Type**: a new draft takes its type from the brief's `type`, not from `$1` or a question. If
+  `$1` names another type, say so and ask which one wins.
+- **Formats**: the brief's `formats` replace `page.formats` everywhere in this flow (the length
+  question, the design, the render, the critiques of the reel). When they are fewer than
+  `page.formats`, render each one with `reelforge render <id> <piece>` instead of the bare render.
+- **Angle, hook, facts to use and model**: pass them to the `post-writer` (step 2) as decided. It
+  writes the facts listed in the brief, with their sources, and uses the brief's hook and angle;
+  it may still add the research the facts need.
+- **Acceptance criteria**: each criterion names a critique; the critiques this flow already runs
+  check them. At the approval (step 7) show each criterion with its verdict.
+
+The project's `prepare_post` rules still **win over the brief**: when one contradicts it, follow
+the rule.
+
+**Every departure from the brief** (a project rule that wins, a critique that rejects its hook or
+angle, a fact that turns out false, a format dropped, the owner changing their mind) is told to the
+owner in one line when it happens, and appended to the brief's `## Log` with the date, what changed
+and why, for example:
+
+```markdown
+- 2026-12-01: hook "Renting is not throwing money away" replaced by "Rent is the price of
+  freedom": `copywriter` scored it 5, under 7.
+```
+
+Edit only the `## Log` and, with the script, the status; never rewrite the brief's decisions.
 
 ## The critiques of the page type
 
@@ -194,7 +251,8 @@ lists: `reel-critic` (verdict in `<renders>/<id>/critique/critique.md`, naming t
 redo, fix (the text or the model, as it says) and render again until it passes.
 
 Then show the user the files, the caption, the verdicts of the critiques that ran and the
-proposals of the director, if it ran, and **wait for the approval**. The
+proposals of the director, if it ran (with a brief, each acceptance criterion with its
+verdict), and **wait for the approval**. The
 director's proposals on a model are applied only after the user's yes; record the answer, yes or
 no and why, in the `direction_decisions` file (the `director` reads it and never writes it), so
 that it does not propose again what is decided. With a `presenter_character` file, a new trait of
@@ -208,6 +266,9 @@ the approved and, when the content folder is a git repo, commits and pushes the 
 already approved or published it moves nothing: then commit only that post's changed files in
 the content repo and push them, as approve would. If approve stops or prints that the move is
 unsaved, show its line.
+
+With a brief that is not `done` yet, set it to done once approve has run (the same script as in
+"The brief", with `done`); its frontier then frees the posts it blocked.
 
 The flow ends at the approved, rendered post. Dates, queue and publishing belong to the project:
 say what `prepare_post` names as the next step, if it does, and stop. Never publish or upload
@@ -230,4 +291,7 @@ and nothing else.
 - **Render only the piece**: `reelforge render <id> reel|carousel|image|caption`. An explicit
   piece can be rendered even if it is absent from `page.formats`; `caption` skips the Renderer.
   The render refreshes `handoff.json` and leaves the other rendered pieces untouched.
+- **With a brief**, the redo does not run the frontier and does not set the brief in progress:
+  the post already exists. The brief's decisions still hold for the piece, and a departure from them is told and
+  logged as in "The brief".
 - At the approval, show the redone piece and what changed; then step 8.
