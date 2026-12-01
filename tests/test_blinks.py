@@ -12,15 +12,16 @@ import shutil
 import unittest
 from contextlib import redirect_stdout
 
-from reelforge import cli
+from reelforge import blinks, cli
 
 from . import test_pose_track as posing
 from . import test_presenter_track as lips
 from .test_presenter_track import HAS_NUMPY, TRACK, write_track
 from .test_voiceover import LENGTH, STARTS
 
-# The blinks of the track step, as the presenter track of #82 draws them.
-FIRST, SHORTEST, LONGEST, DURATION, AWAY = 1.9, 2.7, 4.9, 0.11, 0.3
+# The blinks of the track step, as the presenter track of #82 draws them: the first between
+# EARLIEST and LATEST.
+EARLIEST, LATEST, SHORTEST, LONGEST, DURATION, AWAY = 1.5, 2.5, 2.7, 4.9, 0.11, 0.3
 
 
 def write_blinking_track(target, times: list[float]) -> None:
@@ -70,7 +71,7 @@ class BlinkTest(unittest.TestCase):
         blink = self.blinks()
         self.assertEqual(blink["duration"], DURATION)
         times = blink["times"]
-        self.assertEqual(times[0], FIRST)
+        self.assertTrue(EARLIEST <= times[0] <= LATEST, times[0])
         self.assertEqual(times, sorted(times))
         for before, after in zip(times, times[1:], strict=False):
             self.assertGreaterEqual(round(after - before, 2), SHORTEST)
@@ -93,6 +94,14 @@ class BlinkTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertTrue(cli.run(["presenter-track", "sole"], self.content, self.out))
         self.assertNotEqual(self.blinks()["times"], first["times"])
+
+    def test_the_first_blink_is_drawn_from_the_post_too(self) -> None:
+        firsts = {seed: blinks.track(seed, 20.0, ())["times"][0] for seed in ("faro", "sole")}
+        firsts |= {f"post-{n}": blinks.track(f"post-{n}", 20.0, ())["times"][0] for n in range(8)}
+        for seed, first in firsts.items():
+            self.assertTrue(EARLIEST <= first <= LATEST, (seed, first))
+            self.assertEqual(blinks.track(seed, 20.0, ())["times"][0], first)
+        self.assertGreater(len(set(firsts.values())), 1, firsts)
 
     def test_a_talking_pose_with_eyelids_blinks_in_the_scene_plan_and_the_page(self) -> None:
         self.with_eyelids()

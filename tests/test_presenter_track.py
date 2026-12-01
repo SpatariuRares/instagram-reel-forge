@@ -208,6 +208,19 @@ class TrackTest(unittest.TestCase):
         self.assertIn("reelforge presenter-track faro", message)
         self.assertNotIn("\n", message)
 
+    def test_a_track_older_than_timings_json_stops_render(self) -> None:
+        self.talking()
+        self.speak()
+        write_track(self.voices / TRACK, ["rest"] * 147, [0] * 147)
+        newer = (self.voices / TRACK).stat().st_mtime + 10
+        os.utime(self.voices / "timings.json", (newer, newer))
+        with self.assertRaises(SystemExit) as stop:
+            self.prepare()
+        message = str(stop.exception.code)
+        self.assertIn(f"{TRACK} is older than timings.json", message)
+        self.assertIn("reelforge presenter-track faro", message)
+        self.assertNotIn("\n", message)
+
     def test_in_a_scene_with_a_track_the_bob_replaces_the_hop(self) -> None:
         self.talking()
         self.speak()

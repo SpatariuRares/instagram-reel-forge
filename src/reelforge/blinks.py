@@ -3,12 +3,11 @@ times to the presenter track, under its own key:
 
     "blink": {"duration": 0.11, "times": [1.9, 5.32, 8.4, …]}
 
-the first at 1.9 s, then one every 2.7 to 4.9 s, the intervals drawn from a seed taken from the
-post (its name), so the same post always blinks at the same times and two posts do not blink
-alike; a blink that would fall within 0.3 s of the start of a scene or of a change of pose
-(pose_track.py), where the presenter changes, moves to just after it, and none falls in the last
-half second. Standard library only:
-render reads the times, it draws nothing.
+the first between 1.5 and 2.5 s, then one every 2.7 to 4.9 s, the first and the intervals drawn
+from a seed taken from the post (its name), so the same post always blinks at the same times and
+two posts do not blink alike; a blink that would fall within 0.3 s of the start of a scene or of
+a change of pose (pose_track.py), where the presenter changes, moves to just after it, and none
+falls in the last half second. Standard library only: render reads the times, it draws nothing.
 
 A talking pose blinks only if its fit file has an eyelid patch (`reelforge eyelids`, eyelids.py):
 
@@ -21,7 +20,8 @@ fall in it (Blink); the others are unchanged.
 The blink loop (first blink, duration, the 0.3 s away from a change of pose, the last half second)
 is derived from build-presenter.py of Talking Explainer
 (https://github.com/brewed-ops/talking-explainer), MIT License, Copyright (c) 2026 Kenneth Villar
-(docs/licenses/talking-explainer.txt); here its fixed cycle of intervals is drawn from the seed.
+(docs/licenses/talking-explainer.txt); here its fixed first blink and cycle of intervals are
+drawn from the seed.
 """
 
 import json
@@ -33,9 +33,9 @@ from .brand import Presenter
 
 # The key of the blinks in the presenter track.
 KEY = "blink"
-# The first blink, the shortest and longest interval between two, how long a blink lasts, how far
-# from the start of a scene and from the end of the Voiceover, in seconds.
-FIRST = 1.9
+# When the first blink may come, the shortest and longest interval between two, how long a blink
+# lasts, how far from the start of a scene and from the end of the Voiceover, in seconds.
+FIRST = (1.5, 2.5)
 SHORTEST, LONGEST = 2.7, 4.9
 DURATION = 0.11
 AWAY = 0.3
@@ -71,7 +71,7 @@ def track(seed: str, seconds: float, starts: tuple[float, ...]) -> dict:
     presenter changes pose at `starts`, drawn from `seed` (the post)."""
     draw = random.Random(seed)
     times = []
-    at = FIRST
+    at = round(draw.uniform(*FIRST), 2)
     while at < seconds - LAST:
         near = [s for s in starts if abs(at - s) <= AWAY or abs(at + DURATION - s) <= AWAY]
         if near:  # moved just after the start of the scene, not dropped

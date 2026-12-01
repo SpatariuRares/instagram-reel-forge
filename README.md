@@ -311,7 +311,8 @@ value of the wrong kind, stops every command with one line naming it:
 `[presenter.talking]` lists the **talking poses** of each outfit: the poses that get mouth
 patches for lip sync. It is optional, and a presenter without it loads as before. Each talking
 pose must be one of `presenter.poses`, and its outfit folder must hold its fit file
-`mouth-fit-<pose>.json`; otherwise every command stops with one line:
+`mouth-fit-<pose>.json` with its mouths (a fit file `reelforge eyelids` wrote before `reelforge
+mouths` has none); otherwise every command stops with one line:
 
 ```toml
 [presenter.talking]
@@ -588,15 +589,15 @@ Lip sync of the presenter is a separate step after the final audio: `reelforge p
 `voices/presenter-track.json` next to it: one viseme per frame (15 per second: `rest` in silence,
 `closed` on short dips, `fv` on fricatives, `small` when quiet, `round` / `open` / `wide` when
 louder, from the loudness and brightness of the voice, so any language works) and the envelope of
-the talking bob, plus the **blinks** (`"blink": {"duration": 0.11, "times": […]}`): the first at
-1.9 s, then one every 2.7 to 4.9 s, drawn from a seed taken from the post's name, moved off the
-0.3 s around each scene start and each pose change. The same `voice.wav` and post give the same
+the talking bob, plus the **blinks** (`"blink": {"duration": 0.11, "times": […]}`): the first
+between 1.5 and 2.5 s, then one every 2.7 to 4.9 s, all drawn from a seed taken from the
+post's name, moved off the 0.3 s around each scene start and each pose change. The same `voice.wav` and post give the same
 track. `fill` and `render` only read it (no extra dependency): in each voiced reel scene whose
 presenter is in a **talking pose** of the post's outfit, the mouth patches follow the visemes over
 the pose and she bobs with the voice in place of the periodic hop; at each blink of the track that
 falls in the scene she blinks with the eyelids (`reelforge eyelids`) of the pose she is in then, and
-a pose without eyelids does not blink. Redo the step whenever the audio is redone: a track older
-than `voice.wav` stops `fill` and `render` with one line:
+a pose without eyelids does not blink. Redo the step whenever the audio or its timings are redone: a track older
+than `voice.wav` or `timings.json` stops `fill` and `render` with one line:
 
 ```text
 my-post: /home/me/content/my-post/voices/presenter-track.json is older than voice.wav: run `reelforge presenter-track my-post` again
@@ -604,11 +605,13 @@ my-post: /home/me/content/my-post/voices/presenter-track.json is older than voic
 
 The same step writes the **pose changes** (`"poses": [[time, pose], …]` in the track): inside each
 voiced scene whose presenter is in a talking pose, she switches to another talking pose of the
-post's outfit every 2 to 4 seconds, about 0.1 s before the start of a word, with a small pop. The
+post's outfit every 2 to 4 seconds, about 0.1 s before the start of a word, with a small pop; across a stretch without words, at even
+steps of at most 4 seconds. The
 words come from the optional **word timings** of `timings.json`, a `words` list in each block
-(`[{"word": "luce", "start": 3.6, "end": 3.9}, …]`, in seconds of `voice.wav`), which the `voice`
+(`[{"word": "light", "start": 3.6, "end": 3.9}, …]`, in seconds of `voice.wav`), which the `voice`
 skill writes when the Transcription Provider times words (`openai-compatible` with `verbose_json`
-and word timestamps); without them the changes are evenly spaced, about every 3 seconds. A file
+and word timestamps; `words = false` in `[check]` of the voice settings turns that call off);
+without them the changes are evenly spaced, about every 3 seconds. A file
 without `words` keeps working as before. The cover and closing poses (`greet`, `celebrate`) are
 never changed nor switched to, and the same post and timings give the same changes. `fill` and
 `render` dress every talking pose she switches to; a track without `poses` (or with none) keeps

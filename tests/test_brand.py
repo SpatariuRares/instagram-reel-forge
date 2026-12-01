@@ -499,7 +499,8 @@ class LoadTest(unittest.TestCase):
         outfit = self.root / "marca/guida/base"
         outfit.mkdir(parents=True)
         for pose in ("spiega", "indica"):
-            (outfit / f"mouth-fit-{pose}.json").write_text("{}")
+            mouths = {"open": {"file": f"mouths/{pose}/open.png", "x": 1, "y": 1, "w": 2, "h": 1}}
+            (outfit / f"mouth-fit-{pose}.json").write_text(json.dumps({"mouths": mouths}))
         self.talking('["spiega", "indica"]')
         loaded = brand.load(self.folder, self.root).presenter
         self.assertEqual(dict(loaded.talking), {"base": ("spiega", "indica")})
@@ -523,6 +524,22 @@ class LoadTest(unittest.TestCase):
             f"presenter.talking.base: «spiega» has no fit file {missing}", str(error.exception)
         )
         self.assertNotIn("\n", str(error.exception))
+
+    def test_a_talking_pose_whose_fit_file_has_no_mouths_stops_the_load(self) -> None:
+        # `reelforge eyelids` run before `reelforge mouths` writes a fit file with eyelids only.
+        outfit = self.root / "marca/guida/base"
+        outfit.mkdir(parents=True)
+        fit = outfit / "mouth-fit-spiega.json"
+        self.talking('["spiega"]')
+        for content in ('{"pose": "spiega", "eyelids": {"file": "eyelids/spiega.png"}}', "no"):
+            with self.subTest(content=content):
+                fit.write_text(content)
+                with self.assertRaises(BrandError) as error:
+                    brand.load(self.folder, self.root)
+                message = str(error.exception)
+                self.assertIn(f"presenter.talking.base: «spiega» has no mouths in {fit}", message)
+                self.assertIn("reelforge mouths", message)
+                self.assertNotIn("\n", message)
 
     def test_talking_poses_are_a_table_of_lists_of_names(self) -> None:
         self.talking('"spiega"')

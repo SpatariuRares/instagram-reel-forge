@@ -95,7 +95,10 @@ settings' `[files]` may rename them (`voice.py show` prints them).
    times words (`openai-compatible`: `verbose_json` with word timestamps), each block of
    `timings.json` also gets its optional `words`, `[{"word", "start", "end"}]` in seconds of
    `voice.wav`, which the presenter track step uses to change pose on word starts; a provider
-   that cannot time words, or does not answer, leaves them out and nothing else changes.
+   that cannot time words, or does not answer, leaves them out and nothing else changes. Timing
+   the words is one more call to the provider, on the whole `voice.wav`, on by default;
+   `words = false` in the `[check]` table of the voice settings turns it off (the timings then
+   have no `words` and the presenter's pose changes are evenly spaced).
 3. **Read the transcripts** line by line: a word missing or extra, a name mangled. For each
    doubtful block: `voice.py take <post>/voices "<text>" 11 23 31`, then
    `voice.py pick <post>/voices <n> <take.mp3>` to put the good one in place.

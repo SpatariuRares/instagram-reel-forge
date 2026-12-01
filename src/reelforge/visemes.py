@@ -8,7 +8,7 @@ voice.wav:
     {"version": 1,
      "mouth": {"rate": 15, "lead": 0.03, "visemes": ["rest", "rest", "closed", "open", …]},
      "bob": {"rate": 15, "envelope": [0, 0, 0.42, 0.61, …]},
-     "poses": [[3.5, "indica"], …]}
+     "poses": [[3.5, "point"], …]}
 
 One viseme per frame of the mouth (`rate` per second, frame i shown from i/rate - lead): `rest`
 (the pose's own mouth) in silence, `closed` on short dips, `fv` on fricatives, `small` when
@@ -19,7 +19,7 @@ the blinks (blinks.py) go under `blink`, away from the scene starts and pose cha
 voice.wav, timings and post, same track, byte for byte. Each later feature of the
 track (blinks, pose changes) gets its own top-level key; `version` changes only for a format
 render can no longer read. If the audio is redone, the step is run again: render stops on a track
-older than voice.wav.
+older than voice.wav or timings.json.
 
 Derived from build-presenter.py of Talking Explainer
 (https://github.com/brewed-ops/talking-explainer), MIT License, Copyright (c) 2026 Kenneth Villar

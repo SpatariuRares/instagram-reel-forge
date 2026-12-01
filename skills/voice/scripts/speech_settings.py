@@ -79,6 +79,10 @@ class Check:
     transcription: TranscriptionAdapter = field(default_factory=OpenAICompatibleTranscription)
     # Spellings the provider may write for the same word ("start-up" for "startup").
     same: dict[str, str] = field(default_factory=dict)
+    # Whether the provider is asked once more, for the whole voice, to time its words (`words`
+    # of timings.json, for the pose changes of the presenter): `words = false` in [check] saves
+    # that call.
+    words: bool = True
 
     @property
     def provider(self) -> str:
@@ -200,7 +204,13 @@ def _check(data: dict, provider: str, file: Path) -> Check:
         transcription = adapter()
     else:
         transcription = _with_settings(adapter, section, file, f"check.{provider}")
-    return Check(transcription=transcription, same=dict(check.get("same", {})))
+    words = check.get("words", True)
+    if not isinstance(words, bool):
+        raise SettingsError(
+            f"{file}: [check] words is true or false: whether the Transcription Provider also "
+            "times the words of voice.wav"
+        )
+    return Check(transcription=transcription, same=dict(check.get("same", {})), words=words)
 
 
 def _moved(data: dict, provider: str, file: Path) -> None:

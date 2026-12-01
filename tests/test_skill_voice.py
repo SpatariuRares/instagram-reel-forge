@@ -673,7 +673,7 @@ class TranscriptionTest(Folder):
         self.assertEqual(request.get_header("Authorization"), "Bearer check-key")
         self.assertEqual(form(request)["model"], b"large-v3")
 
-    def timed(self, answers: list) -> tuple[list | None, list]:
+    def timed(self, answers: list, settings: str = SETTINGS) -> tuple[list | None, list]:
         """The word timings the provider gives for voice.wav, and the requests sent."""
         sent = []
 
@@ -684,7 +684,7 @@ class TranscriptionTest(Folder):
                 raise answer
             return Answer(answer)
 
-        found = speech_settings.load(project(self.root))
+        found = speech_settings.load(project(self.root, settings))
         audio = self.root / "voice.wav"
         audio.write_bytes(b"RIFF voice")
         with mock.patch("urllib.request.urlopen", urlopen):
@@ -717,6 +717,22 @@ class TranscriptionTest(Folder):
                 "file": b"RIFF voice",
             },
         )
+
+    def test_the_word_timings_can_be_turned_off_in_the_voice_file(self) -> None:
+        on = speech_settings.load(project(self.root)).check
+        self.assertTrue(on.words)
+        off = SETTINGS.replace(
+            "[check.openai-compatible]\n", "[check]\nwords = false\n\n[check.openai-compatible]\n"
+        )
+        words, sent = self.timed([b'{"words": []}'], off)
+        self.assertIsNone(words)
+        self.assertEqual(sent, [])
+        wrong = off.replace("words = false", 'words = "no"')
+        with self.assertRaises(SystemExit) as stop:
+            speech_settings.load(project(self.root, wrong))
+        message = str(stop.exception)
+        self.assertIn("speech-voice.toml: [check] words is true or false", message)
+        self.assertEqual(len(message.splitlines()), 1)
 
     def test_a_provider_that_cannot_time_words_gives_none(self) -> None:
         busy = urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO(b"no verbose_json"))

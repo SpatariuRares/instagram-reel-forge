@@ -110,18 +110,21 @@ def found(cf: str, content: Path, scenes: int) -> Voiceover | None:
             f"{cf}: the voiceover has {len(starts)} blocks and the reel {scenes} scenes:"
             " one script block per scene"
         )
-    return Voiceover(wav, seconds, starts, track_of(cf, folder / TRACK, wav))
+    return Voiceover(wav, seconds, starts, track_of(cf, folder / TRACK, wav, timings))
 
 
-def track_of(cf: str, file: Path, wav: Path) -> Track | None:
+def track_of(cf: str, file: Path, wav: Path, timings: Path) -> Track | None:
     """The presenter track next to voice.wav; None without it. Stops if it is older than
-    voice.wav (the audio was redone after it) or if it is not a track of this version."""
+    voice.wav or timings.json (the audio or its timings, whose words place the pose changes, were
+    redone after it) or if it is not a track of this version."""
     if not file.is_file():
         return None
-    if file.stat().st_mtime < wav.stat().st_mtime:
-        sys.exit(
-            f"{cf}: {file} is older than {wav.name}: run `reelforge presenter-track {cf}` again"
-        )
+    for source in (wav, timings):
+        if file.stat().st_mtime < source.stat().st_mtime:
+            sys.exit(
+                f"{cf}: {file} is older than {source.name}: run `reelforge presenter-track {cf}`"
+                " again"
+            )
     try:
         data = json.loads(file.read_text())
         if data["version"] != TRACK_VERSION:

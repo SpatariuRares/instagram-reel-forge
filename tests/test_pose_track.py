@@ -20,7 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
 
-from reelforge import brand, cli, compose, render
+from reelforge import brand, cli, compose, pose_track, render
 
 from .test_voiceover import EXPLAINER, write_wav
 
@@ -196,6 +196,25 @@ class PoseTrackTest(unittest.TestCase):
         # render switches her at those very times.
         self.prepare()
         self.assertEqual(self.changes(1) + self.changes(2), poses)
+
+    def test_a_stretch_without_words_still_changes_pose_every_2_to_4_seconds(self) -> None:
+        self.talking()
+        self.speak(words=True)
+        # The second block says two words, at 1.2 s and 7.1 s: six seconds without a word.
+        timings = self.voices / "timings.json"
+        blocks = json.loads(timings.read_text())
+        blocks[1]["words"] = [
+            {"word": w, "start": at, "end": at + 0.4} for w, at in (("a", 1.2), ("b", 7.1))
+        ]
+        timings.write_text(json.dumps(blocks))
+        poses = pose_track.poses("faro", self.content)
+        inside = [at for at, _ in poses if 1.0 < at < 9.0]
+        times = [1.0, *inside]
+        for before, after in pairwise(times):
+            self.assertGreaterEqual(round(after - before, 2), 2, times)
+            self.assertLessEqual(round(after - before, 2), 4, times)
+        # The word that comes after the stretch still gets its change, 0.1 s before it.
+        self.assertIn(7.0, inside)
 
     @unittest.skipUnless(HAS_NUMPY, "the presenter track step needs numpy (the outfit extra)")
     def test_without_word_timings_the_pose_changes_are_evenly_spaced(self) -> None:

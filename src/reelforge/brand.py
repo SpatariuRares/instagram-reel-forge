@@ -81,6 +81,7 @@ shape, and cover.css, its measures): without it, the covers have no art.
 
 import html
 import importlib
+import json
 import re
 import sys
 import textwrap
@@ -426,12 +427,27 @@ def _presenter(file: Path, data: dict | None, root: Path) -> Presenter | None:
                     f"{file}: presenter.talking.{outfit} is «{pose}», which is not among "
                     "presenter.poses"
                 )
-            if not found.fit_file(outfit, pose).is_file():
+            fit = found.fit_file(outfit, pose)
+            if not fit.is_file():
                 raise BrandError(
                     f"{file}: presenter.talking.{outfit}: «{pose}» has no fit file "
-                    f"{found.fit_file(outfit, pose)} (cut its mouths with `reelforge mouths`)"
+                    f"{fit} (cut its mouths with `reelforge mouths`)"
+                )
+            if not _has_mouths(fit):  # `reelforge eyelids` alone writes a fit without them
+                raise BrandError(
+                    f"{file}: presenter.talking.{outfit}: «{pose}» has no mouths in {fit} "
+                    "(cut them with `reelforge mouths`)"
                 )
     return found
+
+
+def _has_mouths(fit: Path) -> bool:
+    """Whether the fit file of a talking pose has its mouth patches (a non-empty `mouths`)."""
+    try:
+        mouths = json.loads(fit.read_text()).get("mouths")
+    except OSError, ValueError, AttributeError:
+        return False
+    return isinstance(mouths, dict) and bool(mouths)
 
 
 @cache

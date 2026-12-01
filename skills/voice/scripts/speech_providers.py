@@ -371,9 +371,10 @@ def transcribe(voice: Voice, audio: Path, timeout: int = 900) -> str:
 def timed_words(voice: Voice, audio: Path, timeout: int = 900) -> list[dict] | None:
     """The words of the whole voice with their start and end in seconds, as the Transcription
     Provider times them (`verbose_json` with word timestamps for openai-compatible); None if it
-    cannot, does not answer or has no url: the timings are then written without words."""
+    cannot, does not answer, has no url or `words = false` in [check] turns the call off: the
+    timings are then written without words."""
     adapter = voice.check.transcription
-    if not adapter.url:
+    if not adapter.url or not voice.check.words:
         return None
     try:
         req = adapter.words_request(audio, voice.language, _key(adapter, voice.root, Unavailable))
