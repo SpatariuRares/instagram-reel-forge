@@ -117,13 +117,19 @@ with each role on one of the poses. Run `reelforge info --json`: `brand.presente
 An approved sheet already in the outfit folder (the status says `the sheet foglio.* is there`) is
 cut, never drawn again.
 
-## 5. The next steps
+## 5. Steps `expressions` and `guide`
 
-The steps `expressions`, `guide`, `talking` and `voice` are reported by the status script. Until
-their sections are in this skill, say which of them is next and what it needs (the reason of the
-status), and stop.
+Not written yet: say the step is next and what it needs (the reason of the status), and stop.
 
-## 6. Finish
+## 6. Step `talking`
+
+Not written yet: say the step is next and what it needs (the reason of the status), and stop.
+
+## 7. Step `voice`
+
+Not written yet: say the step is next and what it needs (the reason of the status), and stop.
+
+## 8. Finish
 
 When the status is `complete`, or the owner stops, run `reelforge info --json` and show that the
 Brand pack loads with the presenter (`brand.presenter` true), then the status lines: what is done
