@@ -280,6 +280,18 @@ class TranscriptionAdapter(Adapter):
     def text(self, answer: bytes) -> str:
         """What the provider heard, as plain text, from its answer."""
 
+    def words_request(
+        self, audio: Path, language: str, key: str | None
+    ) -> urllib.request.Request | None:
+        """The request for the word timings of the whole voice; None if the provider cannot time
+        words (the default)."""
+        return None
+
+    def words(self, answer: bytes) -> list[dict] | None:
+        """The timed words of its answer, each {"word", "start", "end"} in seconds; None if the
+        answer has none."""
+        return None
+
 
 @dataclass(frozen=True, kw_only=True)
 class OpenAICompatibleTranscription(TranscriptionAdapter):
@@ -306,6 +318,38 @@ class OpenAICompatibleTranscription(TranscriptionAdapter):
     def text(self, answer: bytes) -> str:
         return json.loads(answer).get("text", "").strip()
 
+    def words_request(
+        self, audio: Path, language: str, key: str | None
+    ) -> urllib.request.Request | None:
+        """The same form asking for `verbose_json` with word timestamps."""
+        headers = {}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        fields = {
+            "model": self.model,
+            "language": language,
+            "response_format": "verbose_json",
+            "timestamp_granularities[]": "word",
+        }
+        body, headers["Content-Type"] = _multipart(fields, audio)
+        return urllib.request.Request(
+            self.url.rstrip("/") + self.endpoint, data=body, method="POST", headers=headers
+        )
+
+    def words(self, answer: bytes) -> list[dict] | None:
+        try:
+            words = json.loads(answer)["words"]
+            return [
+                {
+                    "word": str(w["word"]).strip(),
+                    "start": round(float(w["start"]), 3),
+                    "end": round(float(w["end"]), 3),
+                }
+                for w in words
+            ] or None
+        except ValueError, KeyError, TypeError:
+            return None
+
 
 # The adapter of each Transcription Provider, by its name: `[check.<name>]` in the voice file.
 TRANSCRIPTION_ADAPTERS = {adapter.name: adapter for adapter in (OpenAICompatibleTranscription,)}
@@ -322,3 +366,19 @@ def transcribe(voice: Voice, audio: Path, timeout: int = 900) -> str:
     except Failed as failed:
         raise Unavailable(f"{adapter.where}: {failed}") from None
     return adapter.text(answer)
+
+
+def timed_words(voice: Voice, audio: Path, timeout: int = 900) -> list[dict] | None:
+    """The words of the whole voice with their start and end in seconds, as the Transcription
+    Provider times them (`verbose_json` with word timestamps for openai-compatible); None if it
+    cannot, does not answer or has no url: the timings are then written without words."""
+    adapter = voice.check.transcription
+    if not adapter.url:
+        return None
+    try:
+        req = adapter.words_request(audio, voice.language, _key(adapter, voice.root, Unavailable))
+        if req is None:
+            return None
+        return adapter.words(_answer(req, timeout))
+    except Unavailable, Failed:
+        return None

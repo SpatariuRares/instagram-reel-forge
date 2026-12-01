@@ -601,6 +601,18 @@ she blinks at the track's times that fall in the scene. Redo the step whenever t
 my-post: /home/me/content/my-post/voices/presenter-track.json is older than voice.wav: run `reelforge presenter-track my-post` again
 ```
 
+The same step writes the **pose changes** (`"poses": [[time, pose], …]` in the track): inside each
+voiced scene whose presenter is in a talking pose, she switches to another talking pose of the
+post's outfit every 2 to 4 seconds, about 0.1 s before the start of a word, with a small pop. The
+words come from the optional **word timings** of `timings.json`, a `words` list in each block
+(`[{"word": "luce", "start": 3.6, "end": 3.9}, …]`, in seconds of `voice.wav`), which the `voice`
+skill writes when the Transcription Provider times words (`openai-compatible` with `verbose_json`
+and word timestamps); without them the changes are evenly spaced, about every 3 seconds. A file
+without `words` keeps working as before. The cover and closing poses (`greet`, `celebrate`) are
+never changed nor switched to, and the same post and timings give the same changes. `fill` and
+`render` dress every talking pose she switches to; a track without `poses` (or with none) keeps
+her in the pose of the slide.
+
 The fallback rule: a brand pack without a presenter, a presenter without talking poses, a post
 without a Voiceover and a voiced post without a track all render exactly as before, with a still
 pose. Only the reel moves; carousels and images never read the track.
@@ -950,8 +962,9 @@ Bundled third-party assets retain their own terms: the example fonts use the
 ([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)). No audio files are bundled.
 
 Third-party code: the mouth fit (`src/reelforge/mouths.py`), the eyelid fit
-(`src/reelforge/eyelids.py`), the presenter track (`src/reelforge/visemes.py`) and its blinks
-(`src/reelforge/blinks.py`) derive their algorithms from `mouth-fit.py`, `blink-fit.py` and
-`build-presenter.py` of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
+(`src/reelforge/eyelids.py`), the presenter track (`src/reelforge/visemes.py`), its blinks
+(`src/reelforge/blinks.py`) and its pose changes (`src/reelforge/pose_track.py`,
+`formats/reel/hyperframes/poses.js`) derive their algorithms from `mouth-fit.py`, `blink-fit.py`,
+`build-presenter.py` and `presenter-track.json` / `set-presenter.py` of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
 MIT License, Copyright (c) 2026 Kenneth Villar ([license text](docs/licenses/talking-explainer.txt)).
 The modules derived from it carry this attribution in their header.

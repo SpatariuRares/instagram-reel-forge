@@ -92,6 +92,8 @@ def prepare(
                     )
                 )
             )
+            if format == REEL:
+                poses += switched(presenter, post, spoken)
             if poses:
                 dress(project, presenter, post.get("outfit", presenter.base_outfit), poses)
         if "images" in post:
@@ -118,6 +120,15 @@ def prepare(
                 )
             project_renderer.reel(project, post, plan)
         print(project)
+
+
+def switched(presenter: brand.Presenter, post: dict, spoken: voiceover.Voiceover | None) -> tuple:
+    """The talking poses of the post's outfit the pose track of the Voiceover switches to, which
+    the reel must dress too (pose_track.py)."""
+    if spoken is None or spoken.track is None:
+        return ()
+    talking = presenter.talking.get(post.get("outfit", presenter.base_outfit), ())
+    return tuple(dict.fromkeys(pose for _, pose in spoken.track.poses if pose in talking))
 
 
 def examples_of(model: Model) -> Path:

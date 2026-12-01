@@ -7,14 +7,16 @@ voice.wav:
     presenter-track.json
     {"version": 1,
      "mouth": {"rate": 15, "lead": 0.03, "visemes": ["rest", "rest", "closed", "open", …]},
-     "bob": {"rate": 15, "envelope": [0, 0, 0.42, 0.61, …]}}
+     "bob": {"rate": 15, "envelope": [0, 0, 0.42, 0.61, …]},
+     "poses": [[3.5, "indica"], …]}
 
 One viseme per frame of the mouth (`rate` per second, frame i shown from i/rate - lead): `rest`
 (the pose's own mouth) in silence, `closed` on short dips, `fv` on fricatives, `small` when
 quiet, `round` / `open` / `wide` when louder, by the brightness of the voice (spectral centroid),
 so it works in any language. The bob envelope, one level from 0 to 1 per frame at i/rate, is the
-talking bob of the presenter. The blinks (blinks.py) go under `blink`. Same voice.wav and post,
-same track, byte for byte. Each later feature of the
+talking bob of the presenter. `poses` are the pose changes inside the scenes (pose_track.py);
+the blinks (blinks.py) go under `blink`, away from the scene starts. Same
+voice.wav, timings and post, same track, byte for byte. Each later feature of the
 track (blinks, pose changes) gets its own top-level key; `version` changes only for a format
 render can no longer read. If the audio is redone, the step is run again: render stops on a track
 older than voice.wav.
@@ -31,7 +33,7 @@ import sys
 import wave
 from pathlib import Path
 
-from . import blinks
+from . import blinks, pose_track
 from .paths import post_folder
 from .voiceover import FOLDER, TRACK, TRACK_VERSION, file_names, starts_of
 
@@ -62,6 +64,7 @@ def presenter_track(cf: str, content: Path) -> Path:
         sys.exit(f"{cf}: no {wav}, the presenter track needs the Voiceover (the `voice` skill)")
     x = samples(wav)
     track = analysed(x)
+    track["poses"] = pose_track.poses(cf, content)
     track[blinks.KEY] = blinked(cf, folder, len(x) / SAMPLE_RATE)
     target = folder / TRACK
     target.write_text(json.dumps(track, separators=(",", ":")) + "\n")
