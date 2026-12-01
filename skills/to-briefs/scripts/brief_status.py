@@ -15,17 +15,16 @@ import re
 import sys
 from pathlib import Path
 
-from frontier import STATUSES, read_header
+from frontier import STATUSES, parse_header
 
 STATUS_LINE = re.compile(r'^(\s*status\s*=\s*)"[^"]*"(.*)$')
 
 
 def set_status(path: Path, status: str) -> tuple[str, str]:
     """Rewrite the header's status line; (id, old status). ValueError with the problem."""
-    header = read_header(path)
     text = path.read_text(encoding="utf-8")
+    header, end = parse_header(text)
     lines = text.splitlines(keepends=True)
-    end = next(n for n in range(1, len(lines)) if lines[n].strip() == "+++")
     for n in range(1, end):
         match = STATUS_LINE.match(lines[n].rstrip("\r\n"))
         if match:

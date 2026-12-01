@@ -834,8 +834,9 @@ and `reel-critic`), `images`, `voice`, `viral` (the swipe file), `analyze` (the 
 `plan-posts` (a batch of posts at once: candidates to pick from, then one Batch plan in
 `<renders>/plans/` with the posts chosen, the shared resources and the candidates discarded) and
 `to-briefs` (one Post brief per post of a Batch plan, or of a batch agreed in the conversation, and
-one per shared resource, with `scripts/frontier.py` to list which briefs are ready, blocked or
-done).
+one per shared resource, with `scripts/frontier.py` to list which briefs of the renders folder, or
+of one Batch plan, are ready, blocked or done, and `scripts/brief_status.py` to set a brief's
+status).
 
 The plugin calls the `reelforge` on PATH. After a Write or Edit of a post's `copy.json` or
 `facts.json`, the hook finds the project's `reelforge.toml` walking up from the edited file (or,

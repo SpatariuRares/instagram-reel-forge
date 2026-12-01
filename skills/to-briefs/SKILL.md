@@ -124,19 +124,34 @@ this file, from the project, on the folder that holds the briefs. It needs a Pyt
 
 ```sh
 uv run --no-project --python '>=3.11' python ${CLAUDE_SKILL_DIR}/scripts/frontier.py <renders or examples folder> [--json]
+uv run --no-project --python '>=3.11' python ${CLAUDE_SKILL_DIR}/scripts/frontier.py <renders/plans/<date>.md> [--json]
 ```
 
 (`python3 …/frontier.py …` works as well when `python3` is 3.11 or later.)
 
+Given a folder, it lists every brief in it. Given a Batch plan under `<renders>/plans/` (or
+`<examples>/plans/`), it reads the briefs of that folder and lists only those whose `plan` names
+that plan, the view of one batch; briefs of other batches still block and free them, and the
+problems of every brief are still printed.
+
 It lists each brief as `ready` (all its blockers done, itself not done), `blocked` (with the ids
 still blocking it), `in progress` or `done`, and prints one line per problem of a header, naming
-the brief and the field (a missing required field, an unknown kind or status, a `blocked_by` that
-names no brief, a cycle). Exit code 0 without problems, 1 with problems, 2 when the folder does
-not exist. `--json` gives
+the brief (its folder) and the field (a missing required field, an unknown kind or status, an `id`
+that is not the folder name or that two briefs share, a `blocked_by` that names no brief, a
+cycle). A brief whose header cannot be read is one problem; the briefs it blocks stay blocked by
+it. Exit code 0 without problems, 1 with problems, 2 when the folder or plan does not exist.
+`--json` gives
 `{"briefs": [{"id", "kind", "status", "state", "waiting_on", "path"}], "problems": [{"brief",
 "field", "message"}]}`, with `state` one of `ready`, `blocked`, `in-progress`, `done`.
 
 Fix every problem it reports in the briefs you wrote, then show the owner the frontier and say
 which ready post they can start with `/prepare-post <id>`, one session per post. A resource is
-made by hand or by the skill that makes it (`images` for an outfit sheet), which then sets its
-status to `done`.
+made by hand or by the skill that makes it (`images` for an outfit sheet). Once the owner has it,
+set the resource brief to `done` with the status script next to this file (it changes only the
+`status` line of the header), then run the frontier again to show the posts it freed:
+
+```sh
+uv run --no-project --python '>=3.11' python ${CLAUDE_SKILL_DIR}/scripts/brief_status.py <renders>/<id>/brief.md done
+```
+
+It prints `<id>: <old> -> <new>`; it also takes `ready` and `in-progress`.

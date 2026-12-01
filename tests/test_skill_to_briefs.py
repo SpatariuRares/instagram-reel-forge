@@ -40,14 +40,14 @@ class FrontierTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.renders = Path(tmp.name)
 
-    def brief(self, id: str, raw: str | None = None, **fields: object) -> None:
-        """Write `<renders>/<id>/brief.md`: a post brief with sane defaults, or `raw` text.
-        A field given as None is left out of the header."""
-        folder = self.renders / id
+    def brief(self, name: str, raw: str | None = None, **fields: object) -> None:
+        """Write `<renders>/<name>/brief.md`: a post brief with id `name` and sane defaults, or
+        `raw` text. A field given as None is left out of the header."""
+        folder = self.renders / name
         folder.mkdir(parents=True, exist_ok=True)
         if raw is None:
             values: dict[str, object] = {
-                "id": id,
+                "id": name,
                 "kind": "post",
                 "type": "explainer",
                 "formats": ["reel"],
@@ -240,7 +240,7 @@ class FrontierTest(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = frontier.main([str(self.renders / "nowhere")])
         self.assertEqual(code, 2)
-        self.assertEqual(out.getvalue(), f"{self.renders / 'nowhere'}: no such folder\n")
+        self.assertEqual(out.getvalue(), f"{self.renders / 'nowhere'}: no such folder or plan\n")
 
     def test_the_skill_runs_it_as_a_script(self) -> None:
         self.brief("rent-or-buy", blocked_by=["ghost"])
@@ -265,6 +265,95 @@ class FrontierTest(unittest.TestCase):
                 "in progress  a-post",
                 "done         b-post",
                 "blocked      c-post  by a-post",
+            ],
+        )
+
+    def plan(self, name: str = "2026-12-01.md") -> Path:
+        """Write `<renders>/plans/<name>`, a Batch plan, and return its path."""
+        path = self.renders / "plans" / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("# Batch plan\n")
+        return path
+
+    def run_on(self, target: Path, *args: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = frontier.main([str(target), *args])
+        return code, out.getvalue()
+
+    def test_a_batch_plan_lists_only_the_briefs_that_name_it(self) -> None:
+        plan = self.plan("2026-12-01.md")
+        self.plan("2026-11-01.md")
+        self.brief("winter-outfit", kind="resource", type=None, formats=None)
+        self.brief("rent-or-buy", blocked_by=["winter-outfit"])
+        self.brief("old-post", plan="plans/2026-11-01.md", status="done")
+        self.brief("loose-post", plan=None)
+        code, out = self.run_on(plan)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "blocked      rent-or-buy  by winter-outfit",
+                "ready        winter-outfit  (resource)",
+            ],
+        )
+
+    def test_a_batch_plan_gives_json_too(self) -> None:
+        plan = self.plan()
+        self.brief("rent-or-buy")
+        self.brief("old-post", plan="plans/2026-11-01.md")
+        code, out = self.run_on(plan, "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual([b["id"] for b in json.loads(out)["briefs"]], ["rent-or-buy"])
+
+    def test_a_brief_of_another_plan_still_blocks_and_frees(self) -> None:
+        plan = self.plan()
+        self.brief(
+            "winter-outfit",
+            kind="resource",
+            type=None,
+            formats=None,
+            plan="plans/2026-11-01.md",
+            status="done",
+        )
+        self.brief("rent-or-buy", blocked_by=["winter-outfit"])
+        self.assertEqual(self.run_on(plan), (0, "ready        rent-or-buy\n"))
+
+    def test_a_batch_plan_without_briefs_says_so(self) -> None:
+        plan = self.plan()
+        self.brief("old-post", plan="plans/2026-11-01.md")
+        self.assertEqual(self.run_on(plan), (0, f"no briefs in {plan}\n"))
+
+    def test_a_missing_plan_file_is_reported_in_one_line(self) -> None:
+        missing = self.renders / "plans" / "nope.md"
+        self.assertEqual(self.run_on(missing), (2, f"{missing}: no such folder or plan\n"))
+
+    def test_a_brief_blocked_by_a_broken_brief_reports_only_the_broken_one(self) -> None:
+        self.brief("winter-outfit", raw="## Angle\n\nNo header.\n")
+        self.brief("rent-or-buy", blocked_by=["winter-outfit"])
+        self.assert_problem("winter-outfit: header: no +++ header", "winter-outfit", "header")
+        code, out = self.run_script()
+        self.assertIn("blocked      rent-or-buy  by winter-outfit", out.splitlines())
+
+    def test_an_id_that_differs_from_its_folder_is_a_problem(self) -> None:
+        self.brief("rent-or-buy", id="rent-or-buy-2")
+        self.assert_problem(
+            'rent-or-buy: id: "rent-or-buy-2" differs from the folder name',
+            "rent-or-buy",
+            "id",
+        )
+
+    def test_two_briefs_with_the_same_id_are_a_problem(self) -> None:
+        self.brief("a-copy", id="rent-or-buy")
+        self.brief("rent-or-buy")
+        code, out = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            out.splitlines(),
+            [
+                'a-copy: id: "rent-or-buy" differs from the folder name',
+                'a-copy: id: "rent-or-buy" is also the id of rent-or-buy',
+                'rent-or-buy: id: "rent-or-buy" is also the id of a-copy',
             ],
         )
 
