@@ -27,6 +27,7 @@ SKILLS = (
     "analyze",
     "init",
     "to-briefs",
+    "plan-posts",
 )
 
 
@@ -147,6 +148,47 @@ class KnowledgeKeysTest(unittest.TestCase):
         for key in KNOWLEDGE:
             with self.subTest(key=key):
                 self.assertIn(f"`{key}`", skill)
+
+
+class PlanPostsTest(unittest.TestCase):
+    """The plan-posts skill writes one Batch plan that `to-briefs` reads (#88)."""
+
+    def skill(self, name: str) -> tuple[dict[str, str], str]:
+        text = (ROOT / "skills" / name / "SKILL.md").read_text()
+        front, _, body = text.removeprefix("---\n").partition("\n---\n")
+        return dict(line.split(": ", 1) for line in front.splitlines()), body
+
+    def test_valid_frontmatter(self) -> None:
+        fields, _ = self.skill("plan-posts")
+        self.assertEqual(fields["name"], "plan-posts")
+        self.assertTrue(fields["description"])
+        self.assertTrue(fields["argument-hint"])
+
+    def test_plan_posts_starts_like_prepare_post_and_writes_the_three_sections(self) -> None:
+        _, body = self.skill("plan-posts")
+        for term in (
+            "reelforge info --json",
+            "show its one line and stop",
+            "`plans/`",
+            "## Chosen",
+            "## Shared resources",
+            "## Discarded",
+            "Write no brief",
+        ):
+            with self.subTest(term=term):
+                self.assertIn(term, body)
+
+    def test_to_briefs_reads_a_batch_plan_and_points_back_to_it(self) -> None:
+        _, body = self.skill("to-briefs")
+        self.assertIn("Batch plan", body)
+        self.assertRegex(body, r'plan = "plans/')
+
+    def test_the_readme_and_glossary_name_the_batch_flow(self) -> None:
+        readme = (ROOT / "README.md").read_text()
+        for name in ("`plan-posts`", "`to-briefs`"):
+            with self.subTest(name=name):
+                self.assertIn(name, readme)
+        self.assertIn("**Batch plan**:", (ROOT / "GLOSSARY.md").read_text())
 
 
 class AnalyzeSkillTest(unittest.TestCase):
