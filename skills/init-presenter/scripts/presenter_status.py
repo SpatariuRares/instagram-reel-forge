@@ -7,6 +7,7 @@ It checks the steps in the order the skill runs them:
                   base_outfit and poses
     base-outfit   the base outfit folder holds one PNG per pose
     expressions   [presenter] declares expressions and the base outfit folder holds their PNGs
+                  (an approved sheet not cut yet, espressioni-<n>.*, is named)
     guide         presenter_guide is declared and exists
     talking       [presenter.talking] names talking poses, each with a fit file
                   (mouth-fit-<pose>.json) holding its mouths and its eyelids
@@ -38,6 +39,8 @@ DEFAULT_SPEECH = "elevenlabs"
 MOUTH_FIT = "mouth-fit-{pose}.json"
 # The name the approved outfit sheet keeps in its folder (`reelforge outfit`).
 POSE_SHEET = "foglio"
+# The name each approved expression sheet keeps there (`reelforge expressions`), with its number.
+EXPRESSION_SHEET = "espressioni-{number}"
 
 
 class Unreadable(Exception):
@@ -144,11 +147,14 @@ def expressions(data: dict, outfit: Path) -> dict:
     for number, sheet in enumerate(sheets, 1):
         missing = missing_pngs(outfit, sheet)
         if missing:
-            return result(
-                "expressions",
-                "missing",
-                f"sheet {number}: no PNG for {', '.join(missing)} in the base outfit folder",
-            )
+            reason = f"sheet {number}: no PNG for {', '.join(missing)} in the base outfit folder"
+            kept = EXPRESSION_SHEET.format(number=number)
+            found = sorted(outfit.glob(f"{kept}.*")) if outfit.is_dir() else []
+            if found:
+                reason += (
+                    f" (the sheet {found[0].name} is there: cut it with `reelforge expressions`)"
+                )
+            return result("expressions", "missing", reason)
     return result("expressions", "done")
 
 
