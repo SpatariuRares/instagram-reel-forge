@@ -170,7 +170,61 @@ yet (a new outfit, a new expression sheet), and write them only on the owner's y
 
 ## 6. Step `talking`
 
-Not written yet: say the step is next and what it needs (the reason of the status), and stop.
+The talking poses get mouths for the lip sync (`reelforge mouths`, from a 4×2 mouth sheet) and
+blinks (`reelforge eyelids`, from a 2×1 eyelid sheet). A pose named in `[presenter.talking]`
+without its fit file, or with no mouths in it, stops every command, so `[presenter.talking]` is
+written **last**, with only the poses that got their mouths.
+
+1. **The extra.** Before any sheet is drawn, check that the extra `outfit` (numpy, Pillow) is
+   installed: run `reelforge mouths <brand.file> <base outfit> <a pose of presenter.poses>`. It
+   reads nothing yet and writes nothing: `…: not an image` means the extra is there;
+   `No module named 'numpy'` (or `'PIL'`) means it is missing. Then give the install line,
+   `uv tool install --force "instagram-reel-forge[outfit] @ git+https://github.com/SpatariuRares/instagram-reel-forge@<plugin version>"`,
+   and stop here until it is installed: nothing is drawn without it.
+2. **The poses.** Ask which **4-5 poses of the base outfit** she speaks in (offer `explain`,
+   `present`, `point`, `hello` or their names in `presenter.poses`). The poses already in
+   `[presenter.talking]`, and those with a `mouth-fit-<pose>.json` in the base outfit folder, are
+   kept and offered as chosen.
+3. **The prompts.** For each chosen pose, write into `presenter_prompts`, under a heading
+   "Talking pose <pose>", the two sheet prompts of the engine's guidance (README, "Prompt guidance
+   for the Image Provider"), in English, with the look of `presenter_character`:
+   - mouth sheet: "A 4×2 grid of the same character's head, front-facing, identical size and
+     position in every cell, wide white gutters, pure white #FFFFFF background, no text, no
+     shadows. Draw the head exactly as in the attached pose. Cell 1: the neutral face of the
+     pose. Cells 2-7 keep the neutral face and change ONLY the mouth: 2 closed (M, B, P), 3
+     slightly open, 4 open (A), 5 wide with the teeth (E), 6 round (O, U), 7 top teeth on the
+     lower lip (F, V). Cell 8 empty."
+   - eyelid sheet: "A 2×1 grid of the same character's head, front-facing, identical size and
+     position in both cells, wide white gutters, pure white #FFFFFF background, no text, no
+     shadows. Draw the head exactly as in the attached pose. Cell 1: the neutral face of the
+     pose, eyes open. Cell 2: the same face with ONLY the eyes closed, relaxed, nothing else
+     changed."
+
+   A section already there is kept; the headings also tell the next session which poses were
+   chosen.
+4. **Draw.** Two sheets per pose. Before each one, say that it uses Image Provider credits and
+   wait for the yes; at most three images in parallel, as the `images` skill says. Copy the prompt
+   into a file in the session's scratch folder and run
+   `reelforge image sheets mouths-<pose> <prompt.txt> <presenter folder>/<base outfit>/<pose>.png`
+   (and `eyelids-<pose>` for the eyelid sheet): the pose PNG is the reference, and the command
+   prints the draft it wrote in `<presenter folder>/bozze/fogli/`.
+5. **Fit.** For each pose, `reelforge mouths <mouth sheet> <base outfit> <pose>`, then
+   `reelforge eyelids <eyelid sheet> <base outfit> <pose>`. Each writes into the fit file
+   `mouth-fit-<pose>.json` and keeps what the other wrote; the sheets stay in the outfit folder as
+   `mouth-sheet-<pose>.*` and `eyelid-sheet-<pose>.*`. If one stops (an empty cell, a neutral
+   head it cannot find on the pose), show its one line and ask whether to **redraw** that sheet
+   (say what you change in its prompt in `presenter_prompts`, and that it uses credits again) or
+   **drop** the pose; the other poses go on either way.
+6. **`[presenter.talking]`.** Write `<base outfit> = [<pose>, …]` with only the poses whose fit
+   file has mouths, in the order chosen, keeping the poses of other outfits already there. Run
+   `reelforge info --json`: it must load the Brand pack (on a failure, its one line names the pose
+   to take out). A pose with mouths but no eyelids loads and talks without blinking; the status
+   keeps the step missing until its eyelid sheet is fitted.
+
+What exists is kept: a pose whose fit file already has mouths and eyelids is skipped; a
+`mouth-sheet-<pose>.*` or `eyelid-sheet-<pose>.*` already in the outfit folder is fitted again with
+its command, never drawn again. A pose is redrawn only when the owner asks to redo it, and then
+only the sheet they name.
 
 ## 7. Step `voice`
 
