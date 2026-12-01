@@ -1,18 +1,19 @@
 ---
 name: to-briefs
-description: Turn a batch of posts decided in the conversation into one Post brief per post and one per shared resource (a new outfit sheet, a meme template), each with its decisions, its acceptance criteria and what blocks it, so that each post can then be prepared on its own with `prepare-post`. Also answers which briefs are ready, which are blocked and by what, and which are done. Use when the owner has agreed several posts to make and wants them written down, or asks where the batch stands.
-argument-hint: "[status] [--example]"
+description: Turn a batch of posts (a Batch plan written by `plan-posts`, or one decided in the conversation) into one Post brief per post and one per shared resource (a new outfit sheet, a meme template), each with its decisions, its acceptance criteria and what blocks it, so that each post can then be prepared on its own with `prepare-post`. Also answers which briefs are ready, which are blocked and by what, and which are done. Use when the owner has agreed several posts to make and wants them written down, or asks where the batch stands.
+argument-hint: "[batch plan path | status] [--example]"
 ---
 
 # To briefs
 
-Request: `$ARGUMENTS`. With `status` (or a question such as "what is ready?"), only report the
-frontier (section 4) and stop.
+Request: `$ARGUMENTS`. With the path of a Batch plan (or when the newest plan in `<renders>/plans/`
+is the batch the owner means), the plan is the input (section 1). With `status` (or a question such
+as "what is ready?"), only report the frontier (section 4) and stop.
 
 This skill records decisions; it does not make new ones. Everything a brief holds was agreed with
-the owner in this conversation: if something a brief needs was never decided (the hook of a post,
-its formats), ask, do not invent it. Talk to the owner in their language; write every text that
-will reach the post (angle, hook) in the content language of the page.
+the owner, in the Batch plan or in this conversation: if something a brief needs was never decided
+(the hook of a post, its formats), ask, do not invent it. Talk to the owner in their language;
+write every text that will reach the post (angle, hook) in the content language of the page.
 
 ## 0. The project
 
@@ -26,14 +27,22 @@ The briefs live in the work folder of each post, next to `plan.md` and `critique
 test) the folder is `<examples>/<id>/brief.md` instead, and every later command takes
 `--example`.
 
-## 1. The batch from the conversation
+## 1. The batch
 
-Collect from the conversation the posts agreed: for each, its id, post type (a key of
-`post_types`), formats (from `page.formats`), angle, hook, the facts to use (with their sources)
-and the model (the post type's model, or another one agreed). Then the shared resources: anything
-two or more posts need that must be made once and first, such as a new presenter outfit sheet
-(made with the `images` skill) or a meme template. Each resource is its own brief, of kind
-`resource`, and blocks the posts that need it. Posts never block each other.
+**From a Batch plan** (written by the `plan-posts` skill under `<renders>/plans/`, or
+`<examples>/plans/` for a test batch): read it instead of the conversation. Each subsection of
+**Chosen** is a post brief (its id, type, formats, angle, hook, facts and model, and the resources
+under "Needs" become its `blocked_by`); each subsection of **Shared resources** is a resource
+brief; **Discarded** is not written. Every brief then has `plan` set to the plan's path relative to
+the folder that holds the briefs (`"plans/2026-12-01.md"`). Check the ids again, as below: a post
+may have been made since the plan was written. Anything the plan leaves open, ask.
+
+**From the conversation**, when there is no plan: collect the posts agreed: for each, its id, post
+type (a key of `post_types`), formats (from `page.formats`), angle, hook, the facts to use (with
+their sources) and the model (the post type's model, or another one agreed). Then the shared
+resources: anything two or more posts need that must be made once and first, such as a new
+presenter outfit sheet (made with the `images` skill) or a meme template. Each resource is its own
+brief, of kind `resource`, and blocks the posts that need it. Posts never block each other.
 
 Ids are short kebab-case names. **An id must not collide with any existing post in any state**:
 look for `<id>/` in the folder of every state (`states.<state>.path`), in `folders.examples` and in
@@ -69,7 +78,7 @@ type = "explainer"
 formats = ["reel", "carousel"]
 blocked_by = ["winter-outfit"]
 status = "ready"
-plan = ""
+plan = "plans/2026-12-01.md"
 +++
 
 ## Angle
@@ -100,9 +109,10 @@ explainer
 
 Header fields: `id` (the folder name), `kind` (`post` or `resource`), `type` and `formats` (posts
 only), `blocked_by` (ids of other briefs, `[]` for none), `status` (`ready`, `in-progress` or
-`done`; a new brief is `ready`) and `plan` (the Batch plan the brief came from; `""` when it came
-from the conversation). A resource brief has the same header without `type` and `formats`, and a
-body with what to make, its acceptance criteria and the log.
+`done`; a new brief is `ready`) and `plan` (the Batch plan the brief came from, relative to the
+folder of the briefs, such as `"plans/2026-12-01.md"`; `""` when it came from the conversation). A
+resource brief has the same header without `type` and `formats`, and a body with what to make, its
+acceptance criteria and the log.
 
 Never overwrite an existing `brief.md`: if one is there, show it and ask.
 

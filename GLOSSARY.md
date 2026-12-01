@@ -35,6 +35,14 @@ cover timing and creative choices, so an external publishing app can consume ren
 importing Engine code.
 _Avoid_: queue manifest, bundle
 
+**Batch plan**:
+The overview of a batch of posts agreed with the owner, written by the `plan-posts` skill as one
+Markdown file per batch, `plans/<date>.md` in the renders folder, with three sections: the posts
+chosen (id, post type, formats, angle, hook, facts, model), the shared resources they need, and
+the candidates discarded with the reason. It records decisions and holds no brief; `to-briefs`
+turns it into one **Post brief** per post and per shared resource, each pointing back to it.
+_Avoid_: batch spec, content calendar, schedule
+
 **Post brief**:
 The decisions already made for one post of a batch, written by the `to-briefs` skill as
 `brief.md` in the post's work folder in the renders folder: a TOML header between `+++` lines
