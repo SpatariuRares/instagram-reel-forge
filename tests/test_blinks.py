@@ -113,8 +113,8 @@ class BlinkTest(unittest.TestCase):
         blink = scenes[1].presenter.blink
         self.assertEqual(blink.times, ((3.0, "spiega"), (5.0, "spiega")))
         self.assertEqual(blink.duration, DURATION)
-        [eyelids] = blink.eyelids
-        self.assertEqual(eyelids.pose, "spiega")
+        [(pose, eyelids)] = blink.eyelids
+        self.assertEqual(pose, "spiega")
         self.assertEqual(eyelids.src, "assets/presenter/eyelids/spiega.png")
         self.assertEqual((eyelids.x, eyelids.y), (1, 0))
         # The HyperFrames project: the eyelid patch over the pose and the blinks in its data.
@@ -217,7 +217,7 @@ class PoseBlinkTest(unittest.TestCase):
         scenes = self.plans[-1].scenes
         blink = scenes[1].presenter.blink
         self.assertEqual(blink.times, ((2.0, "spiega"), (7.0, "pensa")))
-        self.assertEqual([eyelids.pose for eyelids in blink.eyelids], ["spiega", "pensa"])
+        self.assertEqual([pose for pose, _ in blink.eyelids], ["spiega", "pensa"])
         self.assertIsNone(scenes[2].presenter.blink)
         # The page: an eyelid layer in the pose she starts in and in the pose she switches to,
         # none in indica; the blinks with the pose each one shows.

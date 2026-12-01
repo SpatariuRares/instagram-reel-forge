@@ -40,9 +40,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .outfit import INK, grown, required
+from .presenter import VISEMES
 
-# The visemes of the lip sync with a patch, in the order of the sheet after the neutral head.
-VISEMES = ("closed", "small", "open", "wide", "round", "fv")
+# The cells of the sheet: the neutral head, then the visemes of the lip sync with a patch.
 CELLS = ("neutral", *VISEMES)
 COLUMNS, ROWS = 4, 2
 # The sheet kept in the outfit folder, beside the fit file (presenter.SHEETS leaves both out).

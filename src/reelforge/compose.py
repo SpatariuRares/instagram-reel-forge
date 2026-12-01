@@ -11,7 +11,7 @@ from reelforge.blocks import CATALOG, Sound
 from . import blinks, brand
 from .blinks import Blink
 from .models import model_of
-from .presenter import Mouth, Talking, fixed_poses, talking
+from .presenter import Talking, fixed_poses, outfit_of, talking
 from .rules import WIPE
 from .voiceover import ASSET, Track, Voiceover
 
@@ -89,16 +89,14 @@ def carousel_plan(slides: list[dict]) -> CarouselPlan:
 
 
 @dataclass(frozen=True)
-class PresenterTrack:
-    """The lip sync of the talking presenter of a scene: her pose, its size in pixels and its
-    mouth patches (where they go on the pose as it is on disk); the visemes as changes, each
-    (time in the reel, viseme), the first at the start of the scene, `rest` showing the pose's
-    own mouth; the talking bob, one (time in the reel, level from 0 to 1) per frame of
-    `bob_frame` seconds. Times in hundredths of a second."""
+class TalkingScene:
+    """The talking presenter of one scene, resolved from the presenter track: her talking pose
+    (its size in pixels and its mouth patches, where they go on the pose as it is on disk); the
+    visemes as changes, each (time in the reel, viseme), the first at the start of the scene,
+    `rest` showing the pose's own mouth; the talking bob, one (time in the reel, level from 0 to
+    1) per frame of `bob_frame` seconds. Times in hundredths of a second."""
 
-    pose: str
-    size: tuple[int, int]
-    mouths: tuple[Mouth, ...]
+    pose: Talking
     visemes: tuple[tuple[float, str], ...]
     bob_frame: float
     bob: tuple[tuple[float, float], ...]
@@ -121,7 +119,7 @@ class ReelScene:
     start: float
     seconds: float
     sounds: tuple[Sound, ...]
-    presenter: PresenterTrack | None = None
+    presenter: TalkingScene | None = None
 
 
 @dataclass(frozen=True)
@@ -173,8 +171,8 @@ def reel_plan(
             if (sound := effect(cue)) is not None
         )
         track = voiceover.track if voiced and voiceover else None
-        lips = presenter_track(post, scene, at, seconds, track) if track else None
-        lips = with_blinks(post, lips, at, seconds, track) if lips else None
+        lips = talking_scene(post, scene, at, seconds, track) if track else None
+        lips = with_scene_blinks(post, lips, at, seconds, track) if lips else None
         planned.append(ReelScene(scene, scene["kind"], at, seconds, sounds, lips))
         at = round(at + seconds, 2)
     cuts = []
@@ -190,15 +188,15 @@ def reel_plan(
     return ReelPlan(tuple(planned), tuple(cuts), music, spoken, at, after_cuts)
 
 
-def presenter_track(
+def talking_scene(
     post: dict, slide: dict, start: float, seconds: float, track: Track
-) -> PresenterTrack | None:
-    """The lip sync of the scene from `start` for `seconds`, if its slide shows the presenter in
+) -> TalkingScene | None:
+    """The talking presenter of the scene from `start` for `seconds`, if its slide shows her in
     a talking pose of the post's outfit; otherwise None, and she stays still."""
     presenter = brand.current().presenter
     if presenter is None or slide.get("presenter", True) is False or "pose" not in slide:
         return None
-    pose = talking(presenter, post.get("outfit", presenter.base_outfit), slide["pose"])
+    pose = talking(presenter, outfit_of(post, presenter), slide["pose"])
     if pose is None:
         return None
     end = round(start + seconds, 2)
@@ -211,10 +209,8 @@ def presenter_track(
     visemes = ((start, first), *((at, v) for at, v in changes if start < at < end))
     times = ((round(i / track.bob_rate, 2), level) for i, level in enumerate(track.bob))
     bob = tuple((at, level) for at, level in times if start <= at < end)
-    return PresenterTrack(
-        pose.pose,
-        (pose.width, pose.height),
-        pose.mouths,
+    return TalkingScene(
+        pose,
         visemes,
         round(1 / track.bob_rate, 4),
         bob,
@@ -222,20 +218,20 @@ def presenter_track(
     )
 
 
-def with_blinks(
-    post: dict, lips: PresenterTrack, start: float, seconds: float, track: Track
-) -> PresenterTrack:
-    """The lip sync of the scene with the blinks of the track that fall in it while she is in a
+def with_scene_blinks(
+    post: dict, lips: TalkingScene, start: float, seconds: float, track: Track
+) -> TalkingScene:
+    """The talking scene with the blinks of the track that fall in it while she is in a
     talking pose with an eyelid patch, hers or one she switches to (blinks.py); otherwise
     unchanged."""
     if not track.blinks:
         return lips
     presenter = brand.current().presenter
-    outfit = post.get("outfit", presenter.base_outfit)
-    poses = ((start, lips.pose), *((at, pose.pose) for at, pose in lips.poses))
+    outfit = outfit_of(post, presenter)
+    poses = ((start, lips.pose.pose), *((at, pose.pose) for at, pose in lips.poses))
     found = {name: blinks.eyelids(presenter, outfit, name) for _, name in poses}
     patches = {name: patch for name, patch in found.items() if patch is not None}
-    blink = blinks.blinked(patches, track.blink_duration, track.blinks, start, seconds, poses)
+    blink = blinks.in_scene(patches, track.blink_duration, track.blinks, start, seconds, poses)
     return replace(lips, blink=blink) if blink else lips
 
 
@@ -248,7 +244,7 @@ def pose_changes(
     fixed = fixed_poses(presenter)
     if own in fixed:
         return ()
-    outfit = post.get("outfit", presenter.base_outfit)
+    outfit = outfit_of(post, presenter)
     changes, current = [], own
     for at, name in track.poses:
         if not start < at < end or name == current or name in fixed:

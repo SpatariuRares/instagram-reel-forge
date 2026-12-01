@@ -28,7 +28,7 @@ from . import brand
 from .content import composed
 from .models import model_of
 from .paths import post_folder
-from .presenter import fixed_poses
+from .presenter import fixed_poses, outfit_of
 from .voiceover import FOLDER, Voiceover, file_names, length, starts_of, word_starts
 
 # A pose holds at least this long and, where the words allow it, at most this long.
@@ -48,7 +48,7 @@ def poses(cf: str, content: Path) -> list[list]:
         return []
     post = composed(cf, content)
     fixed = fixed_poses(presenter)
-    outfit = post.get("outfit", presenter.base_outfit)
+    outfit = outfit_of(post, presenter)
     pool = [pose for pose in presenter.talking.get(outfit, ()) if pose not in fixed]
     if len(pool) < 2:
         return []

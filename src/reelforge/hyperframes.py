@@ -20,10 +20,10 @@ from pathlib import Path
 from reelforge.blocks import CATALOG, Block, Fill, Sound
 
 from . import brand
-from .compose import CarouselPlan, CarouselSlide, ImagePlan, PresenterTrack, ReelPlan
+from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan, TalkingScene
 from .language import localized
 from .paths import FORMATS
-from .presenter import Talking, staged
+from .presenter import Patch, Talking, staged
 
 # The HyperFrames files of a format, copied into the project; the writer makes the page.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
@@ -312,12 +312,14 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         ]
         clips.append(Clip(plan.voiceover, 1 + max(tracks)))
     clips.sort(key=lambda c: c.track)
+    # The talking presenter (talk), her pose changes (poses) and her blinks (blink); the hop of
+    # the page skips her, the talking bob moves her.
     if any(scene.presenter for scene in plan.scenes):
-        page = talking_page(page)
+        page = with_assets(page, "talk").replace(HOP, TALKING_HOP, 1)
     if any(scene.presenter and scene.presenter.poses for scene in plan.scenes):
-        page = posed_page(page)
+        page = with_assets(page, "poses")
     if any(scene.presenter and scene.presenter.blink for scene in plan.scenes):
-        page = blinking_page(page)
+        page = with_assets(page, "blink")
     # The music keeps the indentation it had in the page, so the projects do not change.
     audio = [("      " if c is music else "") + clip(c) for c in clips]
     source = assemble("reel", used, parts + audio, page)
@@ -327,25 +329,15 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     _write_page(project, source)
 
 
-def talking(source: str, track: PresenterTrack) -> str:
-    """The presenter of the fragment of a scene with a presenter track: the pose in a wrapper
-    that bobs (`talk`) with the mouth patches over it, each where its fit file puts it, in
-    fractions of the pose; the visemes and the bob of the scene in her data, for talk.js."""
-    width, height = track.size
-
-    def share(value: float, whole: int) -> str:
-        return f"{round(100 * value / whole, 3):g}%"
-
-    mouths = "".join(
-        f'<img data-viseme="{mouth.viseme}" src="{html.escape(mouth.src)}"'
-        f' style="left:{share(mouth.x, width)};top:{share(mouth.y, height)};'
-        f'width:{share(mouth.w, width)};height:{share(mouth.h, height)}" alt="">'
-        for mouth in track.mouths
-    )
-    visemes = html.escape(json.dumps(track.visemes, separators=(",", ":")))
-    bob = html.escape(json.dumps(track.bob, separators=(",", ":")))
+def talking(source: str, scene: TalkingScene) -> str:
+    """The presenter of the fragment of a talking scene: the pose in a wrapper that bobs (`talk`)
+    with the mouth patches over it; the visemes and the bob of the scene in her data, for
+    talk.js."""
+    mouths = mouth_patches(scene.pose)
+    visemes = html.escape(json.dumps(scene.visemes, separators=(",", ":")))
+    bob = html.escape(json.dumps(scene.bob, separators=(",", ":")))
     data = (
-        f' data-talking data-frame="{track.bob_frame:g}" data-visemes="{visemes}" data-bob="{bob}"'
+        f' data-talking data-frame="{scene.bob_frame:g}" data-visemes="{visemes}" data-bob="{bob}"'
     )
     return TALKING.sub(
         lambda m: (
@@ -356,20 +348,7 @@ def talking(source: str, track: PresenterTrack) -> str:
     )
 
 
-def talking_page(page: str) -> str:
-    """The page of a reel with a presenter track: the style and the script of the talking
-    presenter (talk.css, talk.js) and the hop that skips her."""
-    reel = pages("reel")
-    styles = textwrap.indent((reel / "talk.css").read_text(), "      ")
-    script = textwrap.indent((reel / "talk.js").read_text(), "      ")
-    return (
-        page.replace(STYLES, STYLES + styles, 1)
-        .replace(SCRIPTS, SCRIPTS + script, 1)
-        .replace(HOP, TALKING_HOP, 1)
-    )
-
-
-def posed(source: str, track: PresenterTrack) -> str:
+def posed(source: str, scene: TalkingScene) -> str:
     """The talking presenter of a scene with pose changes: inside her bobbing wrapper, the pose
     she starts in and each pose she switches to, each with its own mouth patches, in a wrapper
     that pops when she switches (`pop`); the changes in her data, for poses.js."""
@@ -380,10 +359,10 @@ def posed(source: str, track: PresenterTrack) -> str:
         f'<div class="pose pose--swap" data-pose="{html.escape(name)}">'
         f'<img src="assets/presenter/{html.escape(name)}.png" alt="">'
         f'<div class="mouths">{mouth_patches(talking_pose)}</div></div>'
-        for name, talking_pose in {p.pose: p for _, p in track.poses if p.pose != pose}.items()
+        for name, talking_pose in {p.pose: p for _, p in scene.poses if p.pose != pose}.items()
     )
     changes = html.escape(
-        json.dumps([[at, p.pose] for at, p in track.poses], separators=(",", ":"))
+        json.dumps([[at, p.pose] for at, p in scene.poses], separators=(",", ":"))
     )
     source = (
         f'{source[:talk]}<div class="pop"><div class="pose" data-pose="{html.escape(pose)}">'
@@ -393,18 +372,25 @@ def posed(source: str, track: PresenterTrack) -> str:
 
 
 def mouth_patches(pose: Talking) -> str:
-    """The mouth patches of a talking pose, each where its fit file puts it, in fractions of the
-    pose."""
-
-    def share(value: float, whole: int) -> str:
-        return f"{round(100 * value / whole, 3):g}%"
-
+    """The mouth patches of a talking pose, each where its fit file puts it."""
     return "".join(
-        f'<img data-viseme="{mouth.viseme}" src="{html.escape(mouth.src)}"'
-        f' style="left:{share(mouth.x, pose.width)};top:{share(mouth.y, pose.height)};'
-        f'width:{share(mouth.w, pose.width)};height:{share(mouth.h, pose.height)}" alt="">'
-        for mouth in pose.mouths
+        f'<img data-viseme="{viseme}" src="{html.escape(mouth.src)}"'
+        f' style="{placed(mouth, pose)}" alt="">'
+        for viseme, mouth in pose.mouths
     )
+
+
+def placed(patch: Patch, pose: Talking) -> str:
+    """The style that puts a patch where its fit file puts it, in fractions of the pose."""
+    return (
+        f"left:{share(patch.x, pose.width)};top:{share(patch.y, pose.height)};"
+        f"width:{share(patch.w, pose.width)};height:{share(patch.h, pose.height)}"
+    )
+
+
+def share(value: float, whole: int) -> str:
+    """`value` as a percentage of `whole`, to 3 decimals."""
+    return f"{round(100 * value / whole, 3):g}%"
 
 
 def closing_div(source: str, inside: int) -> int:
@@ -417,35 +403,20 @@ def closing_div(source: str, inside: int) -> int:
     raise ValueError("unclosed <div>")
 
 
-def posed_page(page: str) -> str:
-    """The page of a reel with pose changes: the style and the script that switch the pose of
-    the talking presenter (poses.css, poses.js)."""
-    reel = pages("reel")
-    styles = textwrap.indent((reel / "poses.css").read_text(), "      ")
-    script = textwrap.indent((reel / "poses.js").read_text(), "      ")
-    return page.replace(STYLES, STYLES + styles, 1).replace(SCRIPTS, SCRIPTS + script, 1)
-
-
-def blinking(source: str, track: PresenterTrack) -> str:
+def blinking(source: str, scene: TalkingScene) -> str:
     """The talking presenter of the fragment with the eyelid patch of each pose she blinks in
     over that pose, before its mouths (in the `talk` wrapper, so it bobs with her; in the pose's
-    own wrapper when she switches poses), where its fit file puts it, in fractions of the pose;
-    the blinks of the scene, each with its pose, in her data, for blink.js."""
-    blink = track.blink
-    sizes = {track.pose: track.size, **{p.pose: (p.width, p.height) for _, p in track.poses}}
-
-    def share(value: float, whole: int) -> str:
-        return f"{round(100 * value / whole, 3):g}%"
-
-    for eyelids in blink.eyelids:
-        width, height = sizes[eyelids.pose]
+    own wrapper when she switches poses), where its fit file puts it; the blinks of the scene,
+    each with its pose, in her data, for blink.js."""
+    blink = scene.blink
+    poses = {scene.pose.pose: scene.pose, **{p.pose: p for _, p in scene.poses}}
+    for name, eyelids in blink.eyelids:
         layer = (
-            f'<div class="eyelids" data-pose="{html.escape(eyelids.pose)}">'
-            f'<img src="{html.escape(eyelids.src)}"'
-            f' style="left:{share(eyelids.x, width)};top:{share(eyelids.y, height)};'
-            f'width:{share(eyelids.w, width)};height:{share(eyelids.h, height)}" alt=""></div>'
+            f'<div class="eyelids" data-pose="{html.escape(name)}">'
+            f'<img src="{html.escape(eyelids.src)}" style="{placed(eyelids, poses[name])}" alt="">'
+            "</div>"
         )
-        pose = source.find(f'data-pose="{html.escape(eyelids.pose)}">')
+        pose = source.find(f'data-pose="{html.escape(name)}">')
         mouths = source.index('<div class="mouths">', max(pose, 0))
         source = source[:mouths] + layer + source[mouths:]
     times = html.escape(json.dumps(blink.times, separators=(",", ":")))
@@ -453,12 +424,12 @@ def blinking(source: str, track: PresenterTrack) -> str:
     return source.replace(" data-talking", " data-talking" + data, 1)
 
 
-def blinking_page(page: str) -> str:
-    """The page of a reel whose presenter blinks: the style and the script of her eyelids
-    (blink.css, blink.js)."""
+def with_assets(page: str, name: str) -> str:
+    """The page with the style and the script of a part of the talking presenter (`name`.css and
+    `name`.js of the reel format) at the top of the styles and the scripts of the blocks."""
     reel = pages("reel")
-    styles = textwrap.indent((reel / "blink.css").read_text(), "      ")
-    script = textwrap.indent((reel / "blink.js").read_text(), "      ")
+    styles = textwrap.indent((reel / f"{name}.css").read_text(), "      ")
+    script = textwrap.indent((reel / f"{name}.js").read_text(), "      ")
     return page.replace(STYLES, STYLES + styles, 1).replace(SCRIPTS, SCRIPTS + script, 1)
 
 

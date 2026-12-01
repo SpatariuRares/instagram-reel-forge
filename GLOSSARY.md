@@ -98,7 +98,8 @@ _Avoid_: blink sheet, eye sheet
 
 **Presenter track**:
 The file the presenter track step writes next to `voice.wav` once the **Voiceover** is final:
-one viseme per frame, the talking bob and the blink times, which `render` reads to lip sync
-each **Talking pose** (and make it blink, if it has an eyelid patch).
+one viseme per frame, the talking bob, the blink times and the pose changes (`poses`), which
+`render` reads to lip sync each **Talking pose**, make it blink (if it has an eyelid patch) and
+switch it to the other talking poses of the outfit.
 Without it the presenter stays still.
 _Avoid_: lip sync file, mouth track, viseme file

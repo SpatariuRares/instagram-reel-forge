@@ -30,6 +30,7 @@ import sys
 from dataclasses import dataclass
 
 from .brand import Presenter
+from .presenter import Patch, patch
 
 # The key of the blinks in the presenter track.
 KEY = "blink"
@@ -43,25 +44,12 @@ LAST = 0.5
 
 
 @dataclass(frozen=True)
-class Eyelids:
-    """The eyelid patch of a talking pose: the pose, its image in the reel project and its box on
-    the pose PNG as it is on disk (not mirrored), in pose pixels."""
-
-    pose: str
-    src: str
-    x: float
-    y: float
-    w: float
-    h: float
-
-
-@dataclass(frozen=True)
 class Blink:
-    """The blinks of the presenter in a scene: the eyelid patches of the poses she blinks in, how
-    long a blink lasts and each blink as (when it starts, in seconds in the reel, the pose she is
-    in then, whose eyelids show)."""
+    """The blinks of the presenter in a scene: the eyelid patches of the poses she blinks in, each
+    (pose, patch), how long a blink lasts and each blink as (when it starts, in seconds in the
+    reel, the pose she is in then, whose eyelids show)."""
 
-    eyelids: tuple[Eyelids, ...]
+    eyelids: tuple[tuple[str, Patch], ...]
     duration: float
     times: tuple[tuple[float, str], ...]
 
@@ -98,7 +86,7 @@ def read(data) -> tuple[float, tuple[float, ...]]:
     return float(duration), tuple(float(t) for t in times)
 
 
-def eyelids(presenter: Presenter, outfit: str, pose: str) -> Eyelids | None:
+def eyelids(presenter: Presenter, outfit: str, pose: str) -> Patch | None:
     """The eyelid patch of the talking pose `pose` of the outfit, from its fit file; None if it
     has none. Stops on an eyelid entry it cannot read."""
     file = presenter.fit_file(outfit, pose)
@@ -106,20 +94,13 @@ def eyelids(presenter: Presenter, outfit: str, pose: str) -> Eyelids | None:
         box = json.loads(file.read_text()).get("eyelids")
         if box is None:
             return None
-        return Eyelids(
-            pose,
-            f"assets/presenter/{box['file']}",
-            float(box["x"]),
-            float(box["y"]),
-            float(box["w"]),
-            float(box["h"]),
-        )
+        return patch(box)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"{file}: not an eyelid fit ({error}): cut it again with `reelforge eyelids`")
 
 
-def blinked(
-    patches: dict[str, Eyelids],
+def in_scene(
+    patches: dict[str, Patch],
     duration: float,
     times: tuple[float, ...],
     start: float,
@@ -142,4 +123,4 @@ def blinked(
     if not inside:
         return None
     used = dict.fromkeys(pose for _, pose in inside)
-    return Blink(tuple(patches[pose] for pose in used), duration, inside)
+    return Blink(tuple((pose, patches[pose]) for pose in used), duration, inside)

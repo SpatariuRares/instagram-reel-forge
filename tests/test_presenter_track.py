@@ -159,7 +159,7 @@ class TrackTest(unittest.TestCase):
         scenes = self.plans[-1].scenes
         self.assertEqual([s.presenter is not None for s in scenes], [False, True, False, False])
         track = scenes[1].presenter
-        self.assertEqual(track.pose, "spiega")
+        self.assertEqual(track.pose.pose, "spiega")
         self.assertEqual(at(track.visemes, 3.0), "rest")
         self.assertIn(at(track.visemes, 4.25), ("open", "wide"))
         self.assertEqual(at(track.visemes, 5.6), "small")

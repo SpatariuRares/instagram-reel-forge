@@ -19,7 +19,7 @@ from .assets import music, sync
 from .content import composed
 from .models import Model, all_models, model_of
 from .paths import PREVIEW
-from .presenter import dress, pose
+from .presenter import dress, outfit_of, pose
 
 # The formats of a post, one project each.
 CAROUSEL, REEL, IMAGE = "carousel", "reel", "image"
@@ -95,7 +95,7 @@ def prepare(
             if format == REEL:
                 poses += switched(presenter, post, spoken)
             if poses:
-                dress(project, presenter, post.get("outfit", presenter.base_outfit), poses)
+                dress(project, presenter, outfit_of(post, presenter), poses)
         if "images" in post:
             # The approved illustrations sit next to copy.json (content.composed).
             illustrations = project / ILLUSTRATIONS
@@ -127,7 +127,7 @@ def switched(presenter: brand.Presenter, post: dict, spoken: voiceover.Voiceover
     the reel must dress too (pose_track.py)."""
     if spoken is None or spoken.track is None:
         return ()
-    talking = presenter.talking.get(post.get("outfit", presenter.base_outfit), ())
+    talking = presenter.talking.get(outfit_of(post, presenter), ())
     return tuple(dict.fromkeys(pose for _, pose in spoken.track.poses if pose in talking))
 
 

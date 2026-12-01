@@ -28,6 +28,11 @@ SHOWN = (
 # and the fit files of the talking poses. The patches themselves (mouths/<pose>/, eyelids/) are
 # copied.
 SHEETS = ("foglio.*", "espressioni-*", "mouth-sheet-*", "mouth-fit-*", "eyelid-sheet-*")
+# The visemes of the lip sync with a mouth patch, in the order of the mouth sheet after its
+# neutral head (mouths.py); `rest` shows the pose's own mouth. The presenter track (visemes.py)
+# names one of them, or `rest`, per frame.
+VISEMES = ("closed", "small", "open", "wide", "round", "fv")
+REST = "rest"
 
 
 def pose(presenter: Presenter, role: str) -> str:
@@ -67,11 +72,10 @@ def dress(project: Path, presenter: Presenter, outfit: str, poses: tuple[str, ..
 
 
 @dataclass(frozen=True)
-class Mouth:
-    """A mouth patch of a talking pose: its viseme, its image in the reel project and its box on
-    the pose PNG as it is on disk (not mirrored), in pose pixels."""
+class Patch:
+    """A patch over a pose, a mouth or the closed eyelids: its image in the reel project and its
+    box on the pose PNG as it is on disk (not mirrored), in pose pixels."""
 
-    viseme: str
     src: str
     x: float
     y: float
@@ -79,14 +83,33 @@ class Mouth:
     h: float
 
 
+def patch(box: dict) -> Patch:
+    """The patch of a box of a fit file ({"file", "x", "y", "w", "h"}, the file in the outfit
+    folder). Raises KeyError, TypeError or ValueError on a malformed box."""
+    return Patch(
+        f"assets/presenter/{box['file']}",
+        float(box["x"]),
+        float(box["y"]),
+        float(box["w"]),
+        float(box["h"]),
+    )
+
+
 @dataclass(frozen=True)
 class Talking:
-    """A talking pose: its size in pixels and its mouth patches, from its fit file."""
+    """A talking pose: its size in pixels and its mouth patches, each (viseme, patch), from its
+    fit file."""
 
     pose: str
     width: int
     height: int
-    mouths: tuple[Mouth, ...]
+    mouths: tuple[tuple[str, Patch], ...]
+
+
+def outfit_of(post: dict, presenter: Presenter | None) -> str | None:
+    """The outfit of the post: its own `outfit`, otherwise the base outfit of the presenter; None
+    without either."""
+    return post.get("outfit") or (presenter.base_outfit if presenter else None)
 
 
 def talking(presenter: Presenter, outfit: str, pose: str) -> Talking | None:
@@ -98,17 +121,7 @@ def talking(presenter: Presenter, outfit: str, pose: str) -> Talking | None:
     file = presenter.fit_file(outfit, pose)
     try:
         fit = json.loads(file.read_text())
-        mouths = tuple(
-            Mouth(
-                viseme,
-                f"assets/presenter/{box['file']}",
-                float(box["x"]),
-                float(box["y"]),
-                float(box["w"]),
-                float(box["h"]),
-            )
-            for viseme, box in fit["mouths"].items()
-        )
+        mouths = tuple((viseme, patch(box)) for viseme, box in fit["mouths"].items())
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"{file}: not a mouth fit file ({error}): cut it again with `reelforge mouths`")
     width, height = png_size(presenter.folder / outfit / f"{pose}.png")

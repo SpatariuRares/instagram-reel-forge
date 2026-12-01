@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import blinks, brand
 from .paths import post_folder
+from .presenter import REST, VISEMES
 
 # The voices folder of a post, and the brand pack's settings of the `voice` skill ([knowledge]),
 # whose `[files]` may rename the two files.
@@ -26,7 +27,6 @@ ASSET = "assets/voice.wav"
 # The presenter track, next to voice.wav, and the version of its format render reads.
 TRACK = "presenter-track.json"
 TRACK_VERSION = 1
-VISEMES = ("rest", "closed", "fv", "small", "round", "open", "wide")
 
 
 @dataclass(frozen=True)
@@ -143,7 +143,7 @@ def track_of(cf: str, file: Path, wav: Path, timings: Path) -> Track | None:
         sys.exit(
             f"{cf}: {file} is not a presenter track ({error}): run `reelforge presenter-track {cf}`"
         )
-    unknown = sorted(set(track.visemes) - set(VISEMES))
+    unknown = sorted(set(track.visemes) - {REST, *VISEMES})
     if unknown or track.mouth_rate <= 0 or track.bob_rate <= 0:
         sys.exit(f"{cf}: {file} is not a presenter track: run `reelforge presenter-track {cf}`")
     return track
