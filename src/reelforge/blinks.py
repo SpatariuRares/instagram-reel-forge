@@ -5,8 +5,9 @@ times to the presenter track, under its own key:
 
 the first at 1.9 s, then one every 2.7 to 4.9 s, the intervals drawn from a seed taken from the
 post (its name), so the same post always blinks at the same times and two posts do not blink
-alike; a blink that would fall within 0.3 s of the start of a scene, where the presenter
-changes, moves to just after it, and none falls in the last half second. Standard library only:
+alike; a blink that would fall within 0.3 s of the start of a scene or of a change of pose
+(pose_track.py), where the presenter changes, moves to just after it, and none falls in the last
+half second. Standard library only:
 render reads the times, it draws nothing.
 
 A talking pose blinks only if its fit file has an eyelid patch (`reelforge eyelids`, eyelids.py):
@@ -43,9 +44,10 @@ LAST = 0.5
 
 @dataclass(frozen=True)
 class Eyelids:
-    """The eyelid patch of a talking pose: its image in the reel project and its box on the pose
-    PNG as it is on disk (not mirrored), in pose pixels."""
+    """The eyelid patch of a talking pose: the pose, its image in the reel project and its box on
+    the pose PNG as it is on disk (not mirrored), in pose pixels."""
 
+    pose: str
     src: str
     x: float
     y: float
@@ -55,17 +57,18 @@ class Eyelids:
 
 @dataclass(frozen=True)
 class Blink:
-    """The blinks of the presenter in a scene: her eyelid patch, how long a blink lasts and when
-    each starts, in seconds in the reel (hundredths)."""
+    """The blinks of the presenter in a scene: the eyelid patches of the poses she blinks in, how
+    long a blink lasts and each blink as (when it starts, in seconds in the reel, the pose she is
+    in then, whose eyelids show)."""
 
-    eyelids: Eyelids
+    eyelids: tuple[Eyelids, ...]
     duration: float
-    times: tuple[float, ...]
+    times: tuple[tuple[float, str], ...]
 
 
 def track(seed: str, seconds: float, starts: tuple[float, ...]) -> dict:
-    """The blinks of the presenter track of a Voiceover of `seconds` whose scenes start at
-    `starts`, drawn from `seed` (the post)."""
+    """The blinks of the presenter track of a Voiceover of `seconds` whose scenes start or whose
+    presenter changes pose at `starts`, drawn from `seed` (the post)."""
     draw = random.Random(seed)
     times = []
     at = FIRST
@@ -104,6 +107,7 @@ def eyelids(presenter: Presenter, outfit: str, pose: str) -> Eyelids | None:
         if box is None:
             return None
         return Eyelids(
+            pose,
             f"assets/presenter/{box['file']}",
             float(box["x"]),
             float(box["y"]),
@@ -115,12 +119,27 @@ def eyelids(presenter: Presenter, outfit: str, pose: str) -> Eyelids | None:
 
 
 def blinked(
-    patch: Eyelids | None, duration: float, times: tuple[float, ...], start: float, seconds: float
+    patches: dict[str, Eyelids],
+    duration: float,
+    times: tuple[float, ...],
+    start: float,
+    seconds: float,
+    poses: tuple[tuple[float, str], ...],
 ) -> Blink | None:
-    """The blinks of the scene from `start` for `seconds` with the eyelid patch `patch`: those of
-    the track that start and end in it; None without a patch or without blinks."""
+    """The blinks of the scene from `start` for `seconds` whose presenter is in the poses `poses`
+    (each (from when, pose), the first at the start): those of the track that start and end in
+    it while she is in a pose with eyelids (`patches`, by pose); None if there are none."""
     end = start + seconds
-    inside = tuple(t for t in times if start <= t and t + duration < end)
-    if patch is None or not inside:
+
+    def shown(at: float) -> str:
+        return [pose for since, pose in poses if since <= at][-1]
+
+    inside = tuple(
+        (t, pose)
+        for t in times
+        if start <= t and t + duration < end and (pose := shown(t)) in patches
+    )
+    if not inside:
         return None
-    return Blink(patch, duration, inside)
+    used = dict.fromkeys(pose for _, pose in inside)
+    return Blink(tuple(patches[pose] for pose in used), duration, inside)

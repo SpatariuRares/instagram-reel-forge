@@ -427,25 +427,30 @@ def posed_page(page: str) -> str:
 
 
 def blinking(source: str, track: PresenterTrack) -> str:
-    """The talking presenter of the fragment with her eyelid patch over the pose (in the `talk`
-    wrapper, so it bobs with her), where its fit file puts it, in fractions of the pose; the
-    blinks of the scene in her data, for blink.js."""
-    width, height = track.size
+    """The talking presenter of the fragment with the eyelid patch of each pose she blinks in
+    over that pose, before its mouths (in the `talk` wrapper, so it bobs with her; in the pose's
+    own wrapper when she switches poses), where its fit file puts it, in fractions of the pose;
+    the blinks of the scene, each with its pose, in her data, for blink.js."""
     blink = track.blink
-    eyelids = blink.eyelids
+    sizes = {track.pose: track.size, **{p.pose: (p.width, p.height) for _, p in track.poses}}
 
     def share(value: float, whole: int) -> str:
         return f"{round(100 * value / whole, 3):g}%"
 
-    layer = (
-        f'<div class="eyelids"><img src="{html.escape(eyelids.src)}"'
-        f' style="left:{share(eyelids.x, width)};top:{share(eyelids.y, height)};'
-        f'width:{share(eyelids.w, width)};height:{share(eyelids.h, height)}" alt=""></div>'
-    )
+    for eyelids in blink.eyelids:
+        width, height = sizes[eyelids.pose]
+        layer = (
+            f'<div class="eyelids" data-pose="{html.escape(eyelids.pose)}">'
+            f'<img src="{html.escape(eyelids.src)}"'
+            f' style="left:{share(eyelids.x, width)};top:{share(eyelids.y, height)};'
+            f'width:{share(eyelids.w, width)};height:{share(eyelids.h, height)}" alt=""></div>'
+        )
+        pose = source.find(f'data-pose="{html.escape(eyelids.pose)}">')
+        mouths = source.index('<div class="mouths">', max(pose, 0))
+        source = source[:mouths] + layer + source[mouths:]
     times = html.escape(json.dumps(blink.times, separators=(",", ":")))
     data = f' data-blinks="{times}" data-blink="{blink.duration:g}"'
-    source = source.replace(" data-talking", " data-talking" + data, 1)
-    return source.replace('<div class="mouths">', layer + '<div class="mouths">', 1)
+    return source.replace(" data-talking", " data-talking" + data, 1)
 
 
 def blinking_page(page: str) -> str:

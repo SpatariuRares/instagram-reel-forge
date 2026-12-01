@@ -590,12 +590,13 @@ Lip sync of the presenter is a separate step after the final audio: `reelforge p
 louder, from the loudness and brightness of the voice, so any language works) and the envelope of
 the talking bob, plus the **blinks** (`"blink": {"duration": 0.11, "times": […]}`): the first at
 1.9 s, then one every 2.7 to 4.9 s, drawn from a seed taken from the post's name, moved off the
-0.3 s around each scene start. The same `voice.wav` and post give the same track. `fill` and
-`render` only read it (no extra dependency): in each voiced reel scene whose presenter is in a
-**talking pose** of the post's outfit, the mouth patches follow the visemes over the pose and she
-bobs with the voice in place of the periodic hop; if the pose has eyelids (`reelforge eyelids`)
-she blinks at the track's times that fall in the scene. Redo the step whenever the audio is redone: a track older than
-`voice.wav` stops `fill` and `render` with one line:
+0.3 s around each scene start and each pose change. The same `voice.wav` and post give the same
+track. `fill` and `render` only read it (no extra dependency): in each voiced reel scene whose
+presenter is in a **talking pose** of the post's outfit, the mouth patches follow the visemes over
+the pose and she bobs with the voice in place of the periodic hop; at each blink of the track that
+falls in the scene she blinks with the eyelids (`reelforge eyelids`) of the pose she is in then, and
+a pose without eyelids does not blink. Redo the step whenever the audio is redone: a track older
+than `voice.wav` stops `fill` and `render` with one line:
 
 ```text
 my-post: /home/me/content/my-post/voices/presenter-track.json is older than voice.wav: run `reelforge presenter-track my-post` again

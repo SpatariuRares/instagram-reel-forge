@@ -15,7 +15,7 @@ One viseme per frame of the mouth (`rate` per second, frame i shown from i/rate 
 quiet, `round` / `open` / `wide` when louder, by the brightness of the voice (spectral centroid),
 so it works in any language. The bob envelope, one level from 0 to 1 per frame at i/rate, is the
 talking bob of the presenter. `poses` are the pose changes inside the scenes (pose_track.py);
-the blinks (blinks.py) go under `blink`, away from the scene starts. Same
+the blinks (blinks.py) go under `blink`, away from the scene starts and pose changes. Same
 voice.wav, timings and post, same track, byte for byte. Each later feature of the
 track (blinks, pose changes) gets its own top-level key; `version` changes only for a format
 render can no longer read. If the audio is redone, the step is run again: render stops on a track
@@ -65,18 +65,19 @@ def presenter_track(cf: str, content: Path) -> Path:
     x = samples(wav)
     track = analysed(x)
     track["poses"] = pose_track.poses(cf, content)
-    track[blinks.KEY] = blinked(cf, folder, len(x) / SAMPLE_RATE)
+    track[blinks.KEY] = blinked(cf, folder, len(x) / SAMPLE_RATE, track["poses"])
     target = folder / TRACK
     target.write_text(json.dumps(track, separators=(",", ":")) + "\n")
     return target
 
 
-def blinked(cf: str, folder: Path, seconds: float) -> dict:
+def blinked(cf: str, folder: Path, seconds: float, poses: list) -> dict:
     """The blinks of the track (blinks.py), seeded by the post, away from the scene starts of
-    timings.json."""
+    timings.json and from the pose changes `poses` ([time, pose])."""
     timings = folder / file_names().timings
     starts = starts_of(timings, seconds) if timings.is_file() else ()
-    return blinks.track(cf, seconds, starts)
+    changes = tuple(at for at, _ in poses)
+    return blinks.track(cf, seconds, tuple(sorted({*starts, *changes})))
 
 
 def samples(wav: Path):

@@ -225,13 +225,17 @@ def presenter_track(
 def with_blinks(
     post: dict, lips: PresenterTrack, start: float, seconds: float, track: Track
 ) -> PresenterTrack:
-    """The lip sync of the scene with the blinks of the track that fall in it, if her talking
-    pose has an eyelid patch (blinks.py); otherwise unchanged."""
+    """The lip sync of the scene with the blinks of the track that fall in it while she is in a
+    talking pose with an eyelid patch, hers or one she switches to (blinks.py); otherwise
+    unchanged."""
     if not track.blinks:
         return lips
     presenter = brand.current().presenter
-    patch = blinks.eyelids(presenter, post.get("outfit", presenter.base_outfit), lips.pose)
-    blink = blinks.blinked(patch, track.blink_duration, track.blinks, start, seconds)
+    outfit = post.get("outfit", presenter.base_outfit)
+    poses = ((start, lips.pose), *((at, pose.pose) for at, pose in lips.poses))
+    found = {name: blinks.eyelids(presenter, outfit, name) for _, name in poses}
+    patches = {name: patch for name, patch in found.items() if patch is not None}
+    blink = blinks.blinked(patches, track.blink_duration, track.blinks, start, seconds, poses)
     return replace(lips, blink=blink) if blink else lips
 
 
