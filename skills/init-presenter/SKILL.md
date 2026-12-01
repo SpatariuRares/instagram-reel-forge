@@ -127,7 +127,58 @@ Not written yet: say the step is next and what it needs (the reason of the statu
 
 ## 7. Step `voice`
 
-Not written yet: say the step is next and what it needs (the reason of the status), and stop.
+Her voice is a `speech_voice` file, the voice settings of the `voice` skill, made from its
+template `speech-voice.toml` (in the `voice` skill's folder, next to this skill's). This step writes
+it, declares it and lets the owner hear her before keeping it; the `voice` skill's scripts make the
+test line, never another call. Below, `voice.py` is the line the `voice` skill gives:
+`uv run --no-project --python '>=3.11' python <voice skill>/scripts/voice.py`.
+
+**An existing voice.** If `speech_voice` is declared and the status says `broken` or `missing`
+for it, read the reason and change only what it names (the section of `providers.speech`, a
+setting still the template's, a missing `name`), after telling the owner what you will change.
+If `speech_voice` is not declared but a file is already at the path you would write, ask before
+using it or writing over it. A voice that is `done` is never rewritten unless the owner asks.
+
+1. **Ask**, one question at a time, only for the section of `providers.speech` (`elevenlabs`
+   unless the project says otherwise):
+   - the **name** of the voice, as the provider shows it;
+   - `elevenlabs`: the **voice id** (My Voices in ElevenLabs, or the API), and the **model** if
+     not the template's (`eleven_v3` performs the tags);
+   - `openai-compatible`: the server's **address** (without `/v1`), the **voice** on the server and
+     the **speech model**, and whether the server wants a key (the name of its variable);
+   - whether the voice is **synthetic**, and the **AI disclosure line** the captions must carry,
+     or none (the project's choice: leave them out to turn them off).
+
+   The owner gives the voice id; never guess one or pick one from the provider's catalogue.
+2. **Write** the file: copy the template into the folder of the other knowledge files (else
+   `<brand>/knowledge/`) as `speech-voice.toml`, keep its comments, put the answers in `name`,
+   `synthetic`, `ai_disclosure` and `design` (removing those the owner turned off) and in the
+   section of `providers.speech`. The other provider's section stays as the template has it.
+   Declare it in `[knowledge]` (`speech_voice = "<path>"`) and run `reelforge info --json`.
+   Then `voice.py show`: it prints the voice and the name of the key's variable; if it stops,
+   show its one line, fix the file and run it again.
+3. **Hear her.** Say that the test line uses the Speech Provider's credits (ElevenLabs charges one
+   credit a character; a server of the owner's may be free) and wait for a yes. Then one take, one
+   seed, of a short line in `page.language` in her way of speaking (from `presenter_character`),
+   into the presenter's drafts:
+
+   ```sh
+   voice.py take <presenter folder>/bozze/voce "<the line>" 42
+   ```
+
+   It prints the take's path. Play it (`afplay <take>` on macOS, otherwise give the owner the path)
+   and ask whether to keep her voice.
+4. **Keep or change.** On a yes the step is done. On a no, ask what to change (voice id, model,
+   settings), change only that in the file, say again that a take uses credits, and make another
+   take. If the owner gives up for now, remove the `[knowledge]` line this step wrote and keep
+   the file as a draft: the step stays missing, and next time the file is offered to start from.
+
+**No key.** If the take stops because the key is missing (its line names the variable, for example
+`ELEVENLABS_API_KEY is missing from the environment and from the .env files`), nothing was spent:
+tell the owner the variable's name and that it goes in the environment or in the project's
+`.env.local`, remove the `[knowledge]` line this step wrote (the file stays as a draft, as above),
+and skip the step: the rest of the presenter goes on to section 8, which names the voice as the
+step for next time. Never read, print or pass the key yourself.
 
 ## 8. Finish
 
