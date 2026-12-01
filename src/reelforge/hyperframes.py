@@ -20,10 +20,10 @@ from pathlib import Path
 from reelforge.blocks import CATALOG, Block, Fill, Sound
 
 from . import brand
-from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan
+from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan, TalkingScene
 from .language import localized
 from .paths import FORMATS
-from .presenter import staged
+from .presenter import Patch, Talking, staged
 
 # The HyperFrames files of a format, copied into the project; the writer makes the page.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
@@ -52,6 +52,14 @@ CUT_TRACK = 3
 MUSIC_ID, WHOOSH_ID = "hf-o2hm", "hf-9x5y"
 # Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
 STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
+# The presenter of a scene with a presenter track: her element with the pose image alone in it.
+TALKING = re.compile(r'(<div [^>]*class="presenter[^"]*"[^>]*)>(<img [^>]*>)</div>')
+# In a reel with a presenter track, the hop of the page skips a talking presenter: the talking
+# bob moves her (talk.js).
+HOP = "const hop = (target, at) =>"
+TALKING_HOP = "const hop = (target, at) => 'talking' in target.dataset ? tl :"
+# The bobbing wrapper of a talking presenter, where her poses go when she switches them.
+TALK = '<div class="talk">'
 # Where the @font-face rules and the logo of the brand pack go in the page.
 FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
 # The brand slot of the blocks; brand pack blocks written before the English engine use the
@@ -272,6 +280,12 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     for scene in plan.scenes:
         source = CATALOG[scene.block].fill(part(scene.slide, "reel"), scene.slide, fill)
         times = f'data-start="{scene.start:g}" data-duration="{scene.seconds:g}"'
+        if scene.presenter:
+            source = talking(source, scene.presenter)
+        if scene.presenter and scene.presenter.poses:
+            source = posed(source, scene.presenter)
+        if scene.presenter and scene.presenter.blink:
+            source = blinking(source, scene.presenter)
         parts.append(TIMES.sub(times, source, count=1))
     for cut in plan.cuts:
         parts.append(
@@ -298,6 +312,14 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         ]
         clips.append(Clip(plan.voiceover, 1 + max(tracks)))
     clips.sort(key=lambda c: c.track)
+    # The talking presenter (talk), her pose changes (poses) and her blinks (blink); the hop of
+    # the page skips her, the talking bob moves her.
+    if any(scene.presenter for scene in plan.scenes):
+        page = with_assets(page, "talk").replace(HOP, TALKING_HOP, 1)
+    if any(scene.presenter and scene.presenter.poses for scene in plan.scenes):
+        page = with_assets(page, "poses")
+    if any(scene.presenter and scene.presenter.blink for scene in plan.scenes):
+        page = with_assets(page, "blink")
     # The music keeps the indentation it had in the page, so the projects do not change.
     audio = [("      " if c is music else "") + clip(c) for c in clips]
     source = assemble("reel", used, parts + audio, page)
@@ -305,6 +327,110 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
     )
     _write_page(project, source)
+
+
+def talking(source: str, scene: TalkingScene) -> str:
+    """The presenter of the fragment of a talking scene: the pose in a wrapper that bobs (`talk`)
+    with the mouth patches over it; the visemes and the bob of the scene in her data, for
+    talk.js."""
+    mouths = mouth_patches(scene.pose)
+    visemes = html.escape(json.dumps(scene.visemes, separators=(",", ":")))
+    bob = html.escape(json.dumps(scene.bob, separators=(",", ":")))
+    data = (
+        f' data-talking data-frame="{scene.bob_frame:g}" data-visemes="{visemes}" data-bob="{bob}"'
+    )
+    return TALKING.sub(
+        lambda m: (
+            f'{m[1]}{data}><div class="talk">{m[2]}<div class="mouths">{mouths}</div></div></div>'
+        ),
+        source,
+        count=1,
+    )
+
+
+def posed(source: str, scene: TalkingScene) -> str:
+    """The talking presenter of a scene with pose changes: inside her bobbing wrapper, the pose
+    she starts in and each pose she switches to, each with its own mouth patches, in a wrapper
+    that pops when she switches (`pop`); the changes in her data, for poses.js."""
+    talk = source.index(TALK) + len(TALK)
+    closing = closing_div(source, talk)
+    pose = re.search(r'src="assets/presenter/([\w-]+)\.png"', source[talk:]).group(1)
+    alternates = "".join(
+        f'<div class="pose pose--swap" data-pose="{html.escape(name)}">'
+        f'<img src="assets/presenter/{html.escape(name)}.png" alt="">'
+        f'<div class="mouths">{mouth_patches(talking_pose)}</div></div>'
+        for name, talking_pose in {p.pose: p for _, p in scene.poses if p.pose != pose}.items()
+    )
+    changes = html.escape(
+        json.dumps([[at, p.pose] for at, p in scene.poses], separators=(",", ":"))
+    )
+    source = (
+        f'{source[:talk]}<div class="pop"><div class="pose" data-pose="{html.escape(pose)}">'
+        f"{source[talk:closing]}</div>{alternates}</div>{source[closing:]}"
+    )
+    return source.replace(" data-talking", f' data-talking data-poses="{changes}"', 1)
+
+
+def mouth_patches(pose: Talking) -> str:
+    """The mouth patches of a talking pose, each where its fit file puts it."""
+    return "".join(
+        f'<img data-viseme="{viseme}" src="{html.escape(mouth.src)}"'
+        f' style="{placed(mouth, pose)}" alt="">'
+        for viseme, mouth in pose.mouths
+    )
+
+
+def placed(patch: Patch, pose: Talking) -> str:
+    """The style that puts a patch where its fit file puts it, in fractions of the pose."""
+    return (
+        f"left:{share(patch.x, pose.width)};top:{share(patch.y, pose.height)};"
+        f"width:{share(patch.w, pose.width)};height:{share(patch.h, pose.height)}"
+    )
+
+
+def share(value: float, whole: int) -> str:
+    """`value` as a percentage of `whole`, to 3 decimals."""
+    return f"{round(100 * value / whole, 3):g}%"
+
+
+def closing_div(source: str, inside: int) -> int:
+    """Where the <div> whose content starts at `inside` closes."""
+    depth = 1
+    for tag in re.finditer(r"<(/?)div\b", source[inside:]):
+        depth += -1 if tag[1] else 1
+        if not depth:
+            return inside + tag.start()
+    raise ValueError("unclosed <div>")
+
+
+def blinking(source: str, scene: TalkingScene) -> str:
+    """The talking presenter of the fragment with the eyelid patch of each pose she blinks in
+    over that pose, before its mouths (in the `talk` wrapper, so it bobs with her; in the pose's
+    own wrapper when she switches poses), where its fit file puts it; the blinks of the scene,
+    each with its pose, in her data, for blink.js."""
+    blink = scene.blink
+    poses = {scene.pose.pose: scene.pose, **{p.pose: p for _, p in scene.poses}}
+    for name, eyelids in blink.eyelids:
+        layer = (
+            f'<div class="eyelids" data-pose="{html.escape(name)}">'
+            f'<img src="{html.escape(eyelids.src)}" style="{placed(eyelids, poses[name])}" alt="">'
+            "</div>"
+        )
+        pose = source.find(f'data-pose="{html.escape(name)}">')
+        mouths = source.index('<div class="mouths">', max(pose, 0))
+        source = source[:mouths] + layer + source[mouths:]
+    times = html.escape(json.dumps(blink.times, separators=(",", ":")))
+    data = f' data-blinks="{times}" data-blink="{blink.duration:g}"'
+    return source.replace(" data-talking", " data-talking" + data, 1)
+
+
+def with_assets(page: str, name: str) -> str:
+    """The page with the style and the script of a part of the talking presenter (`name`.css and
+    `name`.js of the reel format) at the top of the styles and the scripts of the blocks."""
+    reel = pages("reel")
+    styles = textwrap.indent((reel / f"{name}.css").read_text(), "      ")
+    script = textwrap.indent((reel / f"{name}.js").read_text(), "      ")
+    return page.replace(STYLES, STYLES + styles, 1).replace(SCRIPTS, SCRIPTS + script, 1)
 
 
 @dataclass(frozen=True)

@@ -308,6 +308,69 @@ value of the wrong kind, stops every command with one line naming it:
 /home/me/my-page/brand/brand.toml: preset.metrics is not a field of the Page Type Preset a brand pack overrides, which are model, formats, critiques, copy_rules, metric
 ```
 
+`[presenter.talking]` lists the **talking poses** of each outfit: the poses that get mouth
+patches for lip sync. It is optional, and a presenter without it loads as before. Each talking
+pose must be one of `presenter.poses`, and its outfit folder must hold its fit file
+`mouth-fit-<pose>.json` with its mouths (a fit file `reelforge eyelids` wrote before `reelforge
+mouths` has none); otherwise every command stops with one line:
+
+```toml
+[presenter.talking]
+base = ["explain", "point"]   # start with a few poses of one outfit
+```
+
+```text
+/home/me/my-page/brand/brand.toml: presenter.talking.base: «explain» has no fit file /home/me/my-page/brand/presenter/base/mouth-fit-explain.json (cut its mouths with `reelforge mouths`)
+```
+
+`reelforge mouths <sheet> <outfit> <pose>` (extra `outfit`: numpy and Pillow) writes that fit
+file from a **mouth sheet** of the pose. The sheet is a 4×2 grid of equal cells on pure white,
+one front-facing head per cell, in this order:
+
+```text
+neutral   closed   small   open
+wide      round    fv      (empty)
+```
+
+Prompt guidance for the Image Provider (keep it in the `presenter_prompts` file): "A 4×2 grid of
+the same character's head, front-facing, identical size and position in every cell, wide white
+gutters, pure white #FFFFFF background, no text, no shadows. Draw the head exactly as in the
+attached pose. Cell 1: the neutral face of the pose. Cells 2-7 keep the neutral face and change
+ONLY the mouth: 2 closed (M, B, P), 3 slightly open, 4 open (A), 5 wide with the teeth (E), 6 round
+(O, U), 7 top teeth on the lower lip (F, V). Cell 8 empty." Attach the pose PNG as the reference.
+
+The command aligns the heads, takes the window where the mouths differ from the neutral one, finds
+the neutral head on the pose, and writes into the outfit folder the six patches
+`mouths/<pose>/<viseme>.png` (RGBA, feathered, skin-matched, at the pose's scale), the fit file
+`mouth-fit-<pose>.json` (each patch's `file`, `x`, `y`, `w`, `h` in pixels of the pose PNG as it
+is on disk, plus `scale`, `match` and the `head` box), and keeps the sheet as
+`mouth-sheet-<pose>.<ext>` to redo the cut. Like `foglio.*` and `espressioni-*`, mouth sheets and
+fit files are not copied into the reel project; the patches are. It stops with one line on a pose
+that is not among `presenter.poses`, a sheet that is not an image, an empty cell, or a neutral head
+it cannot find on the pose.
+
+`reelforge eyelids <sheet> <outfit> <pose>` (extra `outfit`) gives a talking pose its blinks. It
+reads an **eyelid sheet** of the pose, a 2×1 grid of equal cells on pure white:
+
+```text
+neutral   blink
+```
+
+Prompt guidance for the Image Provider (keep it in the `presenter_prompts` file too): "A 2×1 grid
+of the same character's head, front-facing, identical size and position in both cells, wide white
+gutters, pure white #FFFFFF background, no text, no shadows. Draw the head exactly as in the
+attached pose. Cell 1: the neutral face of the pose, eyes open. Cell 2: the same face with ONLY the
+eyes closed, relaxed, nothing else changed." Attach the pose PNG as the reference.
+
+The command takes the window where the closed eyes differ from the neutral head, finds the neutral
+head on the pose the way `mouths` does, writes the patch `eyelids/<pose>.png` (RGBA, feathered,
+at the pose's scale) and adds it to the fit file of the pose under `eyelids` (`file`, `sheet`,
+`scale`, `match`, `x`, `y`, `w`, `h` in pose pixels), keeping its mouths; `mouths` keeps the
+eyelids in turn. The sheet stays as `eyelid-sheet-<pose>.<ext>` and, like the mouth sheets, is not
+copied into the reel project; the patch is. It stops with one line on a pose that is not among
+`presenter.poses`, a sheet that is not an image, an empty cell, or a neutral head it cannot find on
+the pose. A talking pose without eyelids does not blink.
+
 A brand pack block has the same contract as an Engine block: a folder with `BLOCK` in
 `__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`.
 Use `data-block="<block name>"` on the template root and `<!-- brand -->` for the brand slot
@@ -443,6 +506,10 @@ reelforge image sheets|memes|illustrations <name> <prompt.txt> [references…]
                               # the same, any image
 reelforge outfit <sheet> <name>       # (extra `outfit`) the cut-out poses of a sheet
 reelforge expressions <sheet> <outfit> <1-4>
+reelforge mouths <sheet> <outfit> <pose>  # (extra `outfit`) the mouth patches of a talking pose
+reelforge eyelids <sheet> <outfit> <pose>  # (extra `outfit`) the eyelid patch of a talking pose
+reelforge presenter-track <post>  # (extra `outfit`) after the final audio: the presenter track
+                              # (visemes and talking bob) from voice.wav, for render
 ```
 
 The command names of the first release still work as aliases: `riferimento` (reference),
@@ -516,6 +583,43 @@ When preparing a reel, `fill` and `render` stop before writing anything if only 
 files is there, if one of them cannot be read (a `voice.wav` that is not a WAV, a `timings.json`
 without the `start` of each block, or starts that would give a scene of no length) or if the
 script has more blocks than the reel scenes. Without the two files the reel is the same as before.
+
+Lip sync of the presenter is a separate step after the final audio: `reelforge presenter-track
+<post>` (extra `outfit`: numpy) analyses `voice.wav` once and writes the **presenter track**
+`voices/presenter-track.json` next to it: one viseme per frame (15 per second: `rest` in silence,
+`closed` on short dips, `fv` on fricatives, `small` when quiet, `round` / `open` / `wide` when
+louder, from the loudness and brightness of the voice, so any language works) and the envelope of
+the talking bob, plus the **blinks** (`"blink": {"duration": 0.11, "times": […]}`): the first
+between 1.5 and 2.5 s, then one every 2.7 to 4.9 s, all drawn from a seed taken from the
+post's name, moved off the 0.3 s around each scene start and each pose change. The same `voice.wav` and post give the same
+track. `fill` and `render` only read it (no extra dependency): in each voiced reel scene whose
+presenter is in a **talking pose** of the post's outfit, the mouth patches follow the visemes over
+the pose and she bobs with the voice in place of the periodic hop; at each blink of the track that
+falls in the scene she blinks with the eyelids (`reelforge eyelids`) of the pose she is in then, and
+a pose without eyelids does not blink. Redo the step whenever the audio or its timings are redone: a track older
+than `voice.wav` or `timings.json` stops `fill` and `render` with one line:
+
+```text
+my-post: /home/me/content/my-post/voices/presenter-track.json is older than voice.wav: run `reelforge presenter-track my-post` again
+```
+
+The same step writes the **pose changes** (`"poses": [[time, pose], …]` in the track): inside each
+voiced scene whose presenter is in a talking pose, she switches to another talking pose of the
+post's outfit every 2 to 4 seconds, about 0.1 s before the start of a word, with a small pop; across a stretch without words, at even
+steps of at most 4 seconds. The
+words come from the optional **word timings** of `timings.json`, a `words` list in each block
+(`[{"word": "light", "start": 3.6, "end": 3.9}, …]`, in seconds of `voice.wav`), which the `voice`
+skill writes when the Transcription Provider times words (`openai-compatible` with `verbose_json`
+and word timestamps; `words = false` in `[check]` of the voice settings turns that call off);
+without them the changes are evenly spaced, about every 3 seconds. A file
+without `words` keeps working as before. The cover and closing poses (`greet`, `celebrate`) are
+never changed nor switched to, and the same post and timings give the same changes. `fill` and
+`render` dress every talking pose she switches to; a track without `poses` (or with none) keeps
+her in the pose of the slide.
+
+The fallback rule: a brand pack without a presenter, a presenter without talking poses, a post
+without a Voiceover and a voiced post without a track all render exactly as before, with a still
+pose. Only the reel moves; carousels and images never read the track.
 
 ### Inbound insights contract (`insights.json`)
 
@@ -797,7 +901,7 @@ skills and agents of the plugin that read them (*writes*: the skill also writes 
 | `images` | the project's rules for images: where they may appear, how they are saved | `images`, `find-meme` |
 | `meme_library` | the folder of the approved memes; without, `image_library` | `prepare-post`, `images` (*writes*), `find-meme` |
 | `presenter_guide` | the presenter's outfits, poses and expressions, and when to use each | `images` (*writes*), `find-meme` |
-| `presenter_prompts` | the prompts of the presenter's outfit and expression sheets | `images` |
+| `presenter_prompts` | prompts of the presenter's outfit, expression, mouth and eyelid sheets | `images` |
 | `reel_taste` | the page's decisions on how its reels look: presenter, camera, cuts | `reel-critic`, `director` |
 | `reel_calibration` | reference reels already judged, with why they pass or must be redone | `reel-critic` |
 | `direction_decisions` | the direction proposals the user accepted or rejected, and why | `director`, `prepare-post` (*writes*) |
@@ -860,3 +964,11 @@ ReelForge-owned code and documentation are available under the [MIT License](LIC
 Bundled third-party assets retain their own terms: the example fonts use the
 [SIL Open Font License](examples/brand/fonts/OFL-inter.txt)
 ([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)). No audio files are bundled.
+
+Third-party code: the mouth fit (`src/reelforge/mouths.py`), the eyelid fit
+(`src/reelforge/eyelids.py`), the presenter track (`src/reelforge/visemes.py`), its blinks
+(`src/reelforge/blinks.py`) and its pose changes (`src/reelforge/pose_track.py`,
+`formats/reel/hyperframes/poses.js`) derive their algorithms from `mouth-fit.py`, `blink-fit.py`,
+`build-presenter.py` and `presenter-track.json` / `set-presenter.py` of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
+MIT License, Copyright (c) 2026 Kenneth Villar ([license text](docs/licenses/talking-explainer.txt)).
+The modules derived from it carry this attribution in their header.

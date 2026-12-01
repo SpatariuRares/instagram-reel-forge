@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import cli as engine
-from reelforge import images, loudness, outfit, provider, states
+from reelforge import images, loudness, mouths, outfit, provider, states
 from reelforge.paths import CONTENT, EXAMPLES, OUT
 
 from .examples import run_cli, work_in, write_post
@@ -163,6 +163,15 @@ class AliasTest(unittest.TestCase):
                 with mock.patch.object(outfit, "expressions") as cut:
                     self.run_quietly([name, "sheet.png", "base", "1"])
                 cut.assert_called_once_with(Path("sheet.png"), "base", 1)
+
+    def test_mouths_cuts_the_mouth_sheet_of_a_pose(self) -> None:
+        with mock.patch.object(mouths, "mouths") as cut:
+            self.run_quietly(["mouths", "bocche.png", "base", "spiega"])
+        cut.assert_called_once_with(Path("bocche.png"), "base", "spiega")
+
+    def test_the_help_of_mouths_is_the_command_list(self) -> None:
+        self.assertIn("\n    mouths <sheet> <outfit> <pose>", engine.USAGE)
+        self.assertIn("mouths", engine.COMMANDS)
 
     def test_reference_and_its_alias_rewrite_the_reference(self) -> None:
         for name in ("reference", "riferimento"):

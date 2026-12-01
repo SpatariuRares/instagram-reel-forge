@@ -21,6 +21,11 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     reference               # rewrite folders.reference with example projects for page.formats
     check <name>            # the rules on copy.json and facts.json, without composing, then any
                             # project checks declared in [checks] of reelforge.toml
+    presenter-track <name>  # (extra dependencies) after the final audio: voice.wav analysed once
+                            # into voices/presenter-track.json (visemes, talking bob, pose
+                            # changes on the word timings of timings.json), which
+                            # render reads to lip sync the talking poses; without it she stays
+                            # still; run it again when the audio is redone
     fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)
     render <name>           # fill, check and render page.formats (reel.mp4, post-N.jpg, image.jpg);
                             # always write caption.txt and handoff.json
@@ -44,6 +49,10 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # presenter), memes or illustrations
     outfit <sheet> <name>   # (extra dependencies) from the 3×2 sheet the cut-out poses
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
+    mouths <sheet> <outfit> <pose>  # (extra dependencies) from the 4×2 mouth sheet the six
+                            # mouth patches of a talking pose and its fit file
+    eyelids <sheet> <outfit> <pose>  # (extra dependencies) from the 2×1 eyelid sheet the
+                            # eyelid patch of a talking pose, into its fit file: she blinks
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
                             # the PostToolUse payload on stdin; exit 2 with broken rules or
                             # failing checks, exit 0 with stderr if extra checks could not run
@@ -69,6 +78,7 @@ from . import (
     blocks,
     brand,
     checks,
+    eyelids,
     handoff,
     hook,
     images,
@@ -76,11 +86,13 @@ from . import (
     init,
     loudness,
     motion,
+    mouths,
     outfit,
     paths,
     provider,
     report,
     states,
+    visemes,
 )
 from .config import ConfigError, project
 from .content import composed
@@ -173,6 +185,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
                 sys.exit(str(error))
         case ["check", cf]:
             print(checked(cf, content))
+        case ["presenter-track", cf]:
+            print(visemes.presenter_track(cf, content))
         case ["fill", cf]:
             prepare(cf, content, out)
         case ["render", cf]:
@@ -214,6 +228,10 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             outfit.outfit(Path(sheet), name)
         case ["expressions", sheet, name, number] if number in ("1", "2", "3", "4"):
             outfit.expressions(Path(sheet), name, int(number))
+        case ["mouths", sheet, name, pose]:
+            mouths.mouths(Path(sheet), name, pose)
+        case ["eyelids", sheet, name, pose]:
+            eyelids.eyelids(Path(sheet), name, pose)
         case _:
             return False
     return True

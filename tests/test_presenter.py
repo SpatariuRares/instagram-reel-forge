@@ -34,6 +34,21 @@ class DressTest(unittest.TestCase):
             presenter.dress(project, in_folder(outfits), "formale", ("ciao",))
             self.assertEqual((project / "assets/presenter/ciao.png").read_text(), "formale")
 
+    def test_mouth_sheets_and_fit_files_stay_in_the_outfit_and_the_patches_are_copied(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            outfits, project = Path(tmp) / "presentatrice", Path(tmp) / "progetto"
+            base = outfits / "base"
+            (base / "mouths/ciao").mkdir(parents=True)
+            for name in ("ciao.png", "foglio.png", "mouth-sheet-ciao.png", "mouth-fit-ciao.json"):
+                (base / name).write_text(name)
+            (base / "mouths/ciao/open.png").write_text("open")
+            presenter.dress(project, in_folder(outfits), "base", ("ciao",))
+            copied = sorted(
+                str(path.relative_to(project / "assets/presenter"))
+                for path in (project / "assets/presenter").rglob("*.*")
+            )
+        self.assertEqual(copied, ["ciao.png", "mouths/ciao/open.png"])
+
 
 class StagedTest(unittest.TestCase):
     PART = (

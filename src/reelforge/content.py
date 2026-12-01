@@ -18,6 +18,7 @@ from .models import (
 )
 from .models.news_recap import ITEMS as NEWS_ITEMS
 from .paths import post_folder
+from .presenter import outfit_of
 from .rules import caption_problems, explainer_problems, meme_problems
 from .texts import hook_text
 
@@ -67,14 +68,6 @@ def composed_in(cf: str, folder: Path) -> dict:
     return model_of(copy).compose(cf, folder, copy)
 
 
-def outfit_of(post: dict) -> str | None:
-    """Outfit name for `post`, falling back to the presenter's base outfit or None."""
-    if outfit := post.get("outfit"):
-        return outfit
-    presenter = brand.current().presenter
-    return presenter.base_outfit if presenter else None
-
-
 def slide_kinds(post: dict, model: Model, *, carousel_optional: bool = False) -> list[str]:
     """Ordered carousel block names, empty when the optional carousel is unavailable."""
     try:
@@ -95,7 +88,7 @@ def creative_summary(
     return {
         "model": resolved.name,
         "hook": post.get("hook_text") or hook_text(str(post.get("hook") or "")),
-        "outfit": outfit_of(post),
+        "outfit": outfit_of(post, brand.current().presenter),
         "slides": slide_kinds(post, resolved, carousel_optional=carousel_optional),
     }
 

@@ -80,3 +80,26 @@ _Avoid_: video engine, engine, motore video
 **Image Provider**:
 The Provider that generates illustrations and images from a prompt and reference images.
 _Avoid_: image AI, image generator
+
+**Talking pose**:
+A pose of the presenter, listed per outfit in the brand pack, that has mouth patches and a fit
+file, so the **Engine** can move her mouth over it while the **Voiceover** plays.
+_Avoid_: animated pose, speaking pose
+
+**Mouth sheet**:
+The image of one **Talking pose**'s head with the neutral mouth and six mouths, from which the
+mouth patches of that pose are cut.
+_Avoid_: viseme sheet, face sheet
+
+**Eyelid sheet**:
+The image of one **Talking pose**'s head twice, eyes open and eyes closed, from which the eyelid
+patch of that pose is cut. A **Talking pose** with an eyelid patch blinks.
+_Avoid_: blink sheet, eye sheet
+
+**Presenter track**:
+The file the presenter track step writes next to `voice.wav` once the **Voiceover** is final:
+one viseme per frame, the talking bob, the blink times and the pose changes (`poses`), which
+`render` reads to lip sync each **Talking pose**, make it blink (if it has an eyelid patch) and
+switch it to the other talking poses of the outfit.
+Without it the presenter stays still.
+_Avoid_: lip sync file, mouth track, viseme file
