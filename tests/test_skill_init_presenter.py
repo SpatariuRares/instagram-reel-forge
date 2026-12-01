@@ -231,6 +231,16 @@ class PresenterStatusTest(unittest.TestCase):
             data["steps"][3]["reason"], "sheet 1: no PNG for sad in the base outfit folder"
         )
 
+    def test_an_approved_expression_sheet_not_cut_yet_is_named(self) -> None:
+        for name in EXPRESSIONS[0]:
+            (self.outfit / f"{name}.png").unlink()
+        (self.outfit / "espressioni-1.webp").write_bytes(b"webp")
+        self.assertEqual(
+            self.step("expressions")["reason"],
+            "sheet 1: no PNG for happy, sad in the base outfit folder (the sheet "
+            "espressioni-1.webp is there: cut it with `reelforge expressions`)",
+        )
+
     def test_no_expressions_declared_is_missing(self) -> None:
         del self.presenter["expressions"]
         self.assertEqual(
