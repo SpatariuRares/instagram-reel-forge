@@ -19,11 +19,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "skills" / "init-presenter" / "scripts" / "presenter_status.py"
 sys.path.insert(0, str(SCRIPT.parent))
 presenter_status = importlib.import_module("presenter_status")
+hear_voice = importlib.import_module("hear_voice")
 
 STEPS = ["character", "presenter", "base-outfit", "expressions", "guide", "talking", "voice"]
 POSES = ["explain", "point", "wave"]
@@ -353,7 +355,7 @@ class PresenterStatusTest(unittest.TestCase):
             {
                 "step": "voice",
                 "status": "broken",
-                "reason": "speech_voice [openai-compatible]: voice, model missing",
+                "reason": "speech_voice [openai-compatible]: model, voice missing",
             },
         )
 
@@ -426,12 +428,85 @@ class PresenterStatusTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(json.loads(done.stdout)["complete"])
 
-    def test_it_uses_the_standard_library_only(self) -> None:
-        imports = re.findall(r"^(?:import|from) (\w+)", SCRIPT.read_text(), re.MULTILINE)
-        self.assertTrue(imports)
-        for name in imports:
-            with self.subTest(name=name):
-                self.assertIn(name, sys.stdlib_module_names)
+    def test_it_uses_the_standard_library_and_the_voice_skill_scripts_only(self) -> None:
+        voice_scripts = {path.stem for path in (ROOT / "skills" / "voice" / "scripts").glob("*.py")}
+        for script in (SCRIPT, SCRIPT.parent / "hear_voice.py"):
+            imports = re.findall(r"^(?:import|from) (\w+)", script.read_text(), re.MULTILINE)
+            self.assertTrue(imports)
+            for name in imports:
+                with self.subTest(script=script.name, name=name):
+                    self.assertIn(name, sys.stdlib_module_names | voice_scripts)
+
+    def test_the_required_settings_are_the_voice_skill_adapters(self) -> None:
+        self.assertEqual(
+            presenter_status.SPEECH_REQUIRED,
+            {"elevenlabs": ("voice_id",), "openai-compatible": ("model", "url", "voice")},
+        )
+
+
+class HearVoiceTest(unittest.TestCase):
+    """hear_voice.py (#96): the owner hears the voice before it is saved, so the test line is made
+    from the draft voice file while `[knowledge]` does not declare it yet. The Speech Provider is a
+    fake: no network, no credits."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.draft = self.root / "brand" / "knowledge" / "speech-voice.toml"
+        self.draft.parent.mkdir(parents=True)
+        self.draft.write_text(VOICE)
+        # The project as `reelforge info --json` gives it: no speech_voice declared yet.
+        self.info = {
+            "root": str(self.root),
+            "page": {"language": "en"},
+            "providers": {"speech": "elevenlabs"},
+            "brand": {"file": str(self.root / "brand" / "brand.toml")},
+            "knowledge": {},
+        }
+        self.patch = mock.patch.object(hear_voice.settings, "info", lambda: self.info)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
+    def run_script(self, *args: str) -> str:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            hear_voice.main([str(self.draft), *args])
+        return out.getvalue()
+
+    def test_show_reads_the_draft_voice_not_declared_yet(self) -> None:
+        out = self.run_script("show")
+        self.assertIn("voice: Ada", out)
+        self.assertIn(f"settings: {self.draft.resolve()}", out)
+
+    def test_take_speaks_with_the_draft_voice(self) -> None:
+        spoken = []
+
+        def speech(voice: object, text: str, seed: int) -> bytes:
+            spoken.append((voice.speech.voice_id, text, seed))
+            return b"mp3"
+
+        with (
+            mock.patch.object(hear_voice.voice.providers, "speech", speech),
+            mock.patch.object(hear_voice.voice, "heard", lambda voice, path: None),
+        ):
+            out = self.run_script("take", str(self.root / "drafts"), "Hello there", "42")
+        self.assertEqual(spoken, [("abc123", "Hello there", 42)])
+        takes = list((self.root / "drafts" / "takes").glob("*-42.mp3"))
+        self.assertEqual(len(takes), 1, out)
+        self.assertIn(str(takes[0]), out)
+        # The project is untouched: [knowledge] still does not declare the voice.
+        self.assertEqual(self.info["knowledge"], {})
+
+    def test_only_show_and_take_are_offered(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            hear_voice.main([str(self.draft), "lines", "script.json", "out"])
+        self.assertIn("show", str(stop.exception))
+
+    def test_a_draft_that_does_not_exist_stops_with_its_path(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            hear_voice.main([str(self.root / "nowhere.toml"), "show"])
+        self.assertIn("nowhere.toml", str(stop.exception))
 
 
 if __name__ == "__main__":

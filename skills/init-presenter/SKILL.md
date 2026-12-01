@@ -1,6 +1,6 @@
 ---
 name: init-presenter
-description: Set up the presenter of a reelforge page step by step and resume where it stopped - who she is and her look (`presenter_character`), the base outfit prompt (`presenter_prompts`) and the `[presenter]` table of `brand.toml`, the base outfit sheet drawn with the `images` skill and cut into one PNG per pose, then her expressions, her guide, her talking poses with mouths and eyelids, and her voice. A status script says which steps are done, missing or broken. Use when a page has no presenter yet (the `to do:` line of `init`), when the owner wants to continue a half-made presenter, add an outfit, or asks where the presenter stands.
+description: Set up the presenter of a reelforge page step by step and resume where it stopped - who she is and her look (`presenter_character`), the base outfit prompt (`presenter_prompts`) and the `[presenter]` table of `brand.toml`, the base outfit sheet drawn with `reelforge image sheets` and cut into one PNG per pose, then her expressions, her guide, her talking poses with mouths and eyelids, and her voice. A status script says which steps are done, missing or broken. Use when a page has no presenter yet (the `to do:` line of `init`), when the owner wants to continue a half-made presenter, add an outfit, or asks where the presenter stands.
 argument-hint: "[status]"
 ---
 
@@ -9,8 +9,9 @@ argument-hint: "[status]"
 Request: `$ARGUMENTS`. With `status` (or a question such as "where is the presenter?"), only run
 the status script (section 1), show its lines and stop. Run every command from the project root.
 
-This skill drives the tools that already make each piece (`images`, `reelforge outfit`, and the
-others named in each step); it never redraws or cuts an image another way. Talk to the owner in
+This skill drives the tools that already make each piece (`reelforge image sheets`,
+`reelforge outfit`, the `voice` skill's scripts and the others named in each step); it never
+redraws or cuts an image another way. Talk to the owner in
 their language, **one question at a time**, waiting for each answer. Write the knowledge files in
 the language the project already uses for them (the language of its other knowledge files, else
 `page.language`); prompts to the Image Provider are in English.
@@ -21,6 +22,47 @@ and wait for the owner's yes. At most three images in parallel, as the `images` 
 
 Never overwrite an approved sheet, a cut pose or an existing knowledge file: a step already done is
 skipped unless the owner asks to redo it, and then only what they name is redone.
+
+## Drawing a sheet
+
+Every sheet of this skill (an outfit, an expression sheet, the mouths and the eyelids of a talking
+pose) is drawn, approved and cut the same way, with the `reelforge image sheets` command spelled
+out below. Not through the `images` skill: its sheet step always attaches
+`<presenter folder>/<base_outfit>/foglio.webp`, which the first sheet does not have yet, which
+`reelforge outfit` keeps as `foglio.<the draft's extension>`, and which a talking sheet must not
+get.
+
+1. **Prompt.** Copy the sheet's section of `presenter_prompts` into a file in the session's
+   scratch folder, `<prompt.txt>`.
+2. **Draw.** Say that the sheet uses Image Provider credits and wait for the yes, then run
+
+   ```sh
+   reelforge image sheets <draft name> <prompt.txt> [<reference>]
+   ```
+
+   with the draft name and the reference of the table below. It prints the draft it wrote,
+   `<presenter folder>/bozze/fogli/<draft name>.png`.
+3. **Approve.** Show the owner the draft. If they do not like it, ask what to change, correct the
+   section in `presenter_prompts` (say what changed), say again that a redraw uses credits, and
+   draw again from step 1: the redraw replaces the draft. Nothing is cut before a yes.
+4. **Cut.** On the yes, run the cut command of the table with the draft as `<sheet>`. If it stops
+   (an empty cell, a head it cannot find on the pose), show its one line and redraw as in step 3.
+
+| Sheet | Draft name | Reference | Cut |
+| --- | --- | --- | --- |
+| the base outfit, the first time | `<base outfit>` | none: run the command without one | `reelforge outfit <sheet> <base outfit>` |
+| another outfit | `<outfit>` | the base sheet | `reelforge outfit <sheet> <outfit>` |
+| expression sheet `<n>` | `<base outfit>-expressions-<n>` | the base sheet | `reelforge expressions <sheet> <base outfit> <n>` |
+| mouths of a talking pose | `mouths-<pose>` | `<presenter folder>/<base outfit>/<pose>.png` | `reelforge mouths <sheet> <base outfit> <pose>` |
+| eyelids of a talking pose | `eyelids-<pose>` | `<presenter folder>/<base outfit>/<pose>.png` | `reelforge eyelids <sheet> <base outfit> <pose>` |
+
+The **base sheet** is the approved base sheet that `reelforge outfit` kept in the base outfit
+folder with the extension of its draft: `<presenter folder>/<base outfit>/foglio.png` for a sheet
+drawn here. Take its real name from the folder (`ls <presenter folder>/<base outfit>/foglio.*`),
+never a guessed extension.
+
+A sheet already kept in the outfit folder after its approval (`foglio.*`, `espressioni-<n>.*`,
+`mouth-sheet-<pose>.*`, `eyelid-sheet-<pose>.*`) is cut again with its command, never drawn again.
 
 ## 0. The project
 
@@ -47,8 +89,8 @@ It checks the steps in order and gives each as `done`, `missing` or `broken`, wi
 | `base-outfit` | the base outfit folder holds one PNG per pose |
 | `expressions` | `[presenter]` declares `expressions` and the base outfit folder holds their PNGs |
 | `guide` | `presenter_guide` is declared and exists |
-| `talking` | `[presenter.talking]` names talking poses, each with a fit file holding its mouths and eyelids |
-| `voice` | `speech_voice` is declared, exists and has the section of `providers.speech`, without the template's placeholders |
+| `talking` | `[presenter.talking]` names talking poses, each one of `presenter.poses` and with a fit file holding its mouths and eyelids |
+| `voice` | `speech_voice` is declared and exists, has the voice's `name` and the section of `providers.speech` with the settings the `voice` skill needs (`voice_id` for `elevenlabs`; `url`, `voice` and `model` for `openai-compatible`), and no value is still a template placeholder (`<…>`) |
 
 The JSON is `{"complete": bool, "next": <step or null>, "steps": [{"step", "status",
 "reason"}, …]}`; exit code 0 when complete, 1 when a step is missing or broken, 2 when the project
@@ -63,8 +105,9 @@ and continue at its new `next`, so the owner can stop after any step and resume 
 Writing `brand.toml` is this skill's job, not the script's: edit only `[presenter]`,
 `[presenter.talking]` and `[knowledge]`, keep every other line and comment as it is, and run
 `reelforge info --json` after each edit: if it fails, show its one line, put the edit right and run
-it again before going on. Knowledge files go in the folder of the other knowledge files (else
-`<brand>/knowledge/`), each declared with its path relative to `root`.
+it again before going on. Every file this skill writes for `[knowledge]` (the presenter's three
+Markdown files and the voice) goes in the **knowledge folder**: the folder of the other knowledge
+files, else `<brand>/knowledge/`; each is declared with its path relative to `root`.
 
 ## 2. Step `character`: who she is
 
@@ -101,18 +144,26 @@ with each role on one of the poses. Run `reelforge info --json`: `brand.presente
 
 ## 4. Step `base-outfit`: the base sheet and its poses
 
-1. **Draw.** Say that drawing the sheet uses Image Provider credits, and on a yes follow the
-   `images` skill for `outfit <base outfit>`: it reads the prompt you just wrote in
-   `presenter_prompts`. The first sheet of the presenter has no earlier sheet to keep her the
-   same, so it is drawn from the prompt alone.
-2. **Approve.** Show the owner the sheet (its path in `<presenter folder>/bozze/fogli/`). If they
-   do not like it, ask what to change, correct the prompt in `presenter_prompts` (say what
-   changed), say again that a redraw uses credits, and draw again. Nothing is cut before a yes.
-3. **Cut.** On the yes, `reelforge outfit <sheet> <base outfit>` cuts one PNG per pose into
-   `<presenter folder>/<base outfit>/` and keeps the sheet there as `foglio.*`. If it stops because
-   the extra `outfit` is missing, give the install line,
-   `uv tool install --force "instagram-reel-forge[outfit] @ git+https://github.com/SpatariuRares/instagram-reel-forge@<plugin version>"`,
-   and resume here once installed. Show the poses as the `images` skill says.
+1. **The extra `outfit`.** Every cut of this skill (`reelforge outfit`, `expressions`, `mouths`,
+   `eyelids`) needs the engine's extra `outfit` (numpy, Pillow), and `reelforge outfit` also
+   needs `magick` and `uvx`. Check them once, before the first sheet is paid for, so no approved
+   sheet waits for an install:
+
+   ```sh
+   command -v magick uvx && "$(sed -n '1s/^#!//p' "$(command -v reelforge)")" -c 'import numpy, PIL'
+   ```
+
+   The second half runs the Python that runs `reelforge` (the absolute path on the first line of
+   the `reelforge` launcher; if that line is `#!/bin/sh`, an installer's wrapper for a long path,
+   use the quoted path on its `exec` line instead) and imports the extra. Exit code 0: all there.
+   Otherwise name what is missing: `magick` (ImageMagick) or `uvx` (uv) for the tools; for numpy
+   or Pillow the install line,
+   `uv tool install --force "instagram-reel-forge[outfit] @ git+https://github.com/SpatariuRares/instagram-reel-forge@<plugin version>"`.
+   Stop here until the check passes: nothing is drawn without it.
+2. **Draw, approve, cut** the base sheet as in *Drawing a sheet*, the first time without a
+   reference: the first sheet of the presenter has no earlier sheet to keep her the same.
+   `reelforge outfit` cuts one PNG per pose into `<presenter folder>/<base outfit>/` and keeps the
+   sheet there as `foglio.png`. Show the poses as the `images` skill says.
 
 An approved sheet already in the outfit folder (the status says `the sheet foglio.* is there`) is
 cut, never drawn again.
@@ -137,14 +188,9 @@ base sheet, which keeps her the same. If it is not done, go back to section 4.
 3. **Declare.** Add the sheet to `expressions` in `[presenter]`, a list of sheets
    (`expressions = [["surprised", …]]`), in the prompt's order: `reelforge expressions` cuts by
    that number and order. Run `reelforge info --json`, as for every edit.
-4. **Draw.** Say that drawing the sheet uses Image Provider credits, and on a yes follow the
-   `images` skill for `expressions <base outfit> <n>`: it reads the section you just wrote.
-5. **Approve.** Show the sheet (its path in `<presenter folder>/bozze/fogli/`). If the owner does
-   not like it, ask what to change, correct the section in `presenter_prompts` (say what changed),
-   say again that a redraw uses credits, and draw again. Nothing is cut before a yes.
-6. **Cut.** On the yes, `reelforge expressions <sheet> <base outfit> <n>` cuts one PNG per
-   expression into the base outfit folder and keeps the sheet there as `espressioni-<n>.*`. A
-   missing extra `outfit` is handled as in section 4. Show the faces as the `images` skill says.
+4. **Draw, approve, cut** the sheet as in *Drawing a sheet*, with the base sheet as reference:
+   `reelforge expressions` cuts one PNG per expression into the base outfit folder and keeps the
+   sheet there as `espressioni-<n>.png`. Show the faces as the `images` skill says.
 
 An approved sheet already there (the status says `the sheet espressioni-<n>.* is there`) is cut,
 never drawn again. The step is done when every declared expression has its PNG.
@@ -175,12 +221,8 @@ blinks (`reelforge eyelids`, from a 2×1 eyelid sheet). A pose named in `[presen
 without its fit file, or with no mouths in it, stops every command, so `[presenter.talking]` is
 written **last**, with only the poses that got their mouths.
 
-1. **The extra.** Before any sheet is drawn, check that the extra `outfit` (numpy, Pillow) is
-   installed: run `reelforge mouths <brand.file> <base outfit> <a pose of presenter.poses>`. It
-   reads nothing yet and writes nothing: `…: not an image` means the extra is there;
-   `No module named 'numpy'` (or `'PIL'`) means it is missing. Then give the install line,
-   `uv tool install --force "instagram-reel-forge[outfit] @ git+https://github.com/SpatariuRares/instagram-reel-forge@<plugin version>"`,
-   and stop here until it is installed: nothing is drawn without it.
+1. **The extra.** If this session has not run the check of section 4 (step 1) yet, run it now,
+   before any sheet is drawn.
 2. **The poses.** Ask which **4-5 poses of the base outfit** she speaks in (offer `explain`,
    `present`, `point`, `hello` or their names in `presenter.poses`). The poses already in
    `[presenter.talking]`, and those with a `mouth-fit-<pose>.json` in the base outfit folder, are
@@ -202,84 +244,80 @@ written **last**, with only the poses that got their mouths.
 
    A section already there is kept; the headings also tell the next session which poses were
    chosen.
-4. **Draw.** Two sheets per pose. Before each one, say that it uses Image Provider credits and
-   wait for the yes; at most three images in parallel, as the `images` skill says. Copy the prompt
-   into a file in the session's scratch folder and run
-   `reelforge image sheets mouths-<pose> <prompt.txt> <presenter folder>/<base outfit>/<pose>.png`
-   (and `eyelids-<pose>` for the eyelid sheet): the pose PNG is the reference, and the command
-   prints the draft it wrote in `<presenter folder>/bozze/fogli/`.
-5. **Fit.** For each pose, `reelforge mouths <mouth sheet> <base outfit> <pose>`, then
-   `reelforge eyelids <eyelid sheet> <base outfit> <pose>`. Each writes into the fit file
-   `mouth-fit-<pose>.json` and keeps what the other wrote; the sheets stay in the outfit folder as
-   `mouth-sheet-<pose>.*` and `eyelid-sheet-<pose>.*`. If one stops (an empty cell, a neutral
-   head it cannot find on the pose), show its one line and ask whether to **redraw** that sheet
-   (say what you change in its prompt in `presenter_prompts`, and that it uses credits again) or
-   **drop** the pose; the other poses go on either way.
-6. **`[presenter.talking]`.** Write `<base outfit> = [<pose>, …]` with only the poses whose fit
+4. **Draw, approve, fit.** Two sheets per pose, the mouths and the eyelids, each as in *Drawing a
+   sheet*, with the pose PNG as reference. The cut commands, `reelforge mouths` then
+   `reelforge eyelids`, each write into the fit file `mouth-fit-<pose>.json` and keep what the
+   other wrote; the sheets stay in the outfit folder as `mouth-sheet-<pose>.png` and
+   `eyelid-sheet-<pose>.png`. When a fit stops, the owner may also **drop** the pose instead of
+   redrawing; the other poses go on either way.
+5. **`[presenter.talking]`.** Write `<base outfit> = [<pose>, …]` with only the poses whose fit
    file has mouths, in the order chosen, keeping the poses of other outfits already there. Run
    `reelforge info --json`: it must load the Brand pack (on a failure, its one line names the pose
    to take out). A pose with mouths but no eyelids loads and talks without blinking; the status
    keeps the step missing until its eyelid sheet is fitted.
 
-What exists is kept: a pose whose fit file already has mouths and eyelids is skipped; a
-`mouth-sheet-<pose>.*` or `eyelid-sheet-<pose>.*` already in the outfit folder is fitted again with
-its command, never drawn again. A pose is redrawn only when the owner asks to redo it, and then
-only the sheet they name.
+What exists is kept: a pose whose fit file already has mouths and eyelids is skipped, and a sheet
+already kept for it is fitted again, never drawn again (*Drawing a sheet*). A pose is redrawn only
+when the owner asks to redo it, and then only the sheet they name.
 
 ## 7. Step `voice`
 
 Her voice is a `speech_voice` file, the voice settings of the `voice` skill, made from its
 template `speech-voice.toml` (in the `voice` skill's folder, next to this skill's). This step writes
-it, declares it and lets the owner hear her before keeping it; the `voice` skill's scripts make the
-test line, never another call. Below, `voice.py` is the line the `voice` skill gives:
-`uv run --no-project --python '>=3.11' python <voice skill>/scripts/voice.py`.
+it, lets the owner hear her, and declares it in `[knowledge]` **only when the owner keeps her
+voice**: a session stopped before that leaves the step `missing`, never `done` unheard. The test
+line is made by this skill's `hear_voice.py`, which runs the `show` and `take` commands of the
+`voice` skill's `voice.py` on a voice file not declared yet, never another call:
+`uv run --no-project --python '>=3.11' python <this skill's folder>/scripts/hear_voice.py <voice file> show|take …`
+(below, `hear_voice.py`).
 
 **An existing voice.** If `speech_voice` is declared and the status says `broken` or `missing`
 for it, read the reason and change only what it names (the section of `providers.speech`, a
 setting still the template's, a missing `name`), after telling the owner what you will change.
-If `speech_voice` is not declared but a file is already at the path you would write, ask before
-using it or writing over it. A voice that is `done` is never rewritten unless the owner asks.
+If `speech_voice` is not declared but a file is already at the path you would write, it is the
+draft of an earlier session: ask before starting from it or writing over it. A voice that is
+`done` is never rewritten unless the owner asks.
 
 1. **Ask**, one question at a time, only for the section of `providers.speech` (`elevenlabs`
    unless the project says otherwise):
    - the **name** of the voice, as the provider shows it;
-   - `elevenlabs`: the **voice id** (My Voices in ElevenLabs, or the API), and the **model** if
+   - `elevenlabs`: the `voice_id` (My Voices in ElevenLabs, or the API), and the **model** if
      not the template's (`eleven_v3` performs the tags);
    - `openai-compatible`: the server's **address** (without `/v1`), the **voice** on the server and
      the **speech model**, and whether the server wants a key (the name of its variable);
    - whether the voice is **synthetic**, and the **AI disclosure line** the captions must carry,
      or none (the project's choice: leave them out to turn them off).
 
-   The owner gives the voice id; never guess one or pick one from the provider's catalogue.
-2. **Write** the file: copy the template into the folder of the other knowledge files (else
-   `<brand>/knowledge/`) as `speech-voice.toml`, keep its comments, put the answers in `name`,
-   `synthetic`, `ai_disclosure` and `design` (removing those the owner turned off) and in the
-   section of `providers.speech`. The other provider's section stays as the template has it.
-   Declare it in `[knowledge]` (`speech_voice = "<path>"`) and run `reelforge info --json`.
-   Then `voice.py show`: it prints the voice and the name of the key's variable; if it stops,
-   show its one line, fix the file and run it again.
+   The owner gives the `voice_id`; never guess one or pick one from the provider's catalogue.
+2. **Write** the file, not declared yet: copy the template into the knowledge folder (section 1)
+   as `speech-voice.toml`, keep its comments, put the answers in `name`, `synthetic`,
+   `ai_disclosure` and `design` (removing those the owner turned off) and in the section of
+   `providers.speech`. The other provider's section stays as the template has it. Then
+   `hear_voice.py <voice file> show`: it prints the voice and the name of the key's variable; if
+   it stops, show its one line, fix the file and run it again.
 3. **Hear her.** Say that the test line uses the Speech Provider's credits (ElevenLabs charges one
    credit a character; a server of the owner's may be free) and wait for a yes. Then one take, one
    seed, of a short line in `page.language` in her way of speaking (from `presenter_character`),
    into the presenter's drafts:
 
    ```sh
-   voice.py take <presenter folder>/bozze/voce "<the line>" 42
+   hear_voice.py <voice file> take <presenter folder>/bozze/voce "<the line>" 42
    ```
 
    It prints the take's path. Play it (`afplay <take>` on macOS, otherwise give the owner the path)
    and ask whether to keep her voice.
-4. **Keep or change.** On a yes the step is done. On a no, ask what to change (voice id, model,
+4. **Keep or change.** On a yes, declare the file in `[knowledge]` (`speech_voice = "<path>"`) and
+   run `reelforge info --json`: the step is done. On a no, ask what to change (`voice_id`, model,
    settings), change only that in the file, say again that a take uses credits, and make another
-   take. If the owner gives up for now, remove the `[knowledge]` line this step wrote and keep
-   the file as a draft: the step stays missing, and next time the file is offered to start from.
+   take. If the owner gives up for now, leave the file undeclared as a draft: the step stays
+   missing, and next time the file is offered to start from.
 
 **No key.** If the take stops because the key is missing (its line names the variable, for example
 `ELEVENLABS_API_KEY is missing from the environment and from the .env files`), nothing was spent:
 tell the owner the variable's name and that it goes in the environment or in the project's
-`.env.local`, remove the `[knowledge]` line this step wrote (the file stays as a draft, as above),
-and skip the step: the rest of the presenter goes on to section 8, which names the voice as the
-step for next time. Never read, print or pass the key yourself.
+`.env.local`, leave the file undeclared as a draft (as above), and skip the step: the rest of the
+presenter goes on to section 8, which names the voice as the step for next time. Never read, print
+or pass the key yourself.
 
 ## 8. Finish
 
@@ -288,4 +326,5 @@ Brand pack loads with the presenter (`brand.presenter` true), then the status li
 and which step comes next time.
 
 **Another outfit later**: write its prompt in `presenter_prompts` under its name, then draw,
-approve and cut it as in section 4 with its name; the base sheet keeps her the same.
+approve and cut it as in *Drawing a sheet* (row "another outfit"): the base sheet as reference
+keeps her the same.
