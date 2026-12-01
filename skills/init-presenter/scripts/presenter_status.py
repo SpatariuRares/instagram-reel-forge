@@ -11,7 +11,8 @@ It checks the steps in the order the skill runs them:
     talking       [presenter.talking] names talking poses, each with a fit file
                   (mouth-fit-<pose>.json) holding its mouths and its eyelids
     voice         speech_voice is declared, exists and has the section of the project's Speech
-                  Provider, without the template's placeholders
+                  Provider with the settings the voice skill needs, and the voice's name,
+                  without the template's placeholders
 
 Each step is done, missing (not made yet) or broken (made but wrong), with the reason. A step that
 needs the [presenter] table waits for it. The next step is the first one not done.
@@ -36,6 +37,9 @@ from pathlib import Path
 STEPS = ("character", "presenter", "base-outfit", "expressions", "guide", "talking", "voice")
 DEFAULT_SPEECH = "elevenlabs"
 MOUTH_FIT = "mouth-fit-{pose}.json"
+# The settings the `voice` skill needs in the section of each Speech Provider: the fields
+# without a default of its adapters (skills/voice/scripts/speech_providers.py).
+SPEECH_REQUIRED = {"elevenlabs": ("voice_id",), "openai-compatible": ("url", "voice", "model")}
 # The name the approved outfit sheet keeps in its folder (`reelforge outfit`).
 POSE_SHEET = "foglio"
 
@@ -209,6 +213,8 @@ def voice(knowledge: dict, root: Path, speech: str) -> dict:
         settings = read_toml(path)
     except Unreadable:
         return result("voice", "broken", f"speech_voice: {knowledge['speech_voice']} is not TOML")
+    if not isinstance(settings.get("name"), str) or not settings["name"].strip():
+        return result("voice", "broken", "speech_voice: name missing")
     section = settings.get(speech)
     if section is None:
         return result("voice", "missing", f"speech_voice has no [{speech}] section")
@@ -219,6 +225,9 @@ def voice(knowledge: dict, root: Path, speech: str) -> dict:
         return result(
             "voice", "broken", f"speech_voice [{speech}]: {', '.join(left)} still the template's"
         )
+    absent = [key for key in SPEECH_REQUIRED.get(speech, ()) if not section.get(key)]
+    if absent:
+        return result("voice", "broken", f"speech_voice [{speech}]: {', '.join(absent)} missing")
     return result("voice", "done")
 
 

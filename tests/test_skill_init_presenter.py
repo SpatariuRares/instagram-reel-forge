@@ -333,6 +333,27 @@ class PresenterStatusTest(unittest.TestCase):
             },
         )
 
+    def test_a_provider_section_missing_a_setting_the_voice_skill_needs_is_broken(self) -> None:
+        self.speech = "openai-compatible"
+        (self.root / KNOWLEDGE["speech_voice"]).write_text(
+            'name = "Ada"\n[openai-compatible]\nurl = "http://127.0.0.1:8880"\n'
+        )
+        self.assertEqual(
+            self.step("voice"),
+            {
+                "step": "voice",
+                "status": "broken",
+                "reason": "speech_voice [openai-compatible]: voice, model missing",
+            },
+        )
+
+    def test_a_speech_voice_without_the_voice_name_is_broken(self) -> None:
+        (self.root / KNOWLEDGE["speech_voice"]).write_text('[elevenlabs]\nvoice_id = "abc123"\n')
+        self.assertEqual(
+            self.step("voice"),
+            {"step": "voice", "status": "broken", "reason": "speech_voice: name missing"},
+        )
+
     def test_a_speech_voice_that_is_not_toml_is_broken(self) -> None:
         (self.root / KNOWLEDGE["speech_voice"]).write_text("not = = toml")
         self.assertEqual(self.step("voice")["status"], "broken")
