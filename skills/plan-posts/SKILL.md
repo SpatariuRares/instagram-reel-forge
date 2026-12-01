@@ -1,6 +1,6 @@
 ---
 name: plan-posts
-description: Plan a batch of posts of a reelforge project in one go. Proposes about twice as many candidate posts as asked for, each with post type, format, a one-line angle and a hook, drawn from the facts, the swipe file of `viral`, the lessons of `analyze`, the hook examples and the niche, and different from recent posts and from each other. The owner picks; the skill writes one Batch plan with the posts chosen, the resources they share and the candidates discarded, with the reason. Use when the owner wants several posts at once ("five posts for today", "plan the week"). It writes no brief: `to-briefs` turns the plan into briefs, then `prepare-post` makes each post.
+description: Plan a batch of posts of a reelforge project in one go. Proposes about twice as many candidate posts as asked for, each with post type, format, a one-line angle and a hook, drawn from the facts, the swipe file of `viral`, the lessons of `analyze`, the hook examples and the niche, and different from recent posts and from each other. The owner picks; the skill writes one Batch plan with the posts chosen, the resources they share and the candidates discarded, with the reason. Use when the owner wants several posts at once ("a batch of five posts", "plan five posts in one go"); when they get published is not its job. It writes no brief: `to-briefs` turns the plan into briefs, then `prepare-post` makes each post.
 argument-hint: "<number of posts> [post types] [formats] [--example]"
 ---
 
@@ -118,7 +118,7 @@ Asked: 3 posts. Language: en.
 
 ## Discarded
 
-- side-hustle-tax · explainer · reel · <angle> · "<hook>": too close to the hook of last week's post
+- side-hustle-tax · explainer · reel · <angle> · "<hook>": too close to the hook of a recent post
 ```
 
 Under **Chosen**, one subsection per post with what was agreed: type, formats, angle, hook, the
