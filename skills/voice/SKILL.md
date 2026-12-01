@@ -91,7 +91,11 @@ settings' `[files]` may rename them (`voice.py show` prints them).
    provider: paid audio is never lost. Run again, it skips the blocks that already have
    `line-N.wav`; the Speech Provider is retried on rate limits and server errors, and every retry
    or error line starts with its name. Done when `voice.wav`, `voice.mp3`, `timings.json` exist
-   and every block printed what the Transcription Provider heard.
+   and every block printed what the Transcription Provider heard. If the Transcription Provider
+   times words (`openai-compatible`: `verbose_json` with word timestamps), each block of
+   `timings.json` also gets its optional `words`, `[{"word", "start", "end"}]` in seconds of
+   `voice.wav`, which the presenter track step uses to change pose on word starts; a provider
+   that cannot time words, or does not answer, leaves them out and nothing else changes.
 3. **Read the transcripts** line by line: a word missing or extra, a name mangled. For each
    doubtful block: `voice.py take <post>/voices "<text>" 11 23 31`, then
    `voice.py pick <post>/voices <n> <take.mp3>` to put the good one in place.

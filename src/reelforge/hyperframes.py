@@ -23,7 +23,7 @@ from . import brand
 from .compose import CarouselPlan, CarouselSlide, ImagePlan, PresenterTrack, ReelPlan
 from .language import localized
 from .paths import FORMATS
-from .presenter import staged
+from .presenter import Talking, staged
 
 # The HyperFrames files of a format, copied into the project; the writer makes the page.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
@@ -58,6 +58,8 @@ TALKING = re.compile(r'(<div [^>]*class="presenter[^"]*"[^>]*)>(<img [^>]*>)</di
 # bob moves her (talk.js).
 HOP = "const hop = (target, at) =>"
 TALKING_HOP = "const hop = (target, at) => 'talking' in target.dataset ? tl :"
+# The bobbing wrapper of a talking presenter, where her poses go when she switches them.
+TALK = '<div class="talk">'
 # Where the @font-face rules and the logo of the brand pack go in the page.
 FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
 # The brand slot of the blocks; brand pack blocks written before the English engine use the
@@ -280,6 +282,8 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         times = f'data-start="{scene.start:g}" data-duration="{scene.seconds:g}"'
         if scene.presenter:
             source = talking(source, scene.presenter)
+        if scene.presenter and scene.presenter.poses:
+            source = posed(source, scene.presenter)
         parts.append(TIMES.sub(times, source, count=1))
     for cut in plan.cuts:
         parts.append(
@@ -308,6 +312,8 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     clips.sort(key=lambda c: c.track)
     if any(scene.presenter for scene in plan.scenes):
         page = talking_page(page)
+    if any(scene.presenter and scene.presenter.poses for scene in plan.scenes):
+        page = posed_page(page)
     # The music keeps the indentation it had in the page, so the projects do not change.
     audio = [("      " if c is music else "") + clip(c) for c in clips]
     source = assemble("reel", used, parts + audio, page)
@@ -357,6 +363,63 @@ def talking_page(page: str) -> str:
         .replace(SCRIPTS, SCRIPTS + script, 1)
         .replace(HOP, TALKING_HOP, 1)
     )
+
+
+def posed(source: str, track: PresenterTrack) -> str:
+    """The talking presenter of a scene with pose changes: inside her bobbing wrapper, the pose
+    she starts in and each pose she switches to, each with its own mouth patches, in a wrapper
+    that pops when she switches (`pop`); the changes in her data, for poses.js."""
+    talk = source.index(TALK) + len(TALK)
+    closing = closing_div(source, talk)
+    pose = re.search(r'src="assets/presenter/([\w-]+)\.png"', source[talk:]).group(1)
+    alternates = "".join(
+        f'<div class="pose pose--swap" data-pose="{html.escape(name)}">'
+        f'<img src="assets/presenter/{html.escape(name)}.png" alt="">'
+        f'<div class="mouths">{mouth_patches(talking_pose)}</div></div>'
+        for name, talking_pose in {p.pose: p for _, p in track.poses if p.pose != pose}.items()
+    )
+    changes = html.escape(
+        json.dumps([[at, p.pose] for at, p in track.poses], separators=(",", ":"))
+    )
+    source = (
+        f'{source[:talk]}<div class="pop"><div class="pose" data-pose="{html.escape(pose)}">'
+        f"{source[talk:closing]}</div>{alternates}</div>{source[closing:]}"
+    )
+    return source.replace(" data-talking", f' data-talking data-poses="{changes}"', 1)
+
+
+def mouth_patches(pose: Talking) -> str:
+    """The mouth patches of a talking pose, each where its fit file puts it, in fractions of the
+    pose."""
+
+    def share(value: float, whole: int) -> str:
+        return f"{round(100 * value / whole, 3):g}%"
+
+    return "".join(
+        f'<img data-viseme="{mouth.viseme}" src="{html.escape(mouth.src)}"'
+        f' style="left:{share(mouth.x, pose.width)};top:{share(mouth.y, pose.height)};'
+        f'width:{share(mouth.w, pose.width)};height:{share(mouth.h, pose.height)}" alt="">'
+        for mouth in pose.mouths
+    )
+
+
+def closing_div(source: str, inside: int) -> int:
+    """Where the <div> whose content starts at `inside` closes."""
+    depth = 1
+    for tag in re.finditer(r"<(/?)div\b", source[inside:]):
+        depth += -1 if tag[1] else 1
+        if not depth:
+            return inside + tag.start()
+    raise ValueError("unclosed <div>")
+
+
+def posed_page(page: str) -> str:
+    """The page of a reel with pose changes: the style and the script that switch the pose of
+    the talking presenter (poses.css, poses.js)."""
+    reel = pages("reel")
+    styles = textwrap.indent((reel / "poses.css").read_text(), "      ")
+    script = textwrap.indent((reel / "poses.js").read_text(), "      ")
+    return page.replace(STYLES, STYLES + styles, 1).replace(SCRIPTS, SCRIPTS + script, 1)
 
 
 @dataclass(frozen=True)

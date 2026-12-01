@@ -10,7 +10,7 @@ from reelforge.blocks import CATALOG, Sound
 
 from . import brand
 from .models import model_of
-from .presenter import Mouth, talking
+from .presenter import Mouth, Talking, fixed_poses, talking
 from .rules import WIPE
 from .voiceover import ASSET, Track, Voiceover
 
@@ -101,6 +101,9 @@ class PresenterTrack:
     visemes: tuple[tuple[float, str], ...]
     bob_frame: float
     bob: tuple[tuple[float, float], ...]
+    # The pose changes inside the scene (pose_track.py), each (time in the reel, talking pose
+    # with its size and its mouths); none: she keeps her pose.
+    poses: tuple[tuple[float, Talking], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -211,7 +214,28 @@ def presenter_track(
         visemes,
         round(1 / track.bob_rate, 4),
         bob,
+        pose_changes(presenter, post, pose.pose, start, end, track),
     )
+
+
+def pose_changes(
+    presenter: brand.Presenter, post: dict, own: str, start: float, end: float, track: Track
+) -> tuple[tuple[float, Talking], ...]:
+    """The changes of the pose track inside the scene from `start` to `end` whose presenter is in
+    the talking pose `own`: only to the other talking poses of the post's outfit, never in or to
+    the cover and closing poses, which keep their meaning."""
+    fixed = fixed_poses(presenter)
+    if own in fixed:
+        return ()
+    outfit = post.get("outfit", presenter.base_outfit)
+    changes, current = [], own
+    for at, name in track.poses:
+        if not start < at < end or name == current or name in fixed:
+            continue
+        if (pose := talking(presenter, outfit, name)) is not None:
+            changes.append((at, pose))
+            current = name
+    return tuple(changes)
 
 
 def effect(cue: Sound) -> Sound | None:

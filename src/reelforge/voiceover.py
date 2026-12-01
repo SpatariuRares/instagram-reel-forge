@@ -10,7 +10,8 @@ import shutil
 import sys
 import tomllib
 import wave
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 
 from . import brand
@@ -48,6 +49,7 @@ class Track:
     visemes: tuple[str, ...]
     bob_rate: float
     bob: tuple[float, ...]
+    poses: tuple[tuple[float, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,7 @@ def track_of(cf: str, file: Path, wav: Path) -> Track | None:
             float(bob["rate"]),
             tuple(float(level) for level in bob["envelope"]),
         )
+        track = replace(track, poses=poses_of(data.get("poses", [])))
     except (ValueError, KeyError, TypeError) as error:
         sys.exit(
             f"{cf}: {file} is not a presenter track ({error}): run `reelforge presenter-track {cf}`"
@@ -136,6 +139,34 @@ def track_of(cf: str, file: Path, wav: Path) -> Track | None:
     if unknown or track.mouth_rate <= 0 or track.bob_rate <= 0:
         sys.exit(f"{cf}: {file} is not a presenter track: run `reelforge presenter-track {cf}`")
     return track
+
+
+def word_starts(timings: Path) -> tuple[float, ...]:
+    """Where each word of the script starts, in seconds of voice.wav, from the optional `words`
+    of the blocks of timings.json ([{"word", "start", "end"}, …], as the `voice` skill writes
+    them when its Transcription Provider times words); none without them. Stops if a block has
+    `words` that are not a list of words with their start in seconds."""
+    blocks = json.loads(timings.read_text())
+    starts = []
+    for n, block in enumerate(blocks, start=1):
+        words = block.get("words", []) if isinstance(block, dict) else []
+        for word in words if isinstance(words, list) else [None]:
+            start = word.get("start") if isinstance(word, dict) else None
+            if not isinstance(start, int | float) or isinstance(start, bool):
+                sys.exit(f"{timings}: block {n} has a word without a start in seconds")
+            starts.append(float(start))
+    return tuple(sorted(starts))
+
+
+def poses_of(poses: list) -> tuple[tuple[float, str], ...]:
+    """The pose track of a presenter track (pose_track.py): each change as (time in the reel,
+    pose), in time order; raises ValueError or TypeError if it is not one."""
+    changes = tuple((round(float(at), 2), str(pose)) for at, pose in poses)
+    if any(type(pose) is not str for _, pose in poses):
+        raise ValueError("a pose change without the name of its pose")
+    if any(b[0] < a[0] for a, b in pairwise(changes)):
+        raise ValueError("pose changes not in time order")
+    return changes
 
 
 def place(project: Path, voiceover: Voiceover | None) -> None:

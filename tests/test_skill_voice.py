@@ -673,6 +673,57 @@ class TranscriptionTest(Folder):
         self.assertEqual(request.get_header("Authorization"), "Bearer check-key")
         self.assertEqual(form(request)["model"], b"large-v3")
 
+    def timed(self, answers: list) -> tuple[list | None, list]:
+        """The word timings the provider gives for voice.wav, and the requests sent."""
+        sent = []
+
+        def urlopen(request, timeout):
+            sent.append(request)
+            answer = answers.pop(0)
+            if isinstance(answer, BaseException):
+                raise answer
+            return Answer(answer)
+
+        found = speech_settings.load(project(self.root))
+        audio = self.root / "voice.wav"
+        audio.write_bytes(b"RIFF voice")
+        with mock.patch("urllib.request.urlopen", urlopen):
+            return speech_providers.timed_words(found, audio), sent
+
+    def test_openai_compatible_times_the_words_of_the_whole_voice(self) -> None:
+        answer = {
+            "text": "Hello there.",
+            "words": [
+                {"word": "Hello", "start": 0.12, "end": 0.5},
+                {"word": "there.", "start": 0.61, "end": 1.0049},
+            ],
+        }
+        words, [request] = self.timed([json.dumps(answer).encode()])
+        self.assertEqual(
+            words,
+            [
+                {"word": "Hello", "start": 0.12, "end": 0.5},
+                {"word": "there.", "start": 0.61, "end": 1.005},
+            ],
+        )
+        self.assertEqual(request.full_url, "http://127.0.0.1:1/v1/audio/transcriptions")
+        self.assertEqual(
+            form(request),
+            {
+                "model": b"small",
+                "language": b"en",
+                "response_format": b"verbose_json",
+                "timestamp_granularities[]": b"word",
+                "file": b"RIFF voice",
+            },
+        )
+
+    def test_a_provider_that_cannot_time_words_gives_none(self) -> None:
+        busy = urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO(b"no verbose_json"))
+        for answers in ([b'{"text": "Hello there."}'], [busy], [b"not json"]):
+            with self.subTest(answers=answers):
+                self.assertIsNone(self.timed(answers)[0])
+
 
 class ShowTest(Folder):
     def shown(self, settings: str) -> str:
@@ -769,7 +820,7 @@ class LinesTest(Folder):
         self.folder.mkdir()
         (self.folder / "script.json").write_text(json.dumps(self.SCRIPT))
 
-    def run_lines(self, found, hears) -> str:
+    def run_lines(self, found, hears, words=None) -> str:
         def speech(_voice, text, seed):
             self.calls.append((text, seed))
             return self.tone.read_bytes()
@@ -778,6 +829,7 @@ class LinesTest(Folder):
         with (
             mock.patch.object(speech_providers, "speech", speech),
             mock.patch.object(speech_providers, "transcribe", hears),
+            mock.patch.object(speech_providers, "timed_words", lambda *_: words),
             contextlib.redirect_stdout(out),
         ):
             voice.lines(found, str(self.folder / "script.json"), str(self.folder))
@@ -794,6 +846,19 @@ class LinesTest(Folder):
         timings = json.loads((self.folder / "timings.json").read_text())
         self.assertEqual([t["text"] for t in timings], ["Hello there.", "Goodbye."])
         self.assertLess(timings[0]["end"], timings[1]["start"])
+        # The provider did not time the words: the blocks are as before.
+        self.assertEqual([sorted(t) for t in timings], [["end", "n", "start", "text"]] * 2)
+
+    def test_the_words_the_provider_times_go_to_their_block(self) -> None:
+        found = speech_settings.load(project(self.root))
+        timed = [
+            {"word": "Hello", "start": 0.05, "end": 0.3},
+            {"word": "there.", "start": 0.32, "end": 0.55},
+            {"word": "Goodbye.", "start": 1.0, "end": 1.4},
+        ]
+        self.run_lines(found, lambda *_: "Hello there. Goodbye.", timed)
+        timings = json.loads((self.folder / "timings.json").read_text())
+        self.assertEqual([t["words"] for t in timings], [timed[:2], timed[2:]])
 
     def test_without_the_transcription_provider_the_first_take_is_kept_and_said(self) -> None:
         found = speech_settings.load(project(self.root))
@@ -837,6 +902,7 @@ class LinesTest(Folder):
             mock.patch.dict(os.environ, {"OPENAI_TEST_KEY": "openai-key"}),
             mock.patch("urllib.request.urlopen", urlopen),
             mock.patch.object(speech_providers, "transcribe", lambda *_: "Something else."),
+            mock.patch.object(speech_providers, "timed_words", lambda *_: None),
             contextlib.redirect_stdout(out),
         ):
             voice.lines(found, str(self.folder / "script.json"), str(self.folder))

@@ -22,7 +22,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     check <name>            # the rules on copy.json and facts.json, without composing, then any
                             # project checks declared in [checks] of reelforge.toml
     presenter-track <name>  # (extra dependencies) after the final audio: voice.wav analysed once
-                            # into voices/presenter-track.json (visemes and talking bob), which
+                            # into voices/presenter-track.json (visemes, talking bob, pose
+                            # changes on the word timings of timings.json), which
                             # render reads to lip sync the talking poses; without it she stays
                             # still; run it again when the audio is redone
     fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)

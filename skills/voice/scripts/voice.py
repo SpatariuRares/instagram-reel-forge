@@ -131,8 +131,25 @@ def assemble(voice: Voice, folder: Path, script: dict) -> None:
     )  # fmt: skip
     ffmpeg("-i", str(wav), "-c:a", "libmp3lame", "-q:a", "2", str(mp3))
     listing.unlink()
+    timed(times, providers.timed_words(voice, wav))
     (folder / names["timings"]).write_text(json.dumps(times, ensure_ascii=False, indent=1))
     print(f"{wav.name} {round(at, 2)} s, {names['timings']}")
+
+
+def timed(times: list[dict], words: list[dict] | None) -> None:
+    """The optional word timings of the blocks: each word the Transcription Provider timed in
+    voice.wav goes to the block it starts in (`words`, [{"word", "start", "end"}], in seconds of
+    voice.wav, for the pose changes of the presenter). Without them the blocks stay as they
+    are."""
+    if not words:
+        return
+    for block, after in zip(times, [*(t["start"] for t in times[1:]), None], strict=True):
+        block["words"] = [
+            word
+            for word in words
+            if (block is times[0] or word["start"] >= block["start"])
+            and (after is None or word["start"] < after)
+        ]
 
 
 def lines(voice: Voice, script_path: str, folder: str) -> None:
