@@ -828,7 +828,10 @@ claude plugin install instagram-reel-forge@instagram-reel-forge
 
 `claude --plugin-dir <checkout>` loads the plugin from a local checkout instead, for development.
 
-The skills: `init` (a new project), `prepare-post` (one post from facts to an approved render,
+The skills: `init` (a new project), `init-presenter` (the presenter step by step: her
+character, the base outfit sheet and its poses, then her expressions, talking poses and voice,
+with `scripts/presenter_status.py` to say which steps are done, missing or broken and resume at
+the first missing one), `prepare-post` (one post from facts to an approved render,
 with the `post-writer` agent and the critiques `copywriter`, `substance`, `find-meme`, `director`
 and `reel-critic`), `images`, `voice`, `viral` (the swipe file), `analyze` (the lessons),
 `plan-posts` (a batch of posts at once: candidates to pick from, then one Batch plan in
@@ -904,19 +907,19 @@ skills and agents of the plugin that read them (*writes*: the skill also writes 
 | `niche` | the niche: who the page talks to, the field and its roles | `prepare-post`, `plan-posts`, `post-writer`, `copywriter`, `substance`, `find-meme`, `viral` |
 | `hook_examples` | examples of good and bad hooks of the page | `prepare-post`, `plan-posts`, `post-writer`, `copywriter` |
 | `image_library` | the folder of the approved images, reusable across posts | `prepare-post`, `images` (*writes*), `find-meme` |
-| `presenter_character` | who the presenter is: look, character, how she speaks | `prepare-post` (*writes* new traits), `post-writer`, `copywriter`, `substance`, `images`, `find-meme`, `voice` |
+| `presenter_character` | who the presenter is: look, character, how she speaks | `prepare-post` (*writes* new traits), `post-writer`, `copywriter`, `substance`, `images`, `find-meme`, `voice`, `init-presenter` (*writes*) |
 | `prepare_post` | the project's rules for the post flow: sources, model fields, next steps | `prepare-post`, `plan-posts`, `post-writer` |
 | `copy_rules` | the project's rules on texts: what a post never says, what a type must hold | `prepare-post`, `plan-posts`, `post-writer`, `copywriter`, `substance` |
 | `calendar` | the publishing order of the posts, to find the neighbours of a post | `copywriter`, `substance`, `find-meme` |
 | `images` | the project's rules for images: where they may appear, how they are saved | `images`, `find-meme` |
 | `meme_library` | the folder of the approved memes; without, `image_library` | `prepare-post`, `images` (*writes*), `find-meme` |
-| `presenter_guide` | the presenter's outfits, poses and expressions, and when to use each | `images` (*writes*), `find-meme` |
-| `presenter_prompts` | prompts of the presenter's outfit, expression, mouth and eyelid sheets | `images` |
+| `presenter_guide` | the presenter's outfits, poses and expressions, and when to use each | `images` (*writes*), `find-meme`, `init-presenter` (*writes*) |
+| `presenter_prompts` | prompts of the presenter's outfit, expression, mouth and eyelid sheets | `images`, `init-presenter` (*writes*) |
 | `reel_taste` | the page's decisions on how its reels look: presenter, camera, cuts | `reel-critic`, `director` |
 | `reel_calibration` | reference reels already judged, with why they pass or must be redone | `reel-critic` |
 | `direction_decisions` | the direction proposals the user accepted or rejected, and why | `director`, `prepare-post` (*writes*) |
 | `accounts` | the accounts watched for the swipe file, with the date of the last study | `viral` |
-| `speech_voice` | the presenter's voice settings, TOML, with one section per Speech Provider (`[elevenlabs]`, `[openai-compatible]`); only the section of `providers.speech` is required; the optional check of the takes by the Transcription Provider (`providers.transcription`) reads `[check.<provider>]` (`[check.openai-compatible]`: `url`, `model`, `key_env`) and is skipped without its `url`; `script_guide` in a section names the brand pack's own Script Guide, which replaces the one shipped in `skills/voice/guides/` (`skills/voice/speech-voice.toml`) | `voice` |
+| `speech_voice` | the presenter's voice settings, TOML, with one section per Speech Provider (`[elevenlabs]`, `[openai-compatible]`); only the section of `providers.speech` is required; the optional check of the takes by the Transcription Provider (`providers.transcription`) reads `[check.<provider>]` (`[check.openai-compatible]`: `url`, `model`, `key_env`) and is skipped without its `url`; `script_guide` in a section names the brand pack's own Script Guide, which replaces the one shipped in `skills/voice/guides/` (`skills/voice/speech-voice.toml`) | `voice`, `init-presenter` (*writes*) |
 | `speech_notes` | notes on the spoken voice: respellings, names kept on screen | `voice` (*writes*) |
 | `speech_bench` | the test sentences for a new speech model, one per line with a code | `voice` |
 

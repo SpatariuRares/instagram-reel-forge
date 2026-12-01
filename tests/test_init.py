@@ -193,6 +193,8 @@ class AnswersTest(Project):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(config.load(self.root).language, "en")
         self.assertIsNone(brand.load(self.root / "brand", self.root).presenter)
+        # A page without a presenter can add one later with the init-presenter skill.
+        self.assertIn("init-presenter", done.stdout)
 
     def test_a_wrong_answer_stops_with_the_reason_and_writes_nothing(self) -> None:
         cases = {

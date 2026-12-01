@@ -26,6 +26,7 @@ SKILLS = (
     "viral",
     "analyze",
     "init",
+    "init-presenter",
     "to-briefs",
     "plan-posts",
 )

@@ -44,8 +44,8 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
 7. **Tokens and fonts**: a CSS file of tokens, or three colours as hex (background, text,
    accent); then the two fonts, display (titles) and body, each a family name and a woff2 file
    [placeholders to add later].
-8. **Presenter**: will the posts have a presenter character? [no]. With yes, the poses are drawn
-   later (the to-do list says where).
+8. **Presenter**: will the posts have a presenter character? [no]. Either way she is made later,
+   step by step, with the `init-presenter` skill (the to-do list names it).
 9. **Hashtags**: the fixed hashtags of every caption [one from the name].
 10. **Post types and their source of facts**: the kinds of posts (for example `explainer`), and for
     each one the command that prints its facts as JSON, or none. To try the engine without a
