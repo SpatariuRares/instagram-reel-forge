@@ -622,7 +622,12 @@ def _skeleton(
             "[presenter.roles]",
             *(f"{role} = {_q(pose)}" for role, pose in ROLES.items()),
         ]
-        todo.append(f"draw the presenter: one PNG per pose in {poses}/base/ ({', '.join(POSES)})")
+        todo.append(
+            f"draw the presenter with the init-presenter skill: one PNG per pose in {poses}/base/ "
+            f"({', '.join(POSES)})"
+        )
+    else:
+        todo.append("no presenter: add one later with the init-presenter skill")
     lines += [
         "",
         "[texts]",

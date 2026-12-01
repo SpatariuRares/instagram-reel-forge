@@ -185,6 +185,15 @@ class AnswersTest(Project):
         self.assertIn("put the display font, a woff2, at brand/fonts/display.woff2", done.stdout)
         self.assertIn("draw the presenter", done.stdout)
 
+    def test_a_page_with_a_presenter_is_sent_to_the_init_presenter_skill(self) -> None:
+        done = self.reelforge("init", "--answers", str(self.write_answers(self.ANSWERS)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(
+            "draw the presenter with the init-presenter skill: one PNG per pose in "
+            "brand/presenter/base/ (present, hello, explain, point, think, celebrate)",
+            done.stdout,
+        )
+
     def test_a_flag_wins_over_the_answers_file(self) -> None:
         answers = self.write_answers(self.ANSWERS)
         done = self.reelforge(
@@ -193,6 +202,8 @@ class AnswersTest(Project):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(config.load(self.root).language, "en")
         self.assertIsNone(brand.load(self.root / "brand", self.root).presenter)
+        # A page without a presenter can add one later with the init-presenter skill.
+        self.assertIn("init-presenter", done.stdout)
 
     def test_a_wrong_answer_stops_with_the_reason_and_writes_nothing(self) -> None:
         cases = {
