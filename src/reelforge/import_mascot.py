@@ -53,28 +53,9 @@ FX = "fx"
 # The sources of the cut, kept beside the outfit folder, and the notice kept with them.
 SOURCES = "{outfit}-source"
 NOTICE_FILE = "LICENSE-talking-explainer.txt"
-NOTICE = """MIT License
-
-Copyright (c) 2026 Kenneth Villar
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-"""
+# The full Talking Explainer license, with its exceptions (the demo artwork is not MIT), shipped
+# with the package; a copy of docs/licenses/talking-explainer.txt, which the tests compare.
+NOTICE = Path(__file__).parent / "licenses" / "talking-explainer.txt"
 # The mouth faces (`faces/mouth-<viseme>.png`), left out of the expressions.
 MOUTH_FACE = "mouth-"
 
@@ -104,9 +85,11 @@ def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
         if pose.plain:
             fit_file.unlink(missing_ok=True)  # a pose that talked before an import with --force
             continue
-        fit = talking(folder, target, pose.name, mouth_fit[pose.name], blink_fit[pose.name])
+        kept = f"../{SOURCES.format(outfit=outfit)}"
+        fit = talking(folder, target, pose.name, mouth_fit[pose.name], blink_fit[pose.name], kept)
         fit_file.write_text(json.dumps(fit, indent=2) + "\n")
     faces = expressions(folder, target)
+    notice(target)
     kept = [
         stickers(folder, presenter.folder.parent / FX),
         sources(folder, presenter.folder / SOURCES.format(outfit=outfit)),
@@ -136,6 +119,7 @@ def stickers(folder: Path, target: Path) -> str:
     target.mkdir(parents=True, exist_ok=True)
     for name in names:
         shutil.copy(folder / FX / f"{name}.png", target / f"{name}.png")
+    notice(target)
     return f"fx: {', '.join(names)} in {target}"
 
 
@@ -147,8 +131,13 @@ def sources(folder: Path, target: Path) -> str:
     for file in [*folder.iterdir(), *(folder / "poses").glob(f"{BLINK.format(pose='*')}.png")]:
         if file.is_file():
             shutil.copy(file, target / file.relative_to(folder))
-    (target / NOTICE_FILE).write_text(NOTICE)
+    notice(target)
     return f"sources: {target}"
+
+
+def notice(target: Path) -> None:
+    """The Talking Explainer license written into `target`, beside what came from the mascot."""
+    shutil.copy(NOTICE, target / NOTICE_FILE)
 
 
 def read(folder: Path) -> list[Pose]:
@@ -218,9 +207,10 @@ def fits(folder: Path) -> tuple[dict, dict]:
     return found[0], found[1]
 
 
-def talking(folder: Path, target: Path, pose: str, mouth: dict, blink: dict) -> dict:
+def talking(folder: Path, target: Path, pose: str, mouth: dict, blink: dict, kept: str) -> dict:
     """The mouth patches and the eyelid patch of a talking pose, written into the outfit folder,
-    and its fit file."""
+    and its fit file, whose `sheet` fields name the sources kept in `kept` (relative to the
+    outfit folder)."""
     import numpy as np
     from PIL import Image
 
@@ -249,14 +239,14 @@ def talking(folder: Path, target: Path, pose: str, mouth: dict, blink: dict) -> 
     eyelids.save(target / file)
     return {
         "pose": pose,
-        "sheet": MOUTH_FIT,
+        "sheet": f"{kept}/{MOUTH_FIT}",
         "scale": blink["scale"],
         "match": mouth["score"],
         "head": head,
         "mouths": mouths,
         "eyelids": {
             "file": file,
-            "sheet": f"poses/{BLINK.format(pose=pose)}.png",
+            "sheet": f"{kept}/poses/{BLINK.format(pose=pose)}.png",
             "scale": blink["scale"],
             "match": blink["score"],
             **box,

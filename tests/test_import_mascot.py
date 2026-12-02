@@ -354,14 +354,30 @@ class ImportMascotTest(unittest.TestCase):
         ]
         for name in kept:
             self.assertEqual((sources / name).read_bytes(), (self.mascot / name).read_bytes(), name)
+        # The `sheet` fields resolve from the fit file's own folder to the kept sources.
         fit = self.fit("explain")
-        self.assertTrue((sources / fit["sheet"]).is_file())
-        self.assertTrue((sources / fit["eyelids"]["sheet"]).is_file())
-        # The Talking Explainer MIT notice, the one the Engine ships.
-        engine = (ROOT / "docs" / "licenses" / "talking-explainer.txt").read_text()
-        notice = (sources / "LICENSE-talking-explainer.txt").read_text()
-        self.assertEqual(notice.strip(), engine.split("---")[0].strip())
+        self.assertEqual(
+            (self.outfit / fit["sheet"]).read_bytes(), (self.mascot / "mouth-fit.json").read_bytes()
+        )
+        self.assertEqual(
+            (self.outfit / fit["eyelids"]["sheet"]).read_bytes(),
+            (self.mascot / "poses" / "explain-blink.png").read_bytes(),
+        )
         self.assertIn(f"sources: {sources}", out)
+
+    def test_the_full_talking_explainer_notice_goes_with_every_imported_folder(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        # The whole license text the Engine ships, with its exceptions (the demo artwork is not
+        # MIT), beside the sources, in the outfit and with the effect stickers.
+        engine = (ROOT / "docs" / "licenses" / "talking-explainer.txt").read_text()
+        self.assertIn("Exceptions", engine)
+        for folder in (self.presenter / "base-source", self.outfit, self.tmp / "brand" / "fx"):
+            with self.subTest(folder.name):
+                notice = (folder / "LICENSE-talking-explainer.txt").read_text()
+                self.assertEqual(notice, engine)
 
     def test_a_mascot_without_faces_or_fx_still_imports_and_says_so(self) -> None:
         write_mascot(self.mascot)
