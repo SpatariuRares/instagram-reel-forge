@@ -17,7 +17,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from reelforge import blocks, brand, cli, models, render
+from reelforge import blocks, brand, cli, hyperframes, models, render
 from reelforge.blocks import CATALOG, Check
 from reelforge.brand import BrandError
 
@@ -207,6 +207,41 @@ class FakeBrandTest(unittest.TestCase):
                 )
 
 
+class NoMarkTest(unittest.TestCase):
+    """A brand pack without a mark: the brand slot of every block shows the name only."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name).resolve()
+        folder = write_fake_brand(self.root)
+        (folder / "brand.toml").write_text(FAKE_TOML.replace('mark = "marca/segno.svg"\n', ""))
+        (folder / "segno.svg").unlink()
+        self.fake = brand.load(folder, self.root)
+        patcher = mock.patch.object(brand, "current", lambda: self.fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    generate = FakeBrandTest.generate
+
+    def test_the_brand_slot_shows_the_name_only_and_no_logo_is_drawn(self) -> None:
+        projects = self.generate()
+        for format in ("carousel", "reel"):
+            with self.subTest(format):
+                page = (projects / format / "index.html").read_text()
+                self.assertIn(
+                    '<div class="brand"><span class="display">Lanterna</span></div>', page
+                )
+                self.assertNotIn('<symbol id="mark"', page)
+                self.assertNotIn("#mark", page)
+                self.assertNotIn('class="ghost', page)
+
+    def test_the_blocks_that_draw_the_logo_as_a_ghost_draw_no_empty_svg(self) -> None:
+        for kind, format in (("point", "reel"), ("who", "reel"), ("who", "carousel")):
+            with self.subTest(kind=kind, format=format):
+                self.assertNotIn("#mark", hyperframes.part({"kind": kind}, format))
+
+
 class FakeBrandBlocksTest(unittest.TestCase):
     """A brand pack that brings its own block and model: the engine composes them like its own."""
 
@@ -385,6 +420,24 @@ class LoadTest(unittest.TestCase):
                 with self.assertRaises(BrandError) as error:
                     brand.load(self.folder, self.root)
                 self.assertIn(field, str(error.exception))
+
+    def test_the_mark_is_optional(self) -> None:
+        (self.folder / "brand.toml").write_text(FAKE_TOML.replace('mark = "marca/segno.svg"\n', ""))
+        self.assertIsNone(brand.load(self.folder, self.root).mark)
+
+    def test_a_declared_mark_that_is_missing_or_not_an_svg_with_a_viewbox_stops(self) -> None:
+        for case, content in (("missing", None), ("no viewBox", "<svg><circle r='4' /></svg>")):
+            with self.subTest(case):
+                mark = self.folder / "segno.svg"
+                mark.unlink(missing_ok=True)
+                if content is not None:
+                    mark.write_text(content)
+                loaded = brand.load(self.folder, self.root)
+                with self.assertRaises(BrandError) as error:
+                    _ = loaded.symbol
+                self.assertEqual(
+                    str(error.exception), f"{mark}: the mark is an SVG with its viewBox"
+                )
 
     def test_blocks_models_cover_art_and_fact_fields_are_optional(self) -> None:
         loaded = brand.load(self.folder, self.root)

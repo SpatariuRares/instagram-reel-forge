@@ -23,7 +23,8 @@ Sound), never tags of its fragments: the Scene Plan times them and the Renderer 
 
 What belongs to the brand comes from the brand pack (reelforge/brand.py), never from the
 fragments: the brand slot at the top is `<!-- brand -->` (or the older `<!-- marchio -->`), which
-the engine fills with logo and name; the logo elsewhere is `<use href="#mark" />`; the presenter
+the engine fills with logo and name; the logo elsewhere is `<use href="#mark" />` alone in its
+`<svg>`, which the engine removes when the brand pack has no mark; the presenter
 is `assets/presenter/<role>.png`, with the pose the brand pack gives that role, and without a
 presenter in the brand pack the element that shows her is removed.
 """
@@ -50,6 +51,8 @@ if TYPE_CHECKING:
 
 FOLDER = Path(__file__).parent
 FORMATS = ("carousel", "reel")
+# The logo outside the brand slot: an <svg> with only `<use href="#mark" />`, on its own line.
+LOGO = re.compile(r'^[ \t]*<svg\b[^>]*>\s*<use\b[^>]*href="#mark"[^>]*/>\s*</svg>[ \t]*\n?', re.M)
 # The kinds of template of a block in a format, in the folder of each Renderer.
 SUFFIXES = ("html", "css", "js", "json")
 # The backgrounds of a slide (`theme` in copy.json) and their class in the fragments.
@@ -258,7 +261,11 @@ class Block:
         if not path.exists():
             return ""
         source = path.read_text()
-        return localized(source) if suffix == "html" else source
+        if suffix != "html":
+            return source
+        if brand.current().mark is None:
+            source = LOGO.sub("", source)
+        return localized(source)
 
     def problems_of(self, slide: dict, check: Check) -> list[str]:
         """The rules a slide of this block breaks."""

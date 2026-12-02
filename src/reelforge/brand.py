@@ -183,7 +183,8 @@ class Presenter:
 class Brand:
     folder: Path
     name: str
-    mark: Path
+    # The logo, an SVG with its viewBox; without, the brand slot shows the name only.
+    mark: Path | None
     tokens: Path
     fonts: tuple[Font, ...]
     sfx: Path | None
@@ -207,16 +208,25 @@ class Brand:
 
     @property
     def header(self) -> str:
-        """The brand slot of a block: the logo and the name."""
+        """The brand slot of a block: the logo, if the brand pack has one, and the name."""
+        logo = (
+            '<svg class="mark" aria-hidden="true"><use href="#mark" /></svg>' if self.mark else ""
+        )
         return (
-            '<div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg>'
+            f'<div class="brand">{logo}'
             f'<span class="display">{html.escape(self.name, quote=False)}</span></div>'
         )
 
     @property
     def symbol(self) -> str:
-        """The logo as <symbol id="mark">, drawn once per page and used by the blocks."""
-        found = SVG.search(self.mark.read_text())
+        """The logo as <symbol id="mark">, drawn once per page and used by the blocks; nothing
+        without a mark."""
+        if self.mark is None:
+            return ""
+        try:
+            found = SVG.search(self.mark.read_text())
+        except OSError:
+            found = None
         if not found:
             raise BrandError(f"{self.mark}: the mark is an SVG with its viewBox")
         inner = textwrap.dedent(found[2].strip("\n")).strip()
@@ -245,7 +255,7 @@ def load(folder: Path, root: Path) -> Brand:
         data = tomllib.loads(file.read_text())
     except FileNotFoundError as error:
         raise BrandError(
-            f"{file} is missing: the brand pack gives name, mark, tokens and fonts"
+            f"{file} is missing: the brand pack gives name, tokens and fonts (and a mark)"
         ) from error
     except OSError as error:
         raise BrandError(f"{file}: cannot be read ({error.strerror or error})") from error
@@ -300,7 +310,11 @@ def load(folder: Path, root: Path) -> Brand:
     return Brand(
         folder=folder,
         name=text(("identity",), "name", "the brand name"),
-        mark=path(("identity",), "mark", "the logo, an SVG"),
+        mark=(
+            path(("identity",), "mark", "the logo, an SVG")
+            if "mark" in (table("identity") or {})
+            else None
+        ),
         tokens=path(("style",), "tokens", "the file of the CSS tokens"),
         fonts=fonts,
         sfx=optional_folder(("style",), "sfx"),
