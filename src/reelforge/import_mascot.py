@@ -15,18 +15,30 @@ it is, and for each talking pose its six mouth patches (`mouths/<pose>/<viseme>.
 they are, at the window of `mouth-fit.json`), its eyelid patch (`eyelids/<pose>.png`, where the
 blink frame differs from the pose inside the head of `blink-fit.json`, feathered and clamped to
 the pose as `reelforge eyelids` does) and its fit file `mouth-fit-<pose>.json` in the format of
-mouths.py and eyelids.py, which render reads. A talking pose needs mouths and eyelids (the status
-of `init-presenter`): a pose without mouths, without a blink frame, or with a fit score under the
-floor of mouths.py (`match`) is imported plain, without a fit file, and reported. It prints what
-it did and the `[presenter]` values to paste into brand.toml, which it never edits.
+mouths.py and eyelids.py, which render reads. The head is at the x, y of `blink-fit.json`, the
+size of the mascot's face (`faces/blink.png` or `faces/neutral.png`) times its `scale`; without
+the faces, the size of the pose times its `scale`. A talking pose needs mouths and eyelids (the
+status of `init-presenter`): a pose without mouths, without a blink frame, or with a fit score
+under the floor of mouths.py (`match`) is imported plain, without a fit file, and reported. It
+prints what it did and the `[presenter]` values to paste into brand.toml, which it never edits.
+
+For an imported pose the `sheet` fields of the fit file name the kept Talking Explainer source,
+not a Mouth or Eyelid sheet: `../<outfit>-source/mouth-fit.json` for the mouths and
+`../<outfit>-source/poses/<pose>-blink.png` for the eyelids, paths relative to the outfit folder.
 
 It also brings over the rest of the mascot, when there: the faces (`faces/<name>.png`, without the
 mouth faces `faces/mouth-<viseme>.png`) as expressions of the outfit, one PNG each under its name,
 with the `expressions` value to paste; the effect stickers (`fx/<name>.png`) into `fx/` beside the
-presenter folder; and the sources of the cut (the files at the top of the mascot folder: original
-sheets, manifest.json, the fit files, the review images; and the blink frames) into
-`<outfit>-source/` beside the outfit folder, under the names the `sheet` fields of the fit files
-give, with the Talking Explainer MIT notice. A mascot without faces/ or fx/ still imports.
+presenter folder, added to the stickers already there; and the sources of the cut (the files at
+the top of the mascot folder: original sheets, manifest.json, the fit files, the review images;
+and the blink frames) into `<outfit>-source/` beside the outfit folder. The full Talking Explainer
+license (`LICENSE-talking-explainer.txt`, with its exceptions: the demo presenter artwork is not
+MIT) goes into the outfit folder, `fx/` and `<outfit>-source/`. A mascot without faces/ or fx/
+still imports.
+
+The import is built in a staging folder inside the presenter folder and moved into place only
+when all of it is there: a stop writes nothing. With `--force` the new outfit folder and
+`<outfit>-source/` replace the earlier ones, so nothing of an earlier import stays.
 
 Derived from mouth-fit.py and blink-fit.py of Talking Explainer
 (https://github.com/brewed-ops/talking-explainer), MIT License, Copyright (c) 2026 Kenneth Villar
@@ -42,11 +54,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .eyelids import LAYOUT, PATCH
-from .mouths import BELOW, CHANGE, MATCH, feather, under_box, window
+from .mouths import BELOW, CHANGE, MATCH, clamped, feather, window
 from .outfit import required
 from .presenter import VISEMES
 
-BLINK = "{pose}-blink"
+# The blink frame of a pose: poses/<pose>-blink.png.
+BLINK_SUFFIX = "-blink"
 MOUTH_FIT, BLINK_FIT = "mouth-fit.json", "blink-fit.json"
 # The faces of the mascot, whose size times the `scale` of blink-fit.json is the head on a pose.
 FACES = ("faces/blink.png", "faces/neutral.png")
@@ -67,7 +80,7 @@ class Pose:
     """A pose of the mascot, and why it stays plain (None when it talks)."""
 
     name: str
-    plain: str | None
+    plain_reason: str | None
 
 
 def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
@@ -78,12 +91,11 @@ def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
     once it is all there; with `force` the new outfit and sources replace the earlier ones."""
     presenter = required()
     target = presenter.folder / outfit
-    kept = presenter.folder / SOURCES.format(outfit=outfit)
+    kept_sources = presenter.folder / SOURCES.format(outfit=outfit)
     fx = presenter.folder.parent / FX
     if target.exists() and not force:
         sys.exit(f"outfit «{outfit}» already exists ({target}): add --force to import over it")
-    poses = read(folder)
-    mouth_fit, blink_fit = fits(folder)
+    poses, mouth_fit, blink_fit = read(folder)
     # The folders the staging needs that are not there yet, innermost first.
     created = [path for path in (presenter.folder, *presenter.folder.parents) if not path.exists()]
     presenter.folder.mkdir(parents=True, exist_ok=True)
@@ -94,7 +106,7 @@ def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
             built.mkdir()
             for pose in poses:
                 shutil.copy(folder / "poses" / f"{pose.name}.png", built / f"{pose.name}.png")
-                if pose.plain:
+                if pose.plain_reason:
                     continue
                 fit = talking(
                     folder,
@@ -102,7 +114,7 @@ def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
                     pose.name,
                     mouth_fit[pose.name],
                     blink_fit[pose.name],
-                    f"../{kept.name}",
+                    f"../{kept_sources.name}",
                 )
                 fit_file = built / presenter.fit_file(outfit, pose.name).name
                 fit_file.write_text(json.dumps(fit, indent=2) + "\n")
@@ -112,7 +124,7 @@ def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
             stickers_found = stickers(folder, built_fx)
             # All built: into place, the earlier outfit and sources (with --force) swapped out.
             replace(built, target, staging / "earlier-outfit")
-            replace(built_sources, kept, staging / "earlier-source")
+            replace(built_sources, kept_sources, staging / "earlier-source")
             if stickers_found is not None:  # fx/ is shared by the outfits: added to, not replaced
                 shutil.copytree(built_fx, fx, dirs_exist_ok=True)
     except BaseException:
@@ -120,14 +132,14 @@ def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
             with contextlib.suppress(OSError):
                 path.rmdir()
         raise
-    lines = [
+    kept_lines = [
         f"fx: {', '.join(stickers_found)} in {fx}"
         if stickers_found is not None
         else f"fx: none (the mascot has no {FX}/)",
-        f"sources: {kept}",
+        f"sources: {kept_sources}",
     ]
     print(target)
-    print(summary(poses, outfit, faces, lines))
+    print(summary(poses, outfit, faces, kept_lines))
 
 
 def replace(built: Path, target: Path, earlier: Path) -> None:
@@ -167,7 +179,7 @@ def sources(folder: Path, target: Path) -> None:
     original sheets, manifest.json, the fit files, the review images and the blink frames), with
     the Talking Explainer license."""
     (target / "poses").mkdir(parents=True, exist_ok=True)
-    for file in [*folder.iterdir(), *(folder / "poses").glob(f"{BLINK.format(pose='*')}.png")]:
+    for file in [*folder.iterdir(), *(folder / "poses").glob(f"*{BLINK_SUFFIX}.png")]:
         if file.is_file():
             shutil.copy(file, target / file.relative_to(folder))
     notice(target)
@@ -178,16 +190,14 @@ def notice(target: Path) -> None:
     shutil.copy(NOTICE, target / NOTICE_FILE)
 
 
-def read(folder: Path) -> list[Pose]:
-    """The poses of the mascot, each talking or plain with the reason; stops on a missing pose
-    PNG, mouth patch or fit entry."""
+def read(folder: Path) -> tuple[list[Pose], dict, dict]:
+    """The poses of the mascot, each talking or plain with the reason, and its mouth-fit.json and
+    blink-fit.json, each read once; stops on a missing pose PNG, mouth patch or fit entry."""
     if not (folder / "poses").is_dir():
         sys.exit(f"{folder}: not a Talking Explainer mascot (no poses/ folder)")
     mouth_fit, blink_fit = fits(folder)
     names = sorted(
-        png.stem
-        for png in (folder / "poses").glob("*.png")
-        if not png.stem.endswith(BLINK.format(pose=""))
+        png.stem for png in (folder / "poses").glob("*.png") if not png.stem.endswith(BLINK_SUFFIX)
     )
     mouths = folder / "mouths"
     with_mouths = (
@@ -209,7 +219,7 @@ def read(folder: Path) -> list[Pose]:
                 sys.exit(f"{folder}: no mouth patch mouths/{name}/{viseme}.png")
         if name not in mouth_fit:
             sys.exit(f"{folder}: {MOUTH_FIT} has no entry for {name}")
-        blinks = (folder / "poses" / f"{BLINK.format(pose=name)}.png").is_file()
+        blinks = (folder / "poses" / f"{name}{BLINK_SUFFIX}.png").is_file()
         if blinks and name not in blink_fit:
             sys.exit(f"{folder}: {BLINK_FIT} has no entry for {name}")
         score = min(mouth_fit[name]["score"], blink_fit[name]["score"] if blinks else 1)
@@ -221,7 +231,7 @@ def read(folder: Path) -> list[Pose]:
             poses.append(Pose(name, f"fit score {score} under {MATCH}"))
         else:
             poses.append(Pose(name, None))
-    return poses
+    return poses, mouth_fit, blink_fit
 
 
 def fits(folder: Path) -> tuple[dict, dict]:
@@ -245,9 +255,11 @@ def fits(folder: Path) -> tuple[dict, dict]:
     return found[0], found[1]
 
 
-def talking(folder: Path, target: Path, pose: str, mouth: dict, blink: dict, kept: str) -> dict:
+def talking(
+    folder: Path, target: Path, pose: str, mouth: dict, blink: dict, source_dir: str
+) -> dict:
     """The mouth patches and the eyelid patch of a talking pose, written into the outfit folder,
-    and its fit file, whose `sheet` fields name the sources kept in `kept` (relative to the
+    and its fit file, whose `sheet` fields name the sources kept in `source_dir` (relative to the
     outfit folder)."""
     import numpy as np
     from PIL import Image
@@ -272,19 +284,19 @@ def talking(folder: Path, target: Path, pose: str, mouth: dict, blink: dict, kep
         mouths[viseme] = {"file": file, **box}
     head = head_box(folder, blink, pixels.shape)
     file = PATCH.format(pose=pose)
-    eyelids, box = eyelid(folder / "poses" / f"{BLINK.format(pose=pose)}.png", pixels, head)
+    eyelids, box = eyelid(folder / "poses" / f"{pose}{BLINK_SUFFIX}.png", pixels, head)
     (target / file).parent.mkdir(parents=True, exist_ok=True)
     eyelids.save(target / file)
     return {
         "pose": pose,
-        "sheet": f"{kept}/{MOUTH_FIT}",
+        "sheet": f"{source_dir}/{MOUTH_FIT}",
         "scale": blink["scale"],
         "match": mouth["score"],
         "head": head,
         "mouths": mouths,
         "eyelids": {
             "file": file,
-            "sheet": f"{kept}/poses/{BLINK.format(pose=pose)}.png",
+            "sheet": f"{source_dir}/poses/{pose}{BLINK_SUFFIX}.png",
             "scale": blink["scale"],
             "match": blink["score"],
             **box,
@@ -329,27 +341,24 @@ def eyelid(blink_file: Path, pixels, head: dict) -> tuple:
     top, bottom, left, right = window(blink_file, open_eyes, [shut], LAYOUT)
     box = {"x": x + left, "y": y + top, "w": right - left, "h": bottom - top}
     mask, _ = feather(bottom - top, right - left)
-    patch = shut[top:bottom, left:right].copy()
-    patch[..., 3] = np.minimum(patch[..., 3], mask * 255)
-    patch[..., 3] = np.minimum(patch[..., 3], under_box(pixels[..., 3], box))
-    return Image.fromarray(patch.clip(0, 255).astype(np.uint8), "RGBA"), box
+    return clamped(shut[top:bottom, left:right], mask, pixels[..., 3], box), box
 
 
-def summary(poses: list[Pose], outfit: str, faces: list[str] | None, kept: list[str]) -> str:
+def summary(poses: list[Pose], outfit: str, faces: list[str] | None, kept_lines: list[str]) -> str:
     """What the import made of each pose, of the faces (None without faces/) and the lines of
     what else it kept, and the `[presenter]` values to paste."""
     lines = []
     for pose in poses:
-        if pose.plain:
-            lines.append(f"plain: {pose.name} ({pose.plain})")
+        if pose.plain_reason:
+            lines.append(f"plain: {pose.name} ({pose.plain_reason})")
         else:
             lines.append(f"talking: {pose.name} (mouths and eyelids)")
     if faces is None:
         lines.append("expressions: none (the mascot has no faces/)")
     else:
         lines.append(f"expressions: {', '.join(faces) or 'none (only mouth faces in faces/)'}")
-    lines += kept
-    talking_poses = [pose.name for pose in poses if not pose.plain]
+    lines += kept_lines
+    talking_poses = [pose.name for pose in poses if not pose.plain_reason]
     lines += [
         "",
         "# paste into brand.toml, beside folder and base_outfit:",
