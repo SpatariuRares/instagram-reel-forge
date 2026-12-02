@@ -437,7 +437,10 @@ class AgyTest(FakeAgyTest):
         self.assertTrue(call["stdin_closed"])
         args = call["args"]
         self.assertEqual(args[args.index("--output-format") + 1], "json")
-        self.assertIn("--dangerously-skip-permissions", args)
+        # agy runs in its sandbox, with its permission checks, like codex in workspace-write.
+        self.assertIn("--sandbox", args)
+        self.assertNotIn("--dangerously-skip-permissions", args)
+        self.assertNotIn("--add-dir", args)
         prompt = args[args.index("-p") + 1]
         self.assertIn("Una forbice", prompt)
         self.assertIn("image.png", prompt)

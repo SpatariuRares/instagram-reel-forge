@@ -191,8 +191,9 @@ class Codex(Adapter):
 
 class Agy(Adapter):
     """agy, the Antigravity CLI, logged in with the user's Google AI subscription: no paid API.
-    It runs `agy -p` (print mode, JSON answer) in an empty folder with copies of the reference
-    images, the only folder it is given, and asks its built-in image generator to save the image
+    It runs `agy -p --sandbox` (print mode in its sandbox, with its permission checks, JSON
+    answer) in an empty folder with copies of the reference images, the only folder it is given,
+    and asks its built-in image generator to save the image
     there."""
 
     name = "agy"
@@ -217,7 +218,7 @@ class Agy(Adapter):
                 f"save it as a PNG into the current directory as {DRAWN}."
             )
             command = ["agy", "-p", request, "--output-format", "json"]
-            command += ["--dangerously-skip-permissions", "--print-timeout", f"{TIMEOUT}s"]
+            command += ["--sandbox", "--print-timeout", f"{TIMEOUT}s"]
             answer, logged_out = _run_agy(command, folder, environment)
             if logged_out or AGY_LOGGED_OUT in answer:
                 sys.exit(

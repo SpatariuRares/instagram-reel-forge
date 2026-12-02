@@ -243,7 +243,7 @@ Speech Provider also prints the section the brand pack voice file needs (`[eleve
 
 The Image Provider draws the illustrations, the memes and the presenter sheets. `codex`, the
 default, runs Codex logged in with your ChatGPT account, so no image is paid for through an API.
-`agy` runs the Antigravity CLI (`agy -p`, print mode, JSON answer) logged in with your Google AI
+`agy` runs the Antigravity CLI (`agy -p --sandbox`, print mode in its sandbox, JSON answer) logged in with your Google AI
 subscription, so its images spend that quota and no API: it gets an empty folder with copies of
 the reference images, its built-in image generator saves the PNG there, and a Google API key in
 the environment never reaches it. A missing `agy`, a logged-out session (agy would wait for a
