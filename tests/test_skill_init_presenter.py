@@ -17,11 +17,13 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
+SKILL = ROOT / "skills" / "init-presenter" / "SKILL.md"
 SCRIPT = ROOT / "skills" / "init-presenter" / "scripts" / "presenter_status.py"
 sys.path.insert(0, str(SCRIPT.parent))
 presenter_status = importlib.import_module("presenter_status")
@@ -37,6 +39,21 @@ KNOWLEDGE = {
     "speech_voice": "brand/knowledge/speech-voice.toml",
 }
 VOICE = 'name = "Ada"\n\n[elevenlabs]\nvoice_id = "abc123"\n'
+# What `reelforge import-mascot <mascot folder> base` prints: the outfit folder, what each pose
+# became, then the values to paste into brand.toml (#100, with the expressions of #101).
+IMPORT_SUMMARY = """brand/presenter/base
+talking: idle (mouths and eyelids)
+talking: explain (mouths and eyelids)
+plain: walk (no mouths)
+
+# paste into brand.toml, beside folder and base_outfit:
+[presenter]
+poses = ["idle", "explain", "walk"]
+expressions = [["happy", "surprised"]]
+
+[presenter.talking]
+base = ["idle", "explain"]
+"""
 
 
 def toml_value(value: object) -> str:
@@ -295,6 +312,25 @@ class PresenterStatusTest(unittest.TestCase):
             },
         )
 
+    def test_an_imported_mascot_with_its_printed_values_is_done_up_to_the_guide(self) -> None:
+        """The import branch of `base-outfit`: the outfit folder as `import-mascot` leaves it (a PNG
+        per pose and expression, a fit file per talking pose, no sheet) and `[presenter]` and
+        `[presenter.talking]` written from its summary."""
+        for path in self.outfit.iterdir():
+            path.unlink()
+        printed = tomllib.loads(IMPORT_SUMMARY[IMPORT_SUMMARY.index("\n[presenter]\n") :])
+        self.presenter.update(printed["presenter"])
+        self.presenter.pop("talking")
+        self.talking = printed["presenter"]["talking"]
+        for name in ["idle", "explain", "walk", "happy", "surprised"]:
+            (self.outfit / f"{name}.png").write_bytes(b"png")
+        for pose in self.talking["base"]:
+            self.fit(pose)
+        statuses = self.statuses()
+        for step in ("base-outfit", "expressions", "talking"):
+            with self.subTest(step=step):
+                self.assertEqual(statuses[step], "done", self.step(step))
+
     def test_a_fit_file_that_is_not_json_is_broken(self) -> None:
         (self.outfit / "mouth-fit-explain.json").write_text("{")
         self.assertEqual(self.step("talking")["status"], "broken")
@@ -442,6 +478,44 @@ class PresenterStatusTest(unittest.TestCase):
             presenter_status.SPEECH_REQUIRED,
             {"elevenlabs": ("voice_id",), "openai-compatible": ("model", "url", "voice")},
         )
+
+
+class ImportBranchTest(unittest.TestCase):
+    """The skill text of the import branch at `base-outfit` (#102): a Talking Explainer mascot the
+    owner already has becomes the base outfit through `reelforge import-mascot`, without drawing."""
+
+    def setUp(self) -> None:
+        text = " ".join(SKILL.read_text().split())  # the wrapped lines as one
+        self.skill = text
+        self.step = text[text.index("## 4. Step `base-outfit`") : text.index("## 5. ")]
+
+    def test_the_step_asks_for_a_mascot_and_names_the_command(self) -> None:
+        self.assertIn("Talking Explainer mascot", self.step)
+        self.assertIn("reelforge import-mascot <mascot folder> <base outfit>", self.step)
+
+    def test_the_import_asks_for_no_image_credits(self) -> None:
+        self.assertIn("The import draws nothing: no Image Provider credits", self.skill)
+        self.assertIn("no credit prompt", self.step)
+
+    def test_the_presenter_tables_are_written_from_the_printed_summary(self) -> None:
+        for line in (
+            "`[presenter]` and `[presenter.talking]` from the values it prints",
+            "`poses` and, when printed, `expressions`",
+            "keeping the poses of other outfits already there",
+        ):
+            with self.subTest(line=line):
+                self.assertIn(line, self.step)
+
+    def test_the_drawn_sheets_are_skipped(self) -> None:
+        self.assertIn(
+            "no base sheet, no expression sheet, no mouth or eyelid sheet is drawn", self.step
+        )
+
+    def test_an_existing_outfit_is_overwritten_only_when_the_owner_asks(self) -> None:
+        self.assertIn("`--force` only when the owner asks", self.step)
+
+    def test_the_character_prompts_and_guide_are_still_asked(self) -> None:
+        self.assertIn("the guide and the voice are still made", self.step)
 
 
 class HearVoiceTest(unittest.TestCase):

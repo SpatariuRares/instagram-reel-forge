@@ -1,6 +1,6 @@
 ---
 name: init-presenter
-description: Set up the presenter of a reelforge page step by step and resume where it stopped - who she is and her look (`presenter_character`), the base outfit prompt (`presenter_prompts`) and the `[presenter]` table of `brand.toml`, the base outfit sheet drawn with `reelforge image sheets` and cut into one PNG per pose, then her expressions, her guide, her talking poses with mouths and eyelids, and her voice. A status script says which steps are done, missing or broken. Use when a page has no presenter yet (the `to do:` line of `init`), when the owner wants to continue a half-made presenter, add an outfit, or asks where the presenter stands.
+description: Set up the presenter of a reelforge page step by step and resume where it stopped - who she is and her look (`presenter_character`), the base outfit prompt (`presenter_prompts`) and the `[presenter]` table of `brand.toml`, the base outfit sheet drawn with `reelforge image sheets` and cut into one PNG per pose (or a Talking Explainer mascot the owner already has, imported with `reelforge import-mascot`), then her expressions, her guide, her talking poses with mouths and eyelids, and her voice. A status script says which steps are done, missing or broken. Use when a page has no presenter yet (the `to do:` line of `init`), when the owner wants to continue a half-made presenter, add an outfit, or asks where the presenter stands.
 argument-hint: "[status]"
 ---
 
@@ -10,7 +10,8 @@ Request: `$ARGUMENTS`. With `status` (or a question such as "where is the presen
 the status script (section 1), show its lines and stop. Run every command from the project root.
 
 This skill drives the tools that already make each piece (`reelforge image sheets`,
-`reelforge outfit`, the `voice` skill's scripts and the others named in each step); it never
+`reelforge outfit`, `reelforge import-mascot`, the `voice` skill's scripts and the others named in
+each step); it never
 redraws or cuts an image another way. Talk to the owner in
 their language, **one question at a time**, waiting for each answer. Write the knowledge files in
 the language the project already uses for them (the language of its other knowledge files, else
@@ -19,6 +20,7 @@ the language the project already uses for them (the language of its other knowle
 Every image generation spends: before each one, say that it uses Image Provider credits (the
 ChatGPT subscription quota with `codex`, the server's credits or time with `openai-compatible`)
 and wait for the owner's yes. At most three images in parallel, as the `images` skill says.
+The import draws nothing: no Image Provider credits, so no credit prompt before it.
 
 Never overwrite an approved sheet, a cut pose or an existing knowledge file: a step already done is
 skipped unless the owner asks to redo it, and then only what they name is redone.
@@ -63,6 +65,9 @@ never a guessed extension.
 
 A sheet already kept in the outfit folder after its approval (`foglio.*`, `espressioni-<n>.*`,
 `mouth-sheet-<pose>.*`, `eyelid-sheet-<pose>.*`) is cut again with its command, never drawn again.
+
+An outfit imported with `reelforge import-mascot` has no base sheet: where the table takes the
+base sheet as reference, attach a pose PNG of the base outfit instead.
 
 ## 0. The project
 
@@ -144,6 +149,10 @@ with each role on one of the poses. Run `reelforge info --json`: `brand.presente
 
 ## 4. Step `base-outfit`: the base sheet and its poses
 
+First ask whether the owner already has a **Talking Explainer mascot** of her (a folder with
+`poses/`, `mouths/`, `mouth-fit.json` and `blink-fit.json`). On a yes, import it (*Importing a
+mascot* below) instead of drawing; on a no, draw the base sheet as follows.
+
 1. **The extra `outfit`.** Every cut of this skill (`reelforge outfit`, `expressions`, `mouths`,
    `eyelids`) needs the engine's extra `outfit` (numpy, Pillow), and `reelforge outfit` also
    needs `magick` and `uvx`. Check them once, before the first sheet is paid for, so no approved
@@ -167,6 +176,36 @@ with each role on one of the poses. Run `reelforge info --json`: `brand.presente
 
 An approved sheet already in the outfit folder (the status says `the sheet foglio.* is there`) is
 cut, never drawn again.
+
+### Importing a mascot
+
+1. **The extra.** The import needs only the extra `outfit` (numpy, Pillow), not `magick` or
+   `uvx`: run the second half of the check of step 1, and stop on the same install line if it
+   fails.
+2. **Import.** Ask for the path of the mascot folder, then run
+
+   ```sh
+   reelforge import-mascot <mascot folder> <base outfit>
+   ```
+
+   with no credit prompt: it copies the poses and their mouths, derives the eyelids, writes the
+   fit files and prints what each pose became (`talking: <pose> …`, `plain: <pose> (<reason>)`),
+   then the values to paste into `brand.toml`. Show the owner those lines and the poses. If it
+   stops on an existing outfit folder, say so and leave the folder as it is: rerun with
+   `--force` only when the owner asks to import over that outfit. On any other one-line stop (a
+   missing pose PNG, mouth patch or fit entry), show it and wait for the owner to fix the mascot.
+3. **Write** `[presenter]` and `[presenter.talking]` from the values it prints (the TOML after
+   its `# paste into brand.toml` line), never edited by hand: in `[presenter]` replace `poses`
+   and, when printed, `expressions` with the printed ones, keeping `folder` and `base_outfit`;
+   keep each role of `[presenter.roles]` on one of the new poses (ask the owner for a role whose
+   pose is gone); in `[presenter.talking]` write the printed `<base outfit>` line, keeping the
+   poses of other outfits already there. No `[presenter.talking]` is printed when no pose talks:
+   write none. Run `reelforge info --json`, as for every edit.
+
+So no base sheet, no expression sheet, no mouth or eyelid sheet is drawn for what the import
+made: the status then gives `base-outfit`, `talking` and, when it printed `expressions`,
+`expressions` as done, and their sections are skipped. The character and the prompts (sections 2
+and 3), the guide and the voice are still made as for a drawn presenter.
 
 ## 5. Steps `expressions` and `guide`
 

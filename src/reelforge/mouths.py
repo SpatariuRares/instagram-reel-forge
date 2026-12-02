@@ -163,11 +163,7 @@ def fitted(sheet: Path, pose: Path, layout: Layout = MOUTH_LAYOUT) -> tuple[dict
     for head in heads[1:]:
         piece = head[top:bottom, left:right]
         piece = skin_matched(piece, ring, on_pose, box)
-        rgba = np.dstack([piece, mask * 255]).clip(0, 255).astype(np.uint8)
-        image = Image.fromarray(rgba, "RGBA").resize((box["w"], box["h"]), Image.LANCZOS)
-        clamped = np.array(image)
-        clamped[..., 3] = np.minimum(clamped[..., 3], under_box(on_pose[..., 3], box))
-        patches.append((Image.fromarray(clamped, "RGBA"), box))
+        patches.append((clamped(piece, mask, on_pose[..., 3], box), box))
     head = {"x": round(x), "y": round(y), "w": round(w * scale), "h": round(h * scale)}
     fit = {"scale": round(scale, 4), "match": round(match, 4), "head": head}
     return fit, patches
@@ -256,6 +252,21 @@ def feather(h: int, w: int) -> tuple:
     ys, xs = np.indices((h, w))
     r = np.sqrt(((ys + 0.5 - h / 2) / (h / 2)) ** 2 + ((xs + 0.5 - w / 2) / (w / 2)) ** 2)
     return np.clip((1 - r) / FEATHER, 0, 1), (r > 0.85) & (r < 1)
+
+
+def clamped(piece, mask, pose_alpha, box: dict):
+    """The patch (a PIL image) from `piece`, the window cut from a head (RGB, or RGBA keeping its
+    own alpha): the feather `mask` as its alpha, resized to the box on the pose and clamped to the
+    alpha of the pose under it."""
+    import numpy as np
+    from PIL import Image
+
+    alpha = mask * 255 if piece.shape[2] == 3 else np.minimum(piece[..., 3], mask * 255)
+    rgba = np.dstack([piece[..., :3], alpha]).clip(0, 255).astype(np.uint8)
+    image = Image.fromarray(rgba, "RGBA").resize((box["w"], box["h"]), Image.LANCZOS)
+    pixels = np.array(image)
+    pixels[..., 3] = np.minimum(pixels[..., 3], under_box(pose_alpha, box))
+    return Image.fromarray(pixels, "RGBA")
 
 
 def skin_matched(piece, ring, on_pose, box: dict):

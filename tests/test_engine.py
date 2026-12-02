@@ -17,9 +17,10 @@ import unittest
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "src" / "reelforge"
-# The extra dependencies of outfit.py, mouths.py and the presenter track step, visemes.py
-# (`instagram-reel-forge[outfit]`), imported only in those: render only reads the track.
-CUTTERS = ("outfit.py", "mouths.py", "visemes.py", "eyelids.py")
+# The extra dependencies of outfit.py, mouths.py, eyelids.py, import_mascot.py and the presenter
+# track step, visemes.py (`instagram-reel-forge[outfit]`), imported only in those: render only
+# reads the track.
+CUTTERS = ("outfit.py", "mouths.py", "visemes.py", "eyelids.py", "import_mascot.py")
 EXTRAS = {"numpy", "PIL"}
 # The country of the first project (in English or Italian, any inflection), the regions (also
 # `region_key`) and its company registry.
