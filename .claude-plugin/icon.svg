@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="ReelForge: an ivory reel frame with an amber spark">
+  <rect width="512" height="512" rx="112" fill="#202226"/>
+  <path d="M 272 108 H 190 Q 158 108 158 140 V 372 Q 158 404 190 404 H 322 Q 354 404 354 372 V 244" fill="none" stroke="#F5F0E6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 350 76 L 372 120 L 416 142 L 372 164 L 350 208 L 328 164 L 284 142 L 328 120 Z" fill="#F2AC45"/>
+</svg>

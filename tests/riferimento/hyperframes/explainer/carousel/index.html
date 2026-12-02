@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="it" data-composition-variables='[{&quot;id&quot;: &quot;hook_text&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Aggancio, senza emoji&quot;, &quot;default&quot;: &quot;Equity, stock option, vesting? Tre parole, zero panico.&quot;}, {&quot;id&quot;: &quot;emoji&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Emoji del tema&quot;, &quot;default&quot;: &quot;📚&quot;}, {&quot;id&quot;: &quot;tag_hook&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Etichetta del gancio&quot;, &quot;default&quot;: &quot;Da sapere&quot;}]'>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1080, height=1350">
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <!-- Brand tokens: the engine copies them from the `tokens` file of the brand pack (brand.toml) -->
+    <link rel="stylesheet" href="assets/tokens.css">
+    <!-- Font stacks, reset and brand, shared by the formats: the engine copies them from its base.css -->
+    <link rel="stylesheet" href="assets/base.css">
+    <!-- The measures of the cover that depend on the post: the brand pack writes them, or the engine without -->
+    <link rel="stylesheet" href="assets/cover.css">
+    <style>
+      @font-face {
+        font-family: 'Forgia Display';
+        font-weight: 400 900;
+        font-stretch: 75% 125%;
+        src: url('assets/fonts/display.woff2') format('woff2-variations');
+      }
+      @font-face {
+        font-family: 'Forgia Body';
+        font-weight: 400 800;
+        src: url('assets/fonts/body.woff2') format('woff2-variations');
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1350px;
+        overflow: hidden;
+        background: var(--color-accent);
+        color: var(--color-text);
+        font-family: var(--font-body);
+      }
+      /* The rules shared by the blocks of the carousel: those of a single block live in its
+         carousel.css, which the engine puts below inside :where([data-block="…"]), so they hold
+         only in its slides and with their specificity. */
+      /* 96 px margins: the profile grid crops the 4:5 posts on the sides. */
+      .slide {
+        position: absolute;
+        inset: 0;
+        padding: 96px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        overflow: hidden;
+      }
+      /* The backgrounds (`theme` of a slide): lime, chiaro, nero, tenue. */
+      .slide--lime {
+        background: var(--color-accent);
+      }
+      .slide--light {
+        background: var(--color-bg);
+      }
+      .slide--ink {
+        background: var(--color-action);
+        color: var(--color-text-on-action);
+      }
+      .slide--soft {
+        background: var(--color-bg-brand);
+      }
+      .slide--lime .mark {
+        --mark-fill: var(--color-bg-brand);
+      }
+      .slide--ink .mark {
+        --mark-outline: var(--color-accent);
+        --mark-fill: var(--color-action);
+      }
+      /* At the top the brand and the number of the slide, «n/N». */
+      .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .brand svg {
+        width: 60px;
+        height: 60px;
+      }
+      .brand span {
+        font-size: 44px;
+      }
+      .count {
+        font-size: 28px;
+        font-weight: var(--weight-bold);
+        padding: 8px 18px;
+        border-radius: 999px;
+        border: 3px solid currentColor;
+      }
+      /* The leaf of the mark, huge and faded, as a background texture. */
+      .ghost {
+        position: absolute;
+        width: 760px;
+        height: 760px;
+        opacity: 0.18;
+      }
+      .ghost.mark {
+        --mark-outline: currentColor;
+        --mark-fill: transparent;
+      }
+      .tag {
+        align-self: flex-start;
+        padding: 14px 28px;
+        border-radius: 999px;
+        background: var(--color-action);
+        color: var(--color-accent);
+        font-size: 34px;
+        font-weight: var(--weight-bold);
+        transform: rotate(-3deg);
+      }
+      .slide--ink .tag {
+        background: var(--color-accent);
+        color: var(--color-action);
+      }
+      .sticker {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        border-radius: 999px;
+        background: var(--color-surface);
+        box-shadow: 0 18px 40px rgb(17 21 10 / 0.22);
+        border: 6px solid var(--color-action);
+      }
+      .body {
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+      }
+      /* The hook of the covers. */
+      .hook {
+        /* From assets/cover.css: smaller for long hooks, which do not go past three lines. */
+        font-size: var(--hook-size, 100px);
+        /* Wide enough that a highlighted box, if it wraps, does not cover the ascenders of the
+           line above. */
+        line-height: 1;
+      }
+      /* The art of the covers: the brand pack shape where its composition puts it, even past the
+         edge or under the lettering. The brand pack writes its measures in assets/cover.css. */
+      .art-frame {
+        position: absolute;
+        left: var(--art-x, 96px);
+        top: var(--art-y, 180px);
+        width: var(--art-w, 888px);
+        aspect-ratio: var(--art-ratio);
+      }
+      /* Dark on the lime; lighter where the lettering covers it, so the black text stays
+         readable. */
+      .art-shape {
+        position: absolute;
+        inset: 0;
+        background: var(--art-color, var(--lime-900));
+        mask: url('assets/art.svg') center / 100% 100% no-repeat;
+      }
+      /* At the bottom of the covers: the swipe hint and the sticker on the same line. */
+      .foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-top: var(--foot-mt, 40px);
+      }
+      .foot .sticker {
+        position: relative;
+        width: 150px;
+        height: 150px;
+        font-size: 80px;
+        transform: rotate(10deg);
+      }
+      .swipe {
+        align-self: flex-start;
+        padding: 18px 32px;
+        border-radius: 999px;
+        background: var(--color-action);
+        color: var(--color-text-on-action);
+        font-size: 34px;
+        font-weight: var(--weight-bold);
+      }
+      .title {
+        font-size: 104px;
+      }
+      /* The tilted card: with the text, the list or the figure. */
+      .card {
+        padding: 48px;
+        border-radius: 24px;
+        background: var(--color-surface);
+        border: 3px solid var(--color-action);
+        box-shadow: 14px 14px 0 var(--color-accent);
+        font-size: 42px;
+        line-height: 1.4;
+        transform: rotate(-1.5deg);
+      }
+      .slide--lime .card,
+      .slide--ink .card {
+        box-shadow: 14px 14px 0 var(--color-bg-brand);
+      }
+      .slide--ink .card {
+        color: var(--color-text);
+      }
+      /* The presenter (from the brand pack, one PNG per pose). */
+      .presenter {
+        flex: none;
+        height: 560px;
+      }
+      /* The presenter beside the card, on the right or (`stage--left`) on the left; on the right
+         she is mirrored, because the poses look and point to the right, towards the card. */
+      .stage {
+        display: flex;
+        align-items: flex-end;
+        gap: 24px;
+      }
+      .stage .card {
+        flex: 1;
+        min-width: 0;
+      }
+      .stage--left {
+        flex-direction: row-reverse;
+      }
+      .stage:not(.stage--left) .presenter {
+        transform: scaleX(-1);
+      }
+      /* The call to action and the presenter cheering, on the same line. */
+      .end-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+      }
+      .end-row .presenter {
+        height: 600px;
+      }
+      /* The closings: the call to action, the «follow us» and what comes next. */
+      .cta {
+        font-size: 128px;
+      }
+      .follow {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 28px 32px;
+        border-radius: 24px;
+        background: var(--color-surface);
+        border: 3px solid var(--color-action);
+        font-size: 38px;
+        font-weight: var(--weight-bold);
+        line-height: 1.2;
+      }
+      .follow svg {
+        flex: none;
+        width: 84px;
+        height: 84px;
+      }
+      .soon {
+        font-size: 32px;
+        color: var(--color-text-secondary);
+      }
+      /* blocks */
+      :where([data-block="cover"]) {
+        /* The cover: brand at the top, the brand pack art where its composition puts it under the
+           hook, the presenter waving, the swipe hint and the sticker at the bottom. */
+        .body {
+          position: relative;
+        }
+        .cover-presenter {
+          position: absolute;
+          left: 70px;
+          top: 170px;
+          height: 570px;
+        }
+        &#p1 {
+          justify-content: flex-start;
+          gap: 0;
+        }
+        &#p1 .top,
+        &#p1 .body,
+        &#p1 .foot {
+          position: relative;
+          z-index: 1;
+        }
+        &#p1 .body {
+          margin-top: var(--body-mt, auto);
+        }
+      }
+      :where([data-block="point"]) {
+        &.slide {
+          gap: 56px;
+        }
+        .body {
+          position: relative;
+        }
+        /* Beside a list the card is narrow: text and figure smaller. */
+        .stage .list {
+          padding: 40px;
+          gap: 18px;
+          font-size: 34px;
+        }
+        .stage:has(.list) .presenter {
+          height: 470px;
+        }
+        /* A half-length expression (`stage--bust`): under the card, which takes the whole width, cut
+           at the waist by the edge of the slide. It is not mirrored: its marks (a question mark, a
+           battery) would read backwards. */
+        .stage--bust {
+          flex-direction: column;
+          align-items: stretch;
+          padding-bottom: 330px;
+        }
+        .stage--bust .presenter,
+        .stage--bust:not(.stage--left) .presenter {
+          position: absolute;
+          bottom: -96px;
+          right: 0;
+          height: 420px;
+          transform: none;
+        }
+        .stage--bust.stage--left .presenter {
+          right: auto;
+          left: 0;
+        }
+        /* The card has a single content: the text, the list, the figure or the illustration. */
+        .list {
+          display: flex;
+          flex-direction: column;
+          gap: 26px;
+          list-style: none;
+          font-size: 40px;
+          line-height: 1.25;
+        }
+        .list li {
+          display: flex;
+          gap: 24px;
+          align-items: baseline;
+        }
+        .list .bullet {
+          flex: none;
+          width: 52px;
+          text-align: center;
+        }
+        /* A research figure in place of the text: huge, with what it counts and the source. */
+        .figure-card {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
+        .figure {
+          font-size: 120px;
+          line-height: 0.9;
+          color: var(--color-action);
+        }
+        .figure-label {
+          font-size: 40px;
+          font-weight: var(--weight-bold);
+          line-height: 1.2;
+        }
+        .figure-card .source {
+          font-size: 28px;
+          opacity: 0.7;
+        }
+        /* An illustration in place of the text: the drawing, on white like the card, and the caption. */
+        .illustration-card {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 16px;
+          padding: 28px;
+        }
+        .illustration {
+          display: block;
+          width: 100%;
+          max-height: 480px;
+          object-fit: contain;
+        }
+        .illustration-caption {
+          font-size: 34px;
+          font-weight: var(--weight-bold);
+          line-height: 1.2;
+          text-align: center;
+        }
+      }
+      :where([data-block="image"]) {
+        /* The full-width image: the brand with the tag, small, then the title and the image, which
+           takes all the space left. It goes out of the margins up to 34 px from the edge: the profile
+           grid crops 34 px per side of the 4:5 posts (1080 px of 1012), and there the image is still seen
+           whole. The short title (blocks/image) fits on one line; a wide one, all caps, wraps and the
+           image shrinks, instead of going past the edge. */
+        &.slide {
+          justify-content: flex-start;
+          gap: 36px;
+        }
+        .lead {
+          display: flex;
+          align-items: center;
+          gap: 28px;
+        }
+        .lead .tag {
+          padding: 10px 22px;
+          font-size: 28px;
+        }
+        .tag:empty {
+          display: none;
+        }
+        .title {
+          line-height: 1.05;
+        }
+        .picture {
+          flex: 1;
+          min-height: 0;
+          width: 1012px;
+          margin: 0 -62px;
+          object-fit: contain;
+        }
+        .foot {
+          margin-top: 0;
+        }
+      }
+      :where([data-block="closing"]) {
+        &.slide {
+          gap: 56px;
+        }
+        .body {
+          position: relative;
+        }
+        /* The leaf of the mark at the top right. */
+        .ghost {
+          right: -280px;
+          top: -240px;
+          color: var(--color-accent-border);
+        }
+        &.slide--ink .ghost {
+          color: var(--color-accent);
+          opacity: 0.12;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The brand pack mark, drawn once: the colours come from --mark-outline and --mark-fill. -->
+    <svg data-hf-id="hf-p3r6" width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 32 32">
+        <rect x="4" y="4" width="24" height="24" rx="6" fill="var(--mark-fill)" stroke="var(--mark-outline)" stroke-width="2" />
+      </symbol>
+    </svg>
+    <!-- One slide per second: the engine puts the blocks of the post here in their order, then
+         rewrites data-start, the numbers «n/N» and the duration. -->
+    <div data-hf-id="hf-xfj9" id="root" data-composition-id="main" data-start="0" data-duration="7" data-width="1080" data-height="1350">
+      <!-- blocks -->
+      <!-- 1. Cover: the brand pack art, then the hook, on acid lime. -->
+      <section data-block="cover" data-hf-id="hf-49kf" id="p1" class="slide slide--lime clip" data-start="0" data-duration="1" data-track-index="0">
+        <div data-hf-id="hf-sijt" class="top">
+          <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+          <span data-hf-id="hf-z4rn" class="count">1/7</span>
+        </div>
+        <div data-hf-id="hf-pvzm" class="art-band" aria-hidden="true" data-layout-ignore><div data-hf-id="hf-ok74" class="art-frame"><div data-hf-id="hf-qws4" class="art-shape"></div></div></div>
+        <img data-hf-id="hf-ojts" class="cover-presenter" src="assets/presenter/ciao.png" alt="" data-layout-ignore>
+        <div data-hf-id="hf-2t3w" class="body">
+          <span data-hf-id="hf-hpuh" class="tag" data-var-text="tag_hook">Da sapere</span>
+          <h1 data-hf-id="hf-cawk" class="hook display" data-var-text="hook_text">Equity, stock option, vesting? Tre parole, zero panico.</h1>
+        </div>
+        <div data-hf-id="hf-mlgk" class="foot">
+          <span data-hf-id="hf-noox" class="swipe">Scorri →</span>
+          <div data-hf-id="hf-dztx" class="sticker"><span data-hf-id="hf-rmiy" data-var-text="emoji">📚</span></div>
+        </div>
+      </section>
+      <section data-block="point" data-hf-id="hf-yoly" class="slide slide--light clip" data-start="1" data-duration="1" data-track-index="0">
+        <div data-hf-id="hf-8kpp" class="top">
+          <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+          <span data-hf-id="hf-kgyy" class="count">2/7</span>
+        </div>
+        <div data-hf-id="hf-6g9g" class="body">
+          <span data-hf-id="hf-o54k" class="tag">Equity</span>
+          <h2 data-hf-id="hf-j9x0" class="title display">Un pezzo dell'azienda</h2>
+          <div data-hf-id="hf-tan6" class="stage">
+            <p class="card">È una quota della società: se l'azienda cresce, vale di più anche la tua parte.</p>
+            <img data-hf-id="hf-0fdo" class="presenter" src="assets/presenter/spiega.png" alt="">
+          </div>
+        </div>
+      </section>
+      <section data-block="point" data-hf-id="hf-yoly" class="slide slide--ink clip" data-start="2" data-duration="1" data-track-index="0">
+        <div data-hf-id="hf-8kpp" class="top">
+          <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+          <span data-hf-id="hf-kgyy" class="count">3/7</span>
+        </div>
+        <div data-hf-id="hf-6g9g" class="body">
+          <span data-hf-id="hf-o54k" class="tag">Stock option</span>
+          <h2 data-hf-id="hf-j9x0" class="title display">Tre cose da chiedere</h2>
+          <div data-hf-id="hf-tan6" class="stage stage--left">
+            <ul class="card list"><li><span class="bullet">⏳</span><span>Quanto dura il vesting</span></li><li><span class="bullet">💶</span><span>A che prezzo compri</span></li><li><span class="bullet">🚪</span><span>Cosa succede se te ne vai</span></li></ul>
+            <img data-hf-id="hf-0fdo" class="presenter" src="assets/presenter/indica.png" alt="">
+          </div>
+        </div>
+      </section>
+      <section data-block="point" data-hf-id="hf-yoly" class="slide slide--soft clip" data-start="3" data-duration="1" data-track-index="0">
+        <div data-hf-id="hf-8kpp" class="top">
+          <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+          <span data-hf-id="hf-kgyy" class="count">4/7</span>
+        </div>
+        <div data-hf-id="hf-6g9g" class="body">
+          <span data-hf-id="hf-o54k" class="tag">In numeri</span>
+          <h2 data-hf-id="hf-j9x0" class="title display">Quante sono</h2>
+          <div data-hf-id="hf-tan6" class="stage">
+            <div class="card figure-card"><p class="figure display">1.200</p><p class="figure-label">startup con un piano di stock option</p><p class="source">Fonte: dati.example</p></div>
+            <img data-hf-id="hf-0fdo" class="presenter" src="assets/presenter/presenta.png" alt="">
+          </div>
+        </div>
+      </section>
+      <section data-block="point" data-hf-id="hf-yoly" class="slide slide--light clip" data-start="4" data-duration="1" data-track-index="0">
+        <div data-hf-id="hf-8kpp" class="top">
+          <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+          <span data-hf-id="hf-kgyy" class="count">5/7</span>
+        </div>
+        <div data-hf-id="hf-6g9g" class="body">
+          <span data-hf-id="hf-o54k" class="tag">Il vesting</span>
+          <h2 data-hf-id="hf-j9x0" class="title display">Si matura col tempo</h2>
+          <div data-hf-id="hf-tan6" class="stage stage--left stage--bust">
+            <p class="card">Le opzioni diventano tue un po' alla volta, se resti in azienda.</p>
+            <img data-hf-id="hf-0fdo" class="presenter" src="assets/presenter/sorpresa.png" alt="">
+          </div>
+        </div>
+      </section>
+      <!-- Image: full width, with the title on one line; as the first slide, the cover. -->
+      <section data-block="image" data-hf-id="hf-m3k1" class="slide slide--ink clip" data-start="5" data-duration="1" data-track-index="0">
+        <div data-hf-id="hf-m3k2" class="top">
+          <div data-hf-id="hf-m3k3" class="lead">
+            <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+            <span data-hf-id="hf-m3k8" class="tag">Un'immagine</span>
+          </div>
+          <span data-hf-id="hf-m3k9" class="count">6/7</span>
+        </div>
+        <h2 data-hf-id="hf-m3ka" class="title display">Una figura del post</h2>
+        <img data-hf-id="hf-m3kb" class="picture" src="assets/illustrations/figura.png" alt="">
+      </section>
+      <!-- Closing: follow the page. -->
+      <section data-block="closing" data-hf-id="hf-vfs0" id="end" class="slide slide--soft clip" data-start="6" data-duration="1" data-track-index="0">
+        <svg data-hf-id="hf-y56j" class="ghost mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0cke" href="#mark" /></svg>
+        <div data-hf-id="hf-9rms" class="top">
+          <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+          <span data-hf-id="hf-yaxx" class="count">7/7</span>
+        </div>
+        <div data-hf-id="hf-4m6s" class="end-row">
+          <h2 data-hf-id="hf-slwr" class="cta display">Alla<br data-hf-id="hf-x5px">prossima</h2>
+          <img data-hf-id="hf-32bc" class="presenter" src="assets/presenter/festeggia.png" alt="">
+        </div>
+        <div data-hf-id="hf-59cd" class="body">
+          <div data-hf-id="hf-sj67" class="follow">
+            <svg data-hf-id="hf-y363" class="mark" aria-hidden="true"><use data-hf-id="hf-zjyc" href="#mark" /></svg>
+            <span data-hf-id="hf-i4be">Un post di prova al giorno: seguici!</span>
+          </div>
+          <p data-hf-id="hf-rhvj" class="soon">Il resto è su forgia.example</p>
+        </div>
+      </section>
+    </div>
+    <script>
+      // Still slides: the carousel is captured halfway through each second.
+      window.__timelines['main'] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

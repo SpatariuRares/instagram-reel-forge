@@ -10,7 +10,7 @@ mark = "brand/mark.svg"
 
 [style]
 tokens = "brand/tokens.css"
-# Without `sfx`: the engine sound effects. Without `music`: the reel stays silent.
+# Audio is optional and project-supplied; no effects or music are configured here.
 
 # Space Grotesk and Inter, variable fonts under the SIL Open Font License (fonts/OFL-*.txt).
 [style.fonts.display]
@@ -34,3 +34,10 @@ voice = "voice.md"
 # [texts]. A real project adds lessons, swipe, hook_examples… as it writes them.
 [knowledge]
 niche = "brand/knowledge/niche.md"
+
+# Without [preset], the page type keeps the Engine's Page Type Preset. A brand pack can override
+# its model, formats, critiques, copy_rules and metric here (each one replaces the Engine value;
+# the others stay), for example:
+# [preset]
+# critiques = ["copywriter", "substance", "director", "reel-critic"]
+# metric = "shares"

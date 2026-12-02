@@ -1,0 +1,11 @@
+# The educational page: one subject explained per post, today's behaviour of the engine.
+description = "One subject explained per post: the hook opens a question, the slides answer it with sourced facts."
+model = "explainer"
+post_type = "explainer"
+formats = ["reel", "carousel"]
+critiques = ["copywriter", "substance", "find-meme", "director", "reel-critic"]
+copy_rules = [
+    "The hook asks a question or sets a contrast, and the post answers it further on.",
+    "The post delivers what the hook promises, and facts.json holds it up.",
+]
+metric = "saves"

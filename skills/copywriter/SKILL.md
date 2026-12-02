@@ -1,6 +1,6 @@
 ---
 name: copywriter
-description: Critique, as a strict copy chief, the texts of one or more posts of a reelforge project (hook, the line that says what the subject is, slides, caption) - a score for the hook, the tests it fails, and rewrites ready to paste, built on the facts of the research. Use after writing a copy.json, before rendering or approving, or when asked for an opinion on the texts of one or more posts.
+description: Critique, as a strict copy chief, the texts of one or more posts of a reelforge project (hook, the line that says what the subject is, slides, caption) - a score for the hook, the tests it fails, the copy rules of the page type, and rewrites ready to paste, built on the facts of the research. Use after writing a copy.json, before rendering or approving, or when asked for an opinion on the texts of one or more posts.
 argument-hint: "[post id, one or more | a state name]"
 context: fork
 ---
@@ -17,8 +17,8 @@ text.
 
 Run `reelforge info --json` from the project folder. If it fails (no `reelforge.toml`, a broken
 brand pack), stop and show its one line: without the project there is nothing to judge. From the
-JSON take `states`, `folders`, `page.language`, `brand` and `knowledge`, and read these knowledge
-files when `exists` is true:
+JSON take `states`, `folders`, `page.language`, `page.preset`, `brand` and `knowledge`, and read
+these knowledge files when `exists` is true:
 
 | Key | What it calibrates | Without it |
 | --- | --- | --- |
@@ -30,7 +30,8 @@ files when `exists` is true:
 | `presenter_character` | who the presenter is, when `brand.presenter` is true | say so; skip the presenter tests |
 | `calendar` | the publishing order, to find the neighbours of a post | the other posts of the state folders |
 
-Read also the `[texts]` table of `brand.file`: the `avoid` phrases never appear in a text.
+Read also the `[texts]` table of `brand.file`: the `avoid` phrases never appear in a text. The
+hook and caption rules of the page type are in `page.preset.copy_rules` (section below).
 Rewrites are in `page.language`; the verdict is in the user's language.
 
 ## Steps
@@ -43,10 +44,10 @@ Rewrites are in `page.language`; the verdict is in the user's language.
    it (from `calendar`, or else the other posts of its state and the last published ones). A
    lesson with its evidence weighs more than your taste; a signal does not. Done when for every
    post you have read copy, facts and caption and looked at every rendered slide.
-2. **Judge the hook.** Every test below, none skipped: for each one, pass or fail, with the word or
-   the fact that proves it. Then the score.
+2. **Judge the hook.** Every test below, none skipped, and every rule of the page type on the
+   hook: for each one, pass or fail, with the word or the fact that proves it. Then the score.
 3. **Judge the rest**: the "what" line, caption, slides, wasted facts, with the rules of their
-   section.
+   section and the rules of the page type on them.
 4. **Rewrite.** For a hook under 7, three rewrites, each from a different angle (contrast with a
    stereotype, an everyday example in the second person, a figure, a story) and each put through
    the same tests: a rewrite that fails the swap is not proposed, and at least one of the three is
@@ -58,6 +59,20 @@ Rewrites are in `page.language`; the verdict is in the user's language.
    (`<folders.renders>/<id>/critique/` or `<folders.examples>/<id>/critique/`), in the format at
    the end, and return all the verdicts with the summary. Write only there: whoever called you
    decides the corrections.
+
+## The rules of the page type
+
+`page.preset.copy_rules` holds the hook and caption rules of the page type, already merged with the
+brand pack's overrides. Each rule is a test of its own: one line of the table, pass or fail, with
+the proof, and the rewrites pass it too. When a rule of the page type contradicts a hook test
+below (a hook that must be the punchline itself, not a question), the page type's rule wins: say
+in the verdict which test it replaces, and do not apply that test. The other tests still hold.
+
+A rule that asks for a call to action (CTA) in the caption is strict: a caption without a CTA
+fails, and the post is **to rewrite** whatever the hook's score. A CTA is one concrete action the
+reader can take (follow the link in bio, book, write in the comments), said in so many words;
+"find out more" with nowhere to go is not one. The correction gives the caption with its CTA, in
+the first 125 characters when the rule asks for it up front.
 
 ## The hook tests
 
@@ -146,7 +161,7 @@ rule, and when the user contradicts one, say so in the verdict so the caller cor
   further line says a fact, not an adjective.
 - **Slides** (carousel): each slide gives a reason to swipe to the next; the second pays off or
   relaunches the hook. The sequence tells *this* post: a surprising figure of the research deserves
-  a number block (`numero`), a question hook a question block (`domanda`). A title says something
+  a number block (`number`), a question hook a question block (`question`). A title says something
   ("Three questions to ask"), it does not label ("The rules"). Tag, title and text do not repeat
   each other.
 - **Wasted facts**: the strongest fact of `research` is in the hook or in a slide. If an unused
@@ -231,6 +246,7 @@ The copy chief picks: <n>, because <reason>.
 - <fact>, <URL>: <what the page really says>
 ```
 
-Publishable only with the hook at 7 or more and no piece that misleads or breaks a project rule.
+Publishable only with the hook at 7 or more and no piece that misleads, breaks a project rule or
+fails a rule of the page type.
 With more than one post, the summary at the top of the answer: a table with post, hook, score and
 verdict, from the lowest score, then the worn-out formulas.

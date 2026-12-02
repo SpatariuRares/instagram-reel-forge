@@ -7,7 +7,15 @@ account of four thousand it is a discovery. Here the reels are sorted by the mul
 
 Input: a TSV file with a header. Required columns: account, median, views, hook. Optional:
 metric (views or likes: which number is in `views`), type (news, story, explainer, hiring, meme,
-interview, other), motion (yes/no: something moves in the first second), url.
+interview, other), motion (yes/no: something moves in the first second), url, and a pair of
+columns for each other metric: `saves` with `saves_median`, `shares` with `shares_median`,
+`profile_visits` with `profile_visits_median`.
+
+The ranking metric is the main metric of the page type (`page.preset.metric`): saves on an
+educational page, so the multiplier is saves / saves_median. Without its two columns the reels are
+ranked by views, and the script says so on stderr. `--metric` overrides it (`--metric views` is
+today's ranking), and a metric given that way must have its columns. When reelforge is not read
+(below), the ranking is by views unless `--metric` says otherwise.
 
 The report goes to the `swipe` file of the project (`knowledge.swipe` of `reelforge info --json`)
 and is written in the content language (`page.language`); `--out`, `--print` and `--language`
@@ -16,6 +24,7 @@ override them, and with both `--language` and `--out` (or `--print`) reelforge i
     python3 multiplier.py collected.tsv               # the swipe file of the project
     python3 multiplier.py collected.tsv --print       # only the report, on stdout
     python3 multiplier.py collected.tsv --out swipe.md --language en
+    python3 multiplier.py collected.tsv --metric views
 
 Standard library only, Python 3.9 or later: it runs with the system python3.
 """
@@ -34,7 +43,8 @@ from pathlib import Path
 
 SIGNAL_THRESHOLD = 3.0
 MIN_REELS, MIN_ACCOUNTS = 30, 6
-REQUIRED = ("account", "median", "views", "hook")
+# The metric of today's ranking: the `views` column against the `median` one.
+DEFAULT_METRIC = "views"
 
 # The hook formulas, by content language. A hook may use more than one. The keys are the same in
 # every language; the report shows the label of `LABELS`.
@@ -87,7 +97,7 @@ LABELS = {
     "en": {name: name for name in PATTERNS["en"]},
     "it": {
         "number": "cifra",
-        "question": "domanda",
+        "question": "question",
         "contrast": "contrasto",
         "you": "tu-quotidiano",
         "pointer": "rimando",
@@ -152,9 +162,19 @@ def hook_formulas(hook: str, language: str) -> list[str]:
     return [name for name, rx in FORMULAS[language].items() if rx.search(hook)]
 
 
-def read_reels(path: Path, language: str) -> list[dict]:
-    """The reels of the TSV, with their multiplier and formulas, the strongest first. A row
-    without numbers, or with a median of zero, is skipped."""
+def metric_columns(metric: str) -> tuple[str, str]:
+    """The column with the number of each reel for `metric`, and the one with its account median:
+    `views` and `median` for views, `saves` and `saves_median` for saves."""
+    return metric, "median" if metric == DEFAULT_METRIC else f"{metric}_median"
+
+
+def missing_columns(rows: list[dict], metric: str) -> list[str]:
+    """The columns that ranking by `metric` needs and the header of `rows` lacks, sorted."""
+    return sorted({"account", "hook", *metric_columns(metric)} - set(rows[0]))
+
+
+def read_rows(path: Path) -> list[dict]:
+    """The rows of the TSV, by column name; a file without rows stops."""
     try:
         with open(path, encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f, delimiter="\t"))
@@ -162,23 +182,39 @@ def read_reels(path: Path, language: str) -> list[dict]:
         raise Stop(f"cannot read {path}: {e.strerror}") from e
     if not rows:
         raise Stop(f"{path} has no reels")
-    missing = set(REQUIRED) - set(rows[0])
+    return rows
+
+
+def read_reels(path: Path, language: str, metric: str = DEFAULT_METRIC) -> list[dict]:
+    """The reels of the TSV, ranked by `rank`."""
+    return rank(path, read_rows(path), language, metric)
+
+
+def rank(path: Path, rows: list[dict], language: str, metric: str) -> list[dict]:
+    """The reels of `rows`, with their multiplier by `metric` and their formulas, the strongest
+    first. A row without numbers, or with a median of zero, is skipped."""
+    column, baseline = metric_columns(metric)
+    missing = missing_columns(rows, metric)
     if missing:
-        raise Stop(f"{path}: missing columns: {', '.join(sorted(missing))}")
+        raise Stop(f"{path}: missing columns: {', '.join(missing)}")
     reels = []
     for row in rows:
         # A short row has None in the missing cells. One exception only: ruff, at the engine's
         # Python, would drop the parentheses of a tuple and break the system python3.
         try:
-            views, median = float(row["views"] or ""), float(row["median"] or "")
+            count, median = float(row[column] or ""), float(row[baseline] or "")
         except ValueError:
             continue
         if median <= 0:
             continue
+        # The `metric` column names the number in `views`: likes, when views are not shown.
+        unit = (row.get("metric") or metric) if metric == DEFAULT_METRIC else metric
         formulas = hook_formulas(row["hook"] or "", language)
-        reels.append({**row, "mult": views / median, "formulas": formulas})
+        reels.append(
+            {**row, "count": count, "unit": unit, "mult": count / median, "formulas": formulas}
+        )
     if not reels:
-        raise Stop(f"{path}: no row has numbers in views and median")
+        raise Stop(f"{path}: no row has numbers in {column} and {baseline}")
     return sorted(reels, key=lambda r: r["mult"], reverse=True)
 
 
@@ -237,10 +273,9 @@ def report(reels: list[dict], language: str) -> str:
     for r in strong[:15]:
         tag = ", ".join(labels[f] for f in r["formulas"]) or text["untagged"]
         link = f" {r['url']}" if r.get("url") else ""
-        views = int(float(r["views"]))
-        metric = r.get("metric") or "views"
         out.append(
-            f"- {r['mult']:.1f}x {r['account']} ({views} {metric}): «{r['hook']}» [{tag}]{link}"
+            f"- {r['mult']:.1f}x {r['account']} ({int(r['count'])} {r['unit']}): «{r['hook']}» "
+            f"[{tag}]{link}"
         )
     if not strong:
         out.append(text["none"])
@@ -279,6 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     where.add_argument("--out", type=Path, help="write here instead of the swipe file")
     where.add_argument("--print", action="store_true", help="only print the report")
     p.add_argument("--language", choices=sorted(PATTERNS), help="instead of page.language")
+    p.add_argument("--metric", help="rank by this column instead of page.preset.metric")
     args = p.parse_args(argv)
     try:
         info = None
@@ -296,7 +332,19 @@ def main(argv: list[str] | None = None) -> int:
                     "table of brand.toml, or pass --out"
                 )
             out = Path(swipe["path"])
-        text = report(read_reels(args.tsv, language), language)
+        rows = read_rows(args.tsv)
+        # The metric of the user, as given; else the main metric of the page type when the
+        # project is read, falling back to views when the data has no columns for it.
+        metric = args.metric or (info["page"]["preset"]["metric"] if info else DEFAULT_METRIC)
+        lacking = [c for c in metric_columns(metric) if c in missing_columns(rows, metric)]
+        if lacking and args.metric is None and metric != DEFAULT_METRIC:
+            print(
+                f"multiplier: no {' and '.join(lacking)} column{'s' * (len(lacking) > 1)} for "
+                f"{metric}, the main metric of the page type: ranked by {DEFAULT_METRIC}",
+                file=sys.stderr,
+            )
+            metric = DEFAULT_METRIC
+        text = report(rank(args.tsv, rows, language, metric), language)
     except Stop as e:
         print(f"multiplier: {e}", file=sys.stderr)
         return 1

@@ -1,8 +1,8 @@
-"""The reference of the HyperFrames projects of the examples: one example post per model, with
+"""The reference of the Renderer projects of the examples: one example post per model, with
 every block (the engine's explainer, reelforge/examples/, and the profile post of the test brand
 pack, tests/fixture/brand/esempi/), regenerated in its formats and compared with the versioned copy
-in tests/riferimento/ (`folders.reference` of the root reelforge.toml). No MP4, no network, no real
-HyperFrames.
+in tests/riferimento/hyperframes/, the folder of the Renderer (`folders.reference` of the root
+reelforge.toml). No MP4, no network, no real HyperFrames.
 
 Before the comparison only what changes without meaning is removed (reelforge/reference.py): the
 brand pack fonts, which in a real project may live outside the repo, come in as placeholders with
@@ -20,12 +20,22 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from reelforge import brand, cli, models, paths, reference, render
+from reelforge import brand, cli, models, paths, reference, render, renderer
 from reelforge.blocks import Block
 from reelforge.config import project
 
 
 class ReferenceTest(unittest.TestCase):
+    def test_the_reference_is_kept_in_the_folder_of_the_renderer(self) -> None:
+        folder = reference.folder()
+        self.assertEqual(folder.name, renderer.current().name)
+        for model in ("scheda", "explainer"):
+            projects = {path.name for path in (folder / model).iterdir()}
+            self.assertEqual(projects, {"carousel", "reel", "image"})
+            for format in projects:
+                self.assertTrue((folder / model / format / "index.html").is_file())
+        self.assertTrue((folder / reference.BINARIES).is_file())
+
     def test_the_preview_projects_match_the_reference(self) -> None:
         differences = reference.differences()
         if differences:
@@ -38,10 +48,10 @@ class ReferenceTest(unittest.TestCase):
     def test_a_changed_fixed_text_of_a_block_fails_with_its_file_and_lines(self) -> None:
         original = Block.part
 
-        def changed(block: Block, format: str, suffix: str) -> str:
+        def changed(block: Block, renderer: str, format: str, suffix: str) -> str:
             """The closing fragment with one extra word in its last fixed text."""
-            source = original(block, format, suffix)
-            if block.name != "chiusura" or suffix != "html":
+            source = original(block, renderer, format, suffix)
+            if block.name != "closing" or suffix != "html":
                 return source
             head, _, tail = source.rpartition("</span>")
             return f"{head} CAMBIATO</span>{tail}"
@@ -54,8 +64,8 @@ class ReferenceTest(unittest.TestCase):
         diff = "\n".join(differences)
         # The closing is in both formats of the explainer (the profile post has none).
         for format in ("carousel", "reel"):
-            self.assertIn(f"--- reference/spiegazione/{format}/index.html", diff)
-            self.assertIn(f"+++ projects/spiegazione/{format}/index.html", diff)
+            self.assertIn(f"--- reference/explainer/{format}/index.html", diff)
+            self.assertIn(f"+++ projects/explainer/{format}/index.html", diff)
         self.assertRegex(diff, r"@@ -\d+(,\d+)? \+\d+(,\d+)? @@")
         self.assertRegex(diff, r"(?m)^-\s+<span [^>]*>[^<]*</span>$")
         self.assertRegex(diff, r"(?m)^\+\s+<span [^>]*>[^<]* CAMBIATO</span>$")
@@ -92,14 +102,12 @@ class ExamplesTest(unittest.TestCase):
 
     def test_each_model_takes_its_example_from_where_it_is(self) -> None:
         folders = {model.name: render.examples_of(model) for model in models.all_models()}
-        self.assertEqual(
-            folders, {"scheda": brand.current().examples, "spiegazione": paths.PREVIEW}
-        )
+        self.assertEqual(folders, {"scheda": brand.current().examples, "explainer": paths.PREVIEW})
 
     def test_without_examples_in_the_brand_pack_the_engine_ones_are_used(self) -> None:
         pack = replace(brand.current(), examples=None)
         with mock.patch.object(brand, "current", lambda: pack):
-            self.assertEqual(render.examples_of(models.SPIEGAZIONE), paths.PREVIEW)
+            self.assertEqual(render.examples_of(models.EXPLAINER_MODEL), paths.PREVIEW)
 
 
 if __name__ == "__main__":

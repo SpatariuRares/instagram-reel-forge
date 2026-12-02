@@ -1,0 +1,17 @@
+/* The blinks of the talking presenter (blinks.py), only in the reels where she blinks: the
+   eyelid patch over the pose, hidden except during a blink, mirrored with the pose (not on the
+   left, not the half-length ones). */
+.presenter .eyelids {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(-1);
+}
+.presenter--left .eyelids,
+.presenter--bust .eyelids {
+  transform: none;
+}
+.presenter .eyelids img {
+  position: absolute;
+  opacity: 0;
+  transform: none;
+}

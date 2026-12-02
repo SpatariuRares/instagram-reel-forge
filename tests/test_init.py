@@ -13,7 +13,9 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import tomllib
 import unittest
+from importlib import metadata
 from pathlib import Path
 
 from reelforge import brand, brand_texts, config
@@ -44,6 +46,14 @@ class Project(unittest.TestCase):
             check=False,
             timeout=120,
         )
+
+    def write_answers(self, answers: dict) -> Path:
+        # Outside the project, which must stay empty when an answer is wrong.
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        file = folder / "answers.json"
+        file.write_text(json.dumps(answers))
+        return file
 
     def fill(self, post: str) -> subprocess.CompletedProcess:
         """`reelforge fill <post>` without music."""
@@ -144,22 +154,14 @@ class AnswersTest(Project):
         "colors": {"background": "#ffffff", "text": "#000000", "accent": "#ff6600"},
         "presenter": True,
         "post_types": {
-            "explainer": {"model": "spiegazione"},
-            "company": {"model": "spiegazione", "facts_command": ["python3", "facts.py"]},
+            "explainer": {"model": "explainer"},
+            "company": {"model": "explainer", "facts_command": ["python3", "facts.py"]},
         },
         "hashtags": ["#conti", "#soldi"],
         "emoji": False,
         "voice": "Frasi brevi, del tu.",
         "states": {"drafts": "bozze"},
     }
-
-    def write_answers(self, answers: dict) -> Path:
-        # Outside the project, which must stay empty when an answer is wrong.
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, folder)
-        file = folder / "answers.json"
-        file.write_text(json.dumps(answers))
-        return file
 
     def test_the_answers_make_a_project_the_engine_reads(self) -> None:
         done = self.reelforge("init", "--answers", str(self.write_answers(self.ANSWERS)))
@@ -183,6 +185,36 @@ class AnswersTest(Project):
         self.assertIn("put the display font, a woff2, at brand/fonts/display.woff2", done.stdout)
         self.assertIn("draw the presenter", done.stdout)
 
+    def test_without_a_mark_init_writes_no_mark_and_info_reports_none(self) -> None:
+        done = self.reelforge("init", "--answers", str(self.write_answers(self.ANSWERS)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn(
+            "mark", tomllib.loads((self.root / "brand/brand.toml").read_text())["identity"]
+        )
+        self.assertFalse((self.root / "brand/mark.svg").exists())
+        self.assertNotIn("logo", done.stdout)
+        self.assertIsNone(brand.load(self.root / "brand", self.root).mark)
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, "")
+        self.assertNotIn("mark", json.loads(done.stdout)["brand"])
+
+    def test_a_mark_answer_is_written_as_given(self) -> None:
+        (self.root / "logo.svg").write_text('<svg viewBox="0 0 1 1"></svg>')
+        answers = dict(self.ANSWERS, mark="logo.svg")
+        done = self.reelforge("init", "--answers", str(self.write_answers(answers)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(brand.load(self.root / "brand", self.root).mark, self.root / "logo.svg")
+
+    def test_a_page_with_a_presenter_is_sent_to_the_init_presenter_skill(self) -> None:
+        done = self.reelforge("init", "--answers", str(self.write_answers(self.ANSWERS)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(
+            "draw the presenter with the init-presenter skill: one PNG per pose in "
+            "brand/presenter/base/ (present, hello, explain, point, think, celebrate)",
+            done.stdout,
+        )
+
     def test_a_flag_wins_over_the_answers_file(self) -> None:
         answers = self.write_answers(self.ANSWERS)
         done = self.reelforge(
@@ -191,6 +223,8 @@ class AnswersTest(Project):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(config.load(self.root).language, "en")
         self.assertIsNone(brand.load(self.root / "brand", self.root).presenter)
+        # A page without a presenter can add one later with the init-presenter skill.
+        self.assertIn("init-presenter", done.stdout)
 
     def test_a_wrong_answer_stops_with_the_reason_and_writes_nothing(self) -> None:
         cases = {
@@ -221,6 +255,258 @@ class AnswersTest(Project):
         self.assertEqual(files(self.root), {Path("brand/voice.md"): b"mine"})
 
 
+class ProvidersTest(Project):
+    DEFAULTS = {
+        "speech": "elevenlabs",
+        "transcription": "openai-compatible",
+        "images": "codex",
+        "renderer": "hyperframes",
+    }
+
+    def written_providers(self) -> dict:
+        return tomllib.loads((self.root / "reelforge.toml").read_text())["providers"]
+
+    def test_without_provider_answers_every_kind_takes_its_default(self) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.written_providers(), self.DEFAULTS)
+        self.assertEqual(list(self.written_providers()), list(self.DEFAULTS))
+        self.assertEqual(config.load(self.root).providers, self.DEFAULTS)
+
+    def test_the_answers_file_chooses_the_providers(self) -> None:
+        answers = self.write_answers(
+            {"language": "en", "name": "X", "providers": {"speech": "openai-compatible"}}
+        )
+        done = self.reelforge("init", "--answers", str(answers))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.written_providers(), self.DEFAULTS | {"speech": "openai-compatible"})
+        self.assertEqual(config.load(self.root).providers["speech"], "openai-compatible")
+
+    def test_a_provider_flag_wins_over_the_answers_file(self) -> None:
+        answers = self.write_answers(
+            {"language": "en", "name": "X", "providers": {"speech": "openai-compatible"}}
+        )
+        done = self.reelforge(
+            "init",
+            "--answers",
+            str(answers),
+            "--speech",
+            "elevenlabs",
+            "--transcription",
+            "openai-compatible",
+            "--images",
+            "codex",
+            "--renderer",
+            "hyperframes",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.written_providers(), self.DEFAULTS)
+
+    def test_openai_compatible_images_write_their_settings_and_the_project_loads(self) -> None:
+        answers = self.write_answers(
+            {
+                "language": "en",
+                "name": "X",
+                "providers": {"images": "openai-compatible"},
+                "images_settings": {
+                    "url": "http://localhost:1",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_API_KEY",
+                },
+            }
+        )
+        done = self.reelforge(
+            "init",
+            "--answers",
+            str(answers),
+            "--images-url",
+            "http://localhost:8080",
+            "--images-size",
+            "1024x1024",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(
+            written["images"],
+            {
+                "openai-compatible": {
+                    "url": "http://localhost:8080",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_API_KEY",
+                    "size": "1024x1024",
+                }
+            },
+        )
+        project = config.load(self.root)
+        self.assertEqual(project.providers["images"], "openai-compatible")
+        self.assertEqual(
+            project.image_settings,
+            config.ImageSettings(
+                url="http://localhost:8080",
+                model="gpt-image-1",
+                key_env="IMAGES_API_KEY",
+                size="1024x1024",
+            ),
+        )
+
+    def test_openai_compatible_images_without_their_settings_stop_and_write_nothing(self) -> None:
+        done = self.reelforge(
+            "init",
+            "--language",
+            "en",
+            "--name",
+            "X",
+            "--images",
+            "openai-compatible",
+            "--images-url",
+            "http://localhost:8080",
+        )
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stderr,
+            "reelforge init: images is openai-compatible, whose settings (images_settings, or "
+            "the --images-<setting> flags) lack model (the image model of the server) and "
+            "key_env (the name of the variable with the key)\n",
+        )
+        self.assertEqual(files(self.root), {})
+
+    def test_the_to_do_names_the_voice_file_section_of_the_speech_provider(self) -> None:
+        cases = {
+            "default": ([], "elevenlabs"),
+            "chosen": (["--speech", "openai-compatible"], "openai-compatible"),
+        }
+        for case, (argv, section) in cases.items():
+            with self.subTest(case=case):
+                root = Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, root)
+                done = self.reelforge("init", "--language", "en", "--name", "X", *argv, cwd=root)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(
+                    f"- for the voice of the reels: {config.voice_file_section(section)} (for "
+                    "example brand/knowledge/speech-voice.toml; template: "
+                    "skills/voice/speech-voice.toml of the plugin)\n",
+                    done.stdout,
+                )
+                self.assertIn(
+                    "the brand pack voice file, the speech_voice key of [knowledge] in "
+                    f"brand.toml, needs the section [{section}] with ",
+                    done.stdout,
+                )
+
+    def test_the_provider_flags_name_the_kinds_by_their_glossary_terms(self) -> None:
+        done = self.reelforge("init", "--help")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        help_text = " ".join(done.stdout.split())
+        for term in ("Speech Provider", "Transcription Provider", "Image Provider", "Renderer"):
+            with self.subTest(term=term):
+                self.assertIn(f"the {term}", help_text)
+        for raw in ("the speech Provider", "the images Provider", "the renderer Provider"):
+            with self.subTest(raw=raw):
+                self.assertNotIn(raw, help_text)
+
+    def test_an_images_flag_drops_the_settings_of_the_file_choice(self) -> None:
+        answers = self.write_answers(
+            {
+                "language": "en",
+                "name": "X",
+                "providers": {"images": "openai-compatible"},
+                "images_settings": {
+                    "url": "http://localhost:1",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_API_KEY",
+                },
+            }
+        )
+        done = self.reelforge("init", "--answers", str(answers), "--images", "codex")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(written["providers"]["images"], "codex")
+        self.assertNotIn("images", written)
+        self.assertIsNone(config.load(self.root).image_settings)
+
+    def test_init_offers_agy_as_the_image_provider(self) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X", "--images", "agy")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(written["providers"]["images"], "agy")
+        self.assertNotIn("images", written)
+        self.assertEqual(config.load(self.root).image_providers, ("agy",))
+
+    def test_init_takes_one_image_provider_and_writes_nothing_with_a_list(self) -> None:
+        answers = self.write_answers(
+            {"language": "en", "name": "X", "providers": {"images": ["agy", "codex"]}}
+        )
+        done = self.reelforge("init", "--answers", str(answers))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stderr,
+            "reelforge init: providers.images takes one Image Provider here: add the others "
+            "later to providers.images of reelforge.toml, in order of preference\n",
+        )
+        self.assertEqual(files(self.root), {})
+
+    def test_an_empty_or_non_string_image_setting_stops_in_init(self) -> None:
+        cases = {
+            "empty": ("", "url", "the address of the server, without /v1"),
+            "number": (5, "model", "the image model of the server"),
+            "optional": (" ", "size", "the size of the images, like 1024x1024"),
+        }
+        for case, (value, key, what) in cases.items():
+            with self.subTest(case=case):
+                settings = {"url": "http://x", "model": "m", "key_env": "K"} | {key: value}
+                answers = self.write_answers(
+                    {
+                        "language": "en",
+                        "name": "X",
+                        "providers": {"images": "openai-compatible"},
+                        "images_settings": settings,
+                    }
+                )
+                done = self.reelforge("init", "--answers", str(answers))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(
+                    done.stderr,
+                    f"reelforge init: images_settings.{key} ({what}) is a non-empty string\n",
+                )
+                self.assertEqual(files(self.root), {})
+
+    def test_image_settings_for_a_provider_without_settings_stop_and_write_nothing(self) -> None:
+        done = self.reelforge(
+            "init", "--language", "en", "--name", "X", "--images-url", "http://localhost:8080"
+        )
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stderr,
+            "reelforge init: images_settings are the settings of openai-compatible, but images "
+            "is codex, which has none\n",
+        )
+        self.assertEqual(files(self.root), {})
+
+    def test_an_unknown_kind_or_name_stops_with_the_accepted_ones_and_writes_nothing(self) -> None:
+        cases = {
+            "kind in the file": (
+                ["--answers", str(self.write_answers({"providers": {"music": "suno"}}))],
+                "providers.music is not a kind of Provider: the kinds are speech, transcription, "
+                "images, renderer",
+            ),
+            "name in the file": (
+                ["--answers", str(self.write_answers({"providers": {"speech": "google"}}))],
+                "providers.speech is «google», but the engine knows only elevenlabs, "
+                "openai-compatible",
+            ),
+            "name in a flag": (
+                ["--renderer", "remotion"],
+                "providers.renderer is «remotion», but the engine knows only hyperframes",
+            ),
+        }
+        for case, (argv, reason) in cases.items():
+            with self.subTest(case=case):
+                done = self.reelforge("init", "--language", "en", "--name", "X", *argv)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(done.stderr, f"reelforge init: {reason}\n")
+                self.assertEqual(files(self.root), {})
+
+
 class ConfiguredTest(Project):
     def test_init_on_a_configured_project_prints_it_and_changes_no_file(self) -> None:
         self.assertEqual(self.init_example().returncode, 0)
@@ -238,7 +524,8 @@ class ConfiguredTest(Project):
 
 class InfoTest(Project):
     def test_info_json_is_the_resolved_project(self) -> None:
-        self.assertEqual(self.init_example().returncode, 0)
+        # The three formats, as init wrote them before the Page Type Presets.
+        self.assertEqual(self.init_example("--formats", "reel,carousel,image").returncode, 0)
         done = self.reelforge("info", "--json")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stderr, "")
@@ -261,11 +548,13 @@ class InfoTest(Project):
             found["states"]["drafts"], {"name": "drafts", "path": f"{root}/content/drafts"}
         )
         self.assertEqual(list(found["states"]), ["drafts", "approved", "published"])
+        # The page as before the Page Type Presets, plus the preset (PageTypeTest).
         self.assertEqual(
-            found["page"],
+            {key: value for key, value in found["page"].items() if key != "preset"},
             {"type": "educational", "language": "en", "formats": ["reel", "carousel", "image"]},
         )
-        self.assertEqual(found["post_types"]["explainer"]["model"], "spiegazione")
+        self.assertIn("preset", found["page"])
+        self.assertEqual(found["post_types"]["explainer"]["model"], "explainer")
         self.assertEqual(found["post_types"]["explainer"]["facts_command"][0], sys.executable)
         self.assertEqual(
             found["brand"],
@@ -282,6 +571,107 @@ class InfoTest(Project):
                 "voice": {"path": f"{root}/brand/voice.md", "exists": True},
                 "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
             },
+        )
+
+    def test_apart_from_the_preset_an_educational_project_gives_the_info_of_before(self) -> None:
+        # The project init wrote before the Page Type Presets: the three formats.
+        self.assertEqual(self.init_example("--formats", "reel,carousel,image").returncode, 0)
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        found = json.loads(done.stdout)
+        del found["page"]["preset"]
+        root = str(self.root)
+        # Every field of `info --json` before the Page Type Presets, with its value.
+        self.assertEqual(
+            found,
+            {
+                "info_version": 1,
+                "engine": metadata.version("instagram-reel-forge"),
+                "root": root,
+                "config": f"{root}/reelforge.toml",
+                "folders": {
+                    "content": f"{root}/content",
+                    "renders": f"{root}/out",
+                    "examples": f"{root}/examples",
+                    "brand": f"{root}/brand",
+                    "reference": None,
+                },
+                "states": {
+                    "drafts": {"name": "drafts", "path": f"{root}/content/drafts"},
+                    "approved": {"name": "approved", "path": f"{root}/content/approved"},
+                    "published": {"name": "published", "path": f"{root}/content/published"},
+                },
+                "page": {
+                    "type": "educational",
+                    "language": "en",
+                    "formats": ["reel", "carousel", "image"],
+                },
+                "post_types": {
+                    "explainer": {
+                        "model": "explainer",
+                        "facts_command": [
+                            sys.executable,
+                            str(EXAMPLES / "facts/from_file.py"),
+                            str(EXAMPLES / "facts/facts.json"),
+                        ],
+                    }
+                },
+                "providers": {
+                    "speech": "elevenlabs",
+                    "transcription": "openai-compatible",
+                    "images": "codex",
+                    "renderer": "hyperframes",
+                },
+                "image_providers": ["codex"],
+                "provider_settings": {},
+                "brand": {
+                    "name": "Plain Money",
+                    "file": f"{root}/brand/brand.toml",
+                    "voice": f"{root}/brand/voice.md",
+                    "presenter": False,
+                },
+                "knowledge": {
+                    "voice": {"path": f"{root}/brand/voice.md", "exists": True},
+                    "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
+                },
+            },
+        )
+
+    def test_info_shows_the_provider_of_each_kind(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            json.loads(done.stdout)["providers"],
+            {
+                "speech": "elevenlabs",
+                "transcription": "openai-compatible",
+                "images": "codex",
+                "renderer": "hyperframes",
+            },
+        )
+        settings = self.root / "reelforge.toml"
+        speech = 'speech = "elevenlabs"'
+        settings.write_text(settings.read_text().replace(speech, 'speech = "openai-compatible"'))
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["providers"]["speech"], "openai-compatible")
+        # The same, for people.
+        done = self.reelforge("info")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("provider speech: openai-compatible", done.stdout)
+        self.assertIn("provider renderer: hyperframes", done.stdout)
+        # A name the engine does not know stops the command with one line.
+        settings.write_text(
+            settings.read_text().replace('speech = "openai-compatible"', 'speech = "google"')
+        )
+        done = self.reelforge("info", "--json")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(done.stdout, "")
+        self.assertEqual(
+            done.stderr,
+            f"{settings}: providers.speech is «google», but the engine knows only elevenlabs, "
+            "openai-compatible\n",
         )
 
     def test_a_missing_knowledge_file_is_reported_and_info_still_answers(self) -> None:
@@ -317,6 +707,177 @@ class InfoTest(Project):
         self.assertIn("reelforge.toml is missing", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
         self.assertEqual(done.stdout, "")
+
+
+class PageTypeTest(Project):
+    """The Page Type Preset: the page type of reelforge.toml resolved into what it switches, seen
+    in `info --json` and used by init for its defaults."""
+
+    # The educational preset, as the spec of the page types gives it: today's behaviour.
+    EDUCATIONAL = {
+        "model": "explainer",
+        "post_type": "explainer",
+        "formats": ["reel", "carousel"],
+        "critiques": ["copywriter", "substance", "find-meme", "director", "reel-critic"],
+        "metric": "saves",
+    }
+    # The promotional preset, as the spec of the page types gives it.
+    PROMOTIONAL = {
+        "model": "promo",
+        "post_type": "promo",
+        "formats": ["reel", "carousel"],
+        "critiques": ["copywriter", "substance", "director", "reel-critic"],
+        "metric": "profile_visits",
+    }
+
+    def info(self) -> dict:
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_info_gives_the_educational_preset(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        preset = self.info()["page"]["preset"]
+        self.assertEqual({key: preset[key] for key in self.EDUCATIONAL}, self.EDUCATIONAL)
+        self.assertEqual(
+            list(preset),
+            ["description", "model", "post_type", "formats", "critiques", "copy_rules", "metric"],
+        )
+        self.assertTrue(preset["copy_rules"])
+        self.assertTrue(all(isinstance(rule, str) and rule for rule in preset["copy_rules"]))
+        self.assertTrue(preset["description"])
+        self.assertNotIn("\n", preset["description"])
+
+    def test_info_gives_the_promotional_preset(self) -> None:
+        self.assertEqual(self.init_example("--page-type", "promotional").returncode, 0)
+        page = self.info()["page"]
+        self.assertEqual(page["type"], "promotional")
+        preset = page["preset"]
+        self.assertEqual({key: preset[key] for key in self.PROMOTIONAL}, self.PROMOTIONAL)
+        self.assertTrue(any("CTA" in rule for rule in preset["copy_rules"]))
+        self.assertTrue(preset["description"])
+        self.assertNotIn("\n", preset["description"])
+        # init offers it with that description.
+        done = self.reelforge("init", "--help", cwd=self.write_answers({}).parent)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"promotional: {preset['description']}", " ".join(done.stdout.split()))
+
+    def test_init_writes_the_promotional_formats_and_post_type(self) -> None:
+        answers = {"language": "en", "name": "X", "page_type": "promotional"}
+        ways = {
+            "answers": ("--answers", str(self.write_answers(answers))),
+            "flag": ("--language", "en", "--name", "X", "--page-type", "promotional"),
+        }
+        for way, argv in ways.items():
+            with self.subTest(way=way):
+                for path in self.root.iterdir():
+                    shutil.rmtree(path) if path.is_dir() else path.unlink()
+                done = self.reelforge("init", *argv)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                written = tomllib.loads((self.root / "reelforge.toml").read_text())
+                self.assertEqual(written["page"]["type"], "promotional")
+                self.assertEqual(written["page"]["formats"], ["reel", "carousel"])
+                self.assertEqual(written["post_types"], {"promo": {"model": "promo"}})
+
+    def test_without_page_formats_the_preset_formats_apply(self) -> None:
+        self.assertEqual(self.init_example("--formats", "image").returncode, 0)
+        settings = self.root / "reelforge.toml"
+        self.assertEqual(self.info()["page"]["formats"], ["image"])
+        settings.write_text(settings.read_text().replace('formats = ["image"]\n', ""))
+        self.assertNotIn("formats", settings.read_text())
+        self.assertEqual(self.info()["page"]["formats"], ["reel", "carousel"])
+
+    def test_init_writes_the_formats_and_the_post_type_of_the_preset(self) -> None:
+        answers = {"language": "en", "name": "X", "page_type": "educational"}
+        ways = {
+            "answers": ("--answers", str(self.write_answers(answers))),
+            "flag": ("--language", "en", "--name", "X", "--page-type", "educational"),
+        }
+        for way, argv in ways.items():
+            with self.subTest(way=way):
+                for path in self.root.iterdir():
+                    shutil.rmtree(path) if path.is_dir() else path.unlink()
+                done = self.reelforge("init", *argv)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                written = tomllib.loads((self.root / "reelforge.toml").read_text())
+                self.assertEqual(written["page"]["type"], "educational")
+                self.assertEqual(written["page"]["formats"], ["reel", "carousel"])
+                self.assertEqual(written["post_types"], {"explainer": {"model": "explainer"}})
+
+    def test_init_writes_the_meme_formats_and_post_type_and_info_gives_the_meme_preset(
+        self,
+    ) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X", "--page-type", "meme")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(written["page"]["type"], "meme")
+        self.assertEqual(written["page"]["formats"], ["image", "reel"])
+        self.assertEqual(written["post_types"], {"meme": {"model": "meme"}})
+        # The meme preset, as the spec of the page types gives it: no substance, there are no
+        # facts; the hook is the punchline and the caption is short.
+        preset = self.info()["page"]["preset"]
+        self.assertEqual(
+            {key: preset[key] for key in self.EDUCATIONAL},
+            {
+                "model": "meme",
+                "post_type": "meme",
+                "formats": ["image", "reel"],
+                "critiques": ["copywriter", "find-meme", "director", "reel-critic"],
+                "metric": "shares",
+            },
+        )
+        rules = " ".join(preset["copy_rules"]).lower()
+        self.assertIn("punchline", rules)
+        self.assertIn("short", rules)
+        self.assertTrue(preset["description"])
+        self.assertNotIn("\n", preset["description"])
+
+    def test_an_unknown_page_type_stops_with_one_line_naming_the_accepted_ones(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        settings = self.root / "reelforge.toml"
+        settings.write_text(settings.read_text().replace('type = "educational"', 'type = "news"'))
+        done = self.reelforge("info", "--json")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(done.stdout, "")
+        self.assertEqual(
+            done.stderr,
+            f"{settings}: page.type is «news», but the engine can only make "
+            "educational, meme, news-recap, promotional\n",
+        )
+
+    def test_init_refuses_an_unknown_page_type_and_writes_nothing(self) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X", "--page-type", "news")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stderr,
+            "reelforge init: page_type is «news», but the engine makes "
+            "educational, meme, news-recap, promotional\n",
+        )
+        self.assertEqual(files(self.root), {})
+
+    def test_init_help_lists_the_page_types_with_their_description(self) -> None:
+        self.assertEqual(self.init_example().returncode, 0)
+        description = self.info()["page"]["preset"]["description"]
+        empty = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, empty)
+        done = self.reelforge("init", "--help", cwd=empty)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"educational: {description}", " ".join(done.stdout.split()))
+
+    def test_a_post_type_without_a_model_takes_the_model_of_the_preset(self) -> None:
+        done = self.reelforge(
+            "init", "--language", "en", "--name", "X", "--post-type", "company",
+            "--facts-command", "news=python3 news.py",
+        )  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(
+            written["post_types"],
+            {
+                "company": {"model": "explainer"},
+                "news": {"model": "explainer", "facts_command": "python3 news.py"},
+            },
+        )
 
 
 class KnowledgeTableTest(unittest.TestCase):
@@ -367,4 +928,6 @@ class ExampleSourceTest(unittest.TestCase):
     def test_an_unknown_post_stops_with_the_known_ones(self) -> None:
         done = self.run_source(str(EXAMPLES / "facts/facts.json"), "nothing")
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("no facts for «nothing» (it has: compound-interest)", done.stderr)
+        self.assertIn(
+            "no facts for «nothing» (it has: compound-interest, week-in-review)", done.stderr
+        )

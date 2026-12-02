@@ -2,6 +2,8 @@
 pack (brand.toml), and the cover art of the brand pack, if it has one. The render copies the
 presenter and the illustrations (render.prepare), the photo block the photos."""
 
+import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -58,10 +60,67 @@ def base(project: Path) -> None:
     )
     for font in pack.fonts:
         shutil.copy(font.file, fonts / font.file.name)
-    shutil.copytree(pack.sfx, project / "assets/sfx", dirs_exist_ok=True)
+    _effects(project, pack.sfx)
 
 
-def music(project: Path, cf: str, seconds: int) -> None:
+def _effects(project: Path, source: Path | None) -> None:
+    """Retire only unchanged engine copies; project clips and replacements are not ours."""
+    effects = project / "assets/sfx"
+    manifest = project / "assets/.reelforge-sfx.json"
+    if any(path.is_symlink() for path in (effects.parent, effects, manifest)):
+        raise brand.BrandError(f"{effects}: effect staging paths must not be symlinks")
+
+    def safe(name: str) -> Path | None:
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            return None
+        target = effects / path
+        if any((effects / part).is_symlink() for part in (path, *path.parents)):
+            return None
+        return target
+
+    def digest(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    owned = json.loads(manifest.read_text()) if manifest.exists() else {}
+    for name, fingerprint in owned.items():
+        target = safe(name)
+        if (
+            fingerprint is not None
+            and target
+            and target.is_file()
+            and digest(target) == fingerprint
+        ):
+            target.unlink()
+    owned_dirs = (name for name, fingerprint in owned.items() if fingerprint is None)
+    for name in sorted(owned_dirs, key=lambda name: len(Path(name).parts), reverse=True):
+        target = safe(name)
+        if target and target.is_dir() and not any(target.iterdir()):
+            target.rmdir()
+    staged: dict[str, str | None] = {}
+    for original in sorted(source.rglob("*")) if source else ():
+        name = original.relative_to(source).as_posix()
+        target = safe(name)
+        if original.is_file() and target and not target.exists():
+            effects.mkdir(exist_ok=True)
+            for parent in reversed(Path(name).parents[:-1]):
+                directory = effects / parent
+                if not directory.exists():
+                    directory.mkdir()
+                    # A null fingerprint records a directory created by staging.
+                    staged[parent.as_posix()] = None
+            shutil.copy(original, target)
+            staged[name] = digest(target)
+    if staged:
+        manifest.write_text(json.dumps(staged) + "\n")
+    else:
+        manifest.unlink(missing_ok=True)
+    # rmdir never removes project clips, symlinks or nonempty directories.
+    if effects.is_dir() and not any(effects.iterdir()):
+        effects.rmdir()
+
+
+def music(project: Path, cf: str, seconds: int) -> str | None:
     """The track of the reel, rotating among the brand pack tracks at least as long as the reel:
     always the same one for a post. Without music in the brand pack, the reel stays silent."""
     folder = brand.current().music
@@ -70,24 +129,11 @@ def music(project: Path, cf: str, seconds: int) -> None:
     target = project / "assets/music.mp3"
     if tracks:
         shutil.copy(tracks[zlib.crc32(cf.encode()) % len(tracks)], target)
-        return
-    print(f"{cf}: no track in {folder or 'brand.toml'}, the reel stays silent", file=sys.stderr)
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-loglevel",
-            "error",
-            "-y",
-            "-f",
-            "lavfi",
-            "-i",
-            "anullsrc=r=44100:cl=stereo",
-            "-t",
-            str(seconds),
-            str(target),
-        ],
-        check=True,
-    )
+        return "assets/music.mp3"
+    if found:
+        print(f"{cf}: no track in {folder}, the reel stays silent", file=sys.stderr)
+    target.unlink(missing_ok=True)
+    return None
 
 
 def track_seconds(track: Path) -> float:

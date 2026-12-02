@@ -5,13 +5,17 @@ and page stay aligned. If the file or a field is missing the engine stops with `
 
     [identity]
     name = "Forgia"                      # the name in the brand slot of every block
-    mark = "brand/mark.svg"              # the logo, an SVG with its viewBox
+    mark = "brand/mark.svg"              # optional: the logo, an SVG with its viewBox; without,
+                                         # the brand slot shows the name only
 
     [style]
     tokens = "brand/tokens.css"          # the CSS variables of colours and texts
-    sfx = "brand/audio/sfx"              # optional: the effects the blocks play
-                                         # (without, the engine ones, reelforge/assets/audio/sfx)
-    music = "brand/audio/music"          # optional: the tracks of the reel
+    sfx = "brand/audio/sfx"              # optional: project effects, no engine fallback
+    music = "brand/audio/music"          # optional: project MP3 tracks of the reel
+
+    [style.sfx_roles]                    # optional, filenames relative to style.sfx
+    sticker = "my-chime.wav"             # built-in roles: sticker, name, pose, cut
+    cut = "my-transition.wav"            # absent roles produce no sound
 
     [style.fonts.display]                # the titles; [style.fonts.body] for the text
     family = "Mona Sans Variable"
@@ -28,6 +32,10 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     [presenter.roles]                    # the pose a block asks for by role
     greet = "hello"
     celebrate = "cheer"
+
+    [presenter.talking]                  # optional: the talking poses of each outfit, each
+    base = ["explain", "point"]          # with its mouth-fit-<pose>.json (`reelforge mouths`;
+                                         # `reelforge eyelids` adds the eyelids: she blinks)
 
     [blocks]                             # optional: the brand pack blocks
     folder = "brand/blocks"              # one folder per block, like reelforge/blocks/
@@ -49,6 +57,16 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     lessons = "content/lessons.md"       # a key, a file or folder relative to the project root
     swipe = "content/swipe.md"           # (KNOWLEDGE lists the known keys; others are allowed)
 
+    [preset]                             # optional: the Page Type Preset fields to override
+    model = "card"                       # a field of page_types.OVERRIDABLE; a list replaces the
+    critiques = ["copywriter", "director"]  # whole engine list
+
+The `[preset]` table tunes the Page Type Preset of `[page] type` to the account: each field it
+sets replaces the engine one, and the others keep the engine value. It is read with
+reelforge.toml (config.py), so `reelforge info --json` gives the merged preset as `page.preset`;
+a field it cannot override (the description and the post type, read only by init), or a value of
+the wrong kind, stops every command with one line naming it.
+
 The `[knowledge]` table is the calibration of the skills of the plugin: what belongs to the
 project (the lessons from its numbers, the hooks to try, the niche, the voice of the presenter)
 lives in project files, and a skill finds them through `reelforge info --json`, never at a
@@ -64,7 +82,9 @@ shape, and cover.css, its measures): without it, the covers have no art.
 
 import html
 import importlib
+import json
 import re
+import sys
 import textwrap
 import tomllib
 from collections.abc import Callable, Mapping
@@ -76,12 +96,8 @@ from types import MappingProxyType
 from . import config
 from .config import ConfigError
 from .facts import CORE, FIELD_TYPES
-from .paths import ASSETS
 
-# The sound effects of the engine, for a brand pack that does not declare its own (`style.sfx`).
-ENGINE_SFX = ASSETS / "audio/sfx"
-
-FILE = "brand.toml"
+FILE = config.BRAND_FILE
 # The two fonts of the models: the titles (`.display`) and the text.
 FONT_ROLES = ("display", "body")
 # The known keys of [knowledge], with what the skills expect in the file. Others are allowed: a
@@ -100,7 +116,7 @@ KNOWLEDGE = {
     "images": "the project's rules for images: where they may appear, how they are saved",
     "meme_library": "the folder of the approved memes (defaults to image_library)",
     "presenter_guide": "the presenter's outfits, poses and expressions, and when to use each",
-    "presenter_prompts": "the prompts of the presenter's outfit and expression sheets",
+    "presenter_prompts": "prompts of the presenter's outfit, expression, mouth and eyelid sheets",
     "reel_taste": "the page's decisions on how its reels look: presenter, camera, cuts",
     "reel_calibration": "reference reels already judged, with why they pass or must be redone",
     "direction_decisions": "the direction proposals the user accepted or rejected, and why",
@@ -113,6 +129,21 @@ KNOWLEDGE = {
 KNOWLEDGE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 # The mark of an SVG: its viewBox and what it has inside.
 SVG = re.compile(r"<svg\b[^>]*?\bviewBox=\"([^\"]+)\"[^>]*>(.*)</svg>", re.DOTALL)
+# An <svg> that only shows the logo: its `<use href="#mark">`, with at most a <title> or <desc>;
+# alone on its line, the whole line goes.
+_ASIDE = r"(?:\s|<title\b[^>]*>[^<]*</title>|<desc\b[^>]*>[^<]*</desc>)*"
+_LOGO_SVG = rf"<svg\b[^>]*>{_ASIDE}<use\b[^>]*\bhref=\"#mark\"[^>]*(?:/>|>\s*</use>){_ASIDE}</svg>"
+LOGO_SVG = re.compile(rf"^[ \t]*{_LOGO_SVG}[ \t]*\n|{_LOGO_SVG}", re.M)
+# The hidden <svg> of a page that holds <symbol id="mark"> (the `<!-- brand symbol -->` the engine
+# fills), with the comment above it.
+SYMBOL_SVG = re.compile(
+    r"^[ \t]*(?:<!--[^\n]*-->\n[ \t]*)?<svg\b[^>]*>\n[ \t]*<!-- brand symbol -->\n[ \t]*</svg>\n",
+    re.M,
+)
+
+
+# The fit file of a talking pose in its outfit folder, written by `reelforge mouths`.
+MOUTH_FIT = "mouth-fit-{pose}.json"
 
 
 class BrandError(ConfigError):
@@ -148,20 +179,27 @@ class Presenter:
     poses: tuple[str, ...]
     expression_sheets: tuple[tuple[str, ...], ...]
     roles: Mapping[str, str]
+    # The talking poses of each outfit ([presenter.talking]): those with mouths to lip sync.
+    talking: Mapping[str, tuple[str, ...]] = MappingProxyType({})
 
     @property
     def expressions(self) -> tuple[str, ...]:
         return tuple(name for sheet in self.expression_sheets for name in sheet)
+
+    def fit_file(self, outfit: str, pose: str) -> Path:
+        """The fit file of a talking pose: where its mouth patches go on the pose."""
+        return self.folder / outfit / MOUTH_FIT.format(pose=pose)
 
 
 @dataclass(frozen=True)
 class Brand:
     folder: Path
     name: str
-    mark: Path
+    # The logo, an SVG with its viewBox; without, the brand slot shows the name only.
+    mark: Path | None
     tokens: Path
     fonts: tuple[Font, ...]
-    sfx: Path
+    sfx: Path | None
     music: Path | None = None
     presenter: Presenter | None = None
     # The blocks and the models of the brand pack: their folders, the model of a post that
@@ -178,19 +216,33 @@ class Brand:
     facts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     # The project files the skills read ([knowledge]), by key, resolved from the project root.
     knowledge: Mapping[str, Path] = field(default_factory=lambda: MappingProxyType({}))
+    sfx_roles: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
     @property
     def header(self) -> str:
-        """The brand slot of a block: the logo and the name."""
-        return (
+        """The brand slot of a block: the logo, if the brand pack has one, and the name."""
+        return self.unmarked(
             '<div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg>'
             f'<span class="display">{html.escape(self.name, quote=False)}</span></div>'
         )
 
+    def unmarked(self, source: str) -> str:
+        """A block or a page as it is, or, without a mark, without what shows the logo: every
+        <svg> that only uses #mark and the hidden <svg> that would hold its symbol."""
+        if self.mark is not None:
+            return source
+        return SYMBOL_SVG.sub("", LOGO_SVG.sub("", source), count=1)
+
     @property
     def symbol(self) -> str:
-        """The logo as <symbol id="mark">, drawn once per page and used by the blocks."""
-        found = SVG.search(self.mark.read_text())
+        """The logo as <symbol id="mark">, drawn once per page and used by the blocks; nothing
+        without a mark."""
+        if self.mark is None:
+            return ""
+        try:
+            found = SVG.search(self.mark.read_text())
+        except OSError as error:
+            raise BrandError(f"{self.mark}: cannot be read ({error.strerror or error})") from error
         if not found:
             raise BrandError(f"{self.mark}: the mark is an SVG with its viewBox")
         inner = textwrap.dedent(found[2].strip("\n")).strip()
@@ -219,7 +271,7 @@ def load(folder: Path, root: Path) -> Brand:
         data = tomllib.loads(file.read_text())
     except FileNotFoundError as error:
         raise BrandError(
-            f"{file} is missing: the brand pack gives name, mark, tokens and fonts"
+            f"{file} is missing: the brand pack gives name, tokens and fonts, and optionally a mark"
         ) from error
     except OSError as error:
         raise BrandError(f"{file}: cannot be read ({error.strerror or error})") from error
@@ -251,7 +303,7 @@ def load(folder: Path, root: Path) -> Brand:
             return None
         return path((name,), "folder", f"the folder of the {name} of the brand pack")
 
-    def optional_folder(where: tuple[str, ...], key: str) -> Path | None:
+    def optional_path(where: tuple[str, ...], key: str) -> Path | None:
         found = optional(where, key)
         return root / found if found else None
 
@@ -265,20 +317,29 @@ def load(folder: Path, root: Path) -> Brand:
         )
         for role in FONT_ROLES
     )
+    if optional(("style",), "sfx") and "sfx_roles" not in (table("style") or {}):
+        print(
+            f"{file}: built-in effects are omitted until explicit [style.sfx_roles] entries "
+            "map roles to your files; add an empty [style.sfx_roles] table to opt out",
+            file=sys.stderr,
+        )
     return Brand(
         folder=folder,
         name=text(("identity",), "name", "the brand name"),
-        mark=path(("identity",), "mark", "the logo, an SVG"),
+        mark=optional_path(("identity",), "mark"),
         tokens=path(("style",), "tokens", "the file of the CSS tokens"),
         fonts=fonts,
-        sfx=optional_folder(("style",), "sfx") or ENGINE_SFX,
-        music=optional_folder(("style",), "music"),
+        sfx=optional_path(("style",), "sfx"),
+        music=optional_path(("style",), "music"),
+        sfx_roles=_sfx_roles(
+            file, (table("style") or {}).get("sfx_roles", {}), optional_path(("style",), "sfx")
+        ),
         presenter=_presenter(file, table("presenter"), root),
         blocks=folder_of("blocks"),
         models=folder_of("models"),
         default_model=optional(("models",), "default"),
         closing=optional(("models",), "closing"),
-        examples=optional_folder(("models",), "examples"),
+        examples=optional_path(("models",), "examples"),
         art=_art(file, optional(("cover",), "art")),
         facts=_facts(file, table("facts") or {}),
         knowledge=_knowledge(file, data.get("knowledge", {}), root),
@@ -305,6 +366,18 @@ def _knowledge(file: Path, data: object, root: Path) -> Mapping[str, Path]:
     return MappingProxyType(found)
 
 
+def import_failure(name: str, error: ImportError) -> str:
+    """The message for the brand pack module `name` that `error` kept from importing, for the error
+    of the key that names it ([cover] art, [texts] rules): the original error, the folders searched
+    (sys.path, the python_path ones first; its empty entry is the current folder) and where a
+    module of the project goes."""
+    searched = ", ".join(folder or "the current folder" for folder in sys.path)
+    return (
+        f"«{name}», a module that cannot be imported ({error}); folders searched: {searched}; a "
+        "module of the project goes in a folder listed in python_path of reelforge.toml"
+    )
+
+
 def _art(file: Path, name: str | None) -> Callable | None:
     """The `art` function of the [cover] module, if the brand pack has one."""
     if name is None:
@@ -312,9 +385,7 @@ def _art(file: Path, name: str | None) -> Callable | None:
     try:
         module = importlib.import_module(name)
     except ImportError as error:
-        raise BrandError(f"{file}: cover.art is «{name}», a module that cannot be imported") from (
-            error
-        )
+        raise BrandError(f"{file}: cover.art is {import_failure(name, error)}") from error
     if not callable(getattr(module, "art", None)):
         raise BrandError(f"{file}: cover.art is «{name}», a module without art()")
     return module.art
@@ -362,13 +433,47 @@ def _presenter(file: Path, data: dict | None, root: Path) -> Presenter | None:
             raise BrandError(
                 f"{file}: presenter.roles.{role} is «{pose}», which is not among presenter.poses"
             )
-    return Presenter(
+    talking = data.get("talking", {})
+    if not isinstance(talking, dict):
+        raise BrandError(f"{file}: presenter.talking is a table outfit = [pose, …]")
+    found = Presenter(
         folder=root / data["folder"],
         base_outfit=data["base_outfit"],
         poses=poses,
         expression_sheets=expression_sheets,
         roles=MappingProxyType(dict(roles)),
+        talking=MappingProxyType(
+            {outfit: names(f"talking.{outfit}", value) for outfit, value in talking.items()}
+        ),
     )
+    for outfit, chosen in found.talking.items():
+        for pose in chosen:
+            if pose not in poses:
+                raise BrandError(
+                    f"{file}: presenter.talking.{outfit} is «{pose}», which is not among "
+                    "presenter.poses"
+                )
+            fit = found.fit_file(outfit, pose)
+            if not fit.is_file():
+                raise BrandError(
+                    f"{file}: presenter.talking.{outfit}: «{pose}» has no fit file "
+                    f"{fit} (cut its mouths with `reelforge mouths`)"
+                )
+            if not _has_mouths(fit):  # `reelforge eyelids` alone writes a fit without them
+                raise BrandError(
+                    f"{file}: presenter.talking.{outfit}: «{pose}» has no mouths in {fit} "
+                    "(cut them with `reelforge mouths`)"
+                )
+    return found
+
+
+def _has_mouths(fit: Path) -> bool:
+    """Whether the fit file of a talking pose has its mouth patches (a non-empty `mouths`)."""
+    try:
+        mouths = json.loads(fit.read_text()).get("mouths")
+    except OSError, ValueError, AttributeError:
+        return False
+    return isinstance(mouths, dict) and bool(mouths)
 
 
 @cache
@@ -376,3 +481,24 @@ def current() -> Brand:
     """The brand pack of the project of the current folder, read once per process."""
     project = config.project()
     return load(project.brand, project.root)
+
+
+def _sfx_roles(file: Path, data: object, folder: Path | None) -> Mapping[str, str]:
+    """Optional effect roles name project files relative to style.sfx, never engine assets."""
+    if not isinstance(data, dict):
+        raise BrandError(f"{file}: style.sfx_roles must be a table of role = file")
+    found = {}
+    for role, value in data.items():
+        if not isinstance(value, str) or not value.strip():
+            raise BrandError(f"{file}: style.sfx_roles.{role} must name a file in style.sfx")
+        path = Path(value)
+        if (
+            folder is None
+            or path.is_absolute()
+            or not (folder / path).resolve().is_relative_to(folder.resolve())
+        ):
+            raise BrandError(f"{file}: style.sfx_roles.{role} must name a file in style.sfx")
+        if not (folder / path).is_file():
+            raise BrandError(f"{file}: style.sfx_roles.{role}: missing file {folder / path}")
+        found[role] = path.as_posix()
+    return MappingProxyType(found)

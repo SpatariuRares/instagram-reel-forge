@@ -1,9 +1,11 @@
-"""The reference of the HyperFrames projects of the examples: one example post per model (the
+"""The reference of the Renderer projects of the examples: one example post per model (the
 engine ones in reelforge/examples/, the brand pack ones in `[models].examples`), with all the
 blocks, composed in its formats, without MP4, and a versioned copy in the `folders.reference`
-folder of reelforge.toml to compare them with. It protects the assembly: a block, a format or a
-model that changes the HTML, the CSS or the copied assets makes the reference test fail with the
-diff; if the change is intended, `reelforge reference` rewrites the copy."""
+folder of reelforge.toml to compare them with. The projects are the Renderer's, so the folder
+names it (tests/riferimento/hyperframes/ in the test project). It protects the assembly: a
+block, a format or a model that changes the HTML, the CSS or the copied assets makes the
+reference test fail with the diff; if the change is intended, `reelforge reference` rewrites the
+copy."""
 
 import difflib
 import hashlib
@@ -85,7 +87,7 @@ def write(target: Path | None = None) -> Path:
 
 
 def generate(out: Path) -> Path:
-    """The projects of the example posts in out/<model>/<format>/, like `reelforge sync`, but
+    """The projects of the example posts in the configured formats, like `reelforge sync`, but
     with stand-in fonts and without the music (it depends on tracks downloaded by hand and on
     ffmpeg; the length of the reel stays in index.html)."""
     with stand_ins(out / ".font"), redirect_stdout(io.StringIO()):

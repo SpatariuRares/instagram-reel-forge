@@ -1,24 +1,35 @@
-"""The presenter's voice for a reel: ElevenLabs with the voice of the brand pack (the file of
-`[knowledge].speech_voice`, speech_settings.py), checked with Whisper. Run it from the project,
-with a Python of at least 3.11 (`uv run --no-project --python '>=3.11' python voice.py …`).
+"""The presenter's voice for a reel: the project's Speech Provider (`providers.speech` of
+reelforge.toml) with the voice of the brand pack (the file of `[knowledge].speech_voice`,
+speech_settings.py), checked with the project's Transcription Provider (`providers.transcription`).
+Run it from the project, with a Python of at least 3.11
+(`uv run --no-project --python '>=3.11' python voice.py …`).
 
 voice.py lines <script.json> <folder>        one block per line of the script, with its pause
-                                             after; every block is transcribed by Whisper and made
-                                             again with another seed if it does not match; writes
-                                             line-N.wav, voice.wav, voice.mp3 and timings.json;
-                                             run again, it skips the blocks with a line-N.wav
+                                             after; every block is transcribed by the Transcription
+                                             Provider and made again with another seed if it does
+                                             not match; writes line-N.wav, voice.wav, voice.mp3
+                                             and timings.json; run again, it skips the blocks
+                                             with a line-N.wav
 voice.py take <folder> "<text>" [seeds…]     variants of one sentence in <folder>/takes/, with
-                                             what Whisper hears
+                                             what the Transcription Provider hears
 voice.py pick <folder> <n> <take.mp3>        block n becomes that take; voice.wav and timings.json
                                              are assembled again
 voice.py phrases <folder> [offset]           the spans of speech (silencedetect), to align the video
-voice.py disclosure <caption.txt>            the caption says the voice is AI (ai_disclosure)
-voice.py show                                the voice of the project, without the keys
+voice.py disclosure <caption.txt>            the caption says the voice is AI (ai_disclosure);
+                                             without ai_disclosure, nothing to check
+voice.py show                                the voice of the project, its Speech Provider and its
+                                             Transcription Provider with their settings, without
+                                             the keys
+voice.py guide                               the Script Guide in use, its path and its content: how
+                                             to write the script for the provider and its model
 
 script.json: {"tags": [...], "pauses": [...]}. `tags` is the script with the intention of every
-sentence ([excited], [short pause]…) and goes to the model as it is; Whisper is compared with the
-text without tags. The file names are those of `[files]` in the settings (speech_settings.NAMES)."""
+sentence ([excited], [short pause]…); it goes to the model as it is when the Script Guide says the
+model performs the tags (`tags: performed`), without them otherwise. What the Transcription
+Provider hears is compared with the text without tags. The file names are those of `[files]` in
+the settings (speech_settings.NAMES)."""
 
+import dataclasses
 import difflib
 import json
 import re
@@ -31,13 +42,6 @@ import speech_providers as providers
 import speech_settings as settings
 from speech_settings import Voice
 
-TAG = re.compile(r"\[[^\]]*\]")
-
-
-def spoken(text: str) -> str:
-    """The text that is said, without the tags in brackets: what Whisper must hear."""
-    return " ".join(TAG.sub(" ", text).split())
-
 
 def words(text: str, same: dict[str, str] | None = None) -> list[str]:
     """The words of a text, lowercase and without accents, with the spellings of `same` made one."""
@@ -49,9 +53,10 @@ def words(text: str, same: dict[str, str] | None = None) -> list[str]:
 
 
 def score(voice: Voice, got: str, text: str) -> float:
-    """How much of the said text Whisper heard, from 0 to 1."""
+    """How much of the said text the Transcription Provider heard, from 0 to 1."""
     same = voice.check.same
-    return difflib.SequenceMatcher(None, words(got, same), words(spoken(text), same)).ratio()
+    said = words(providers.spoken(text), same)
+    return difflib.SequenceMatcher(None, words(got, same), said).ratio()
 
 
 def ffmpeg(*args: str) -> None:
@@ -63,14 +68,14 @@ def speak(voice: Voice, text: str, out: Path, seed: int) -> None:
 
 
 def heard(voice: Voice, path: Path) -> str | None:
-    """Whisper hears better with half a second of silence at the edges. None if it does not
-    answer."""
+    """What the Transcription Provider hears in a take, padded with half a second of silence at
+    the edges, where it hears better. None if it does not answer or the check is skipped."""
     padded = path.with_name(path.stem + "-pad.wav")
     ffmpeg("-i", str(path), "-af", "adelay=500:all=1,apad=pad_dur=0.5", str(padded))
     try:
         return providers.transcribe(voice, padded)
     except providers.Unavailable as e:
-        print(f"Whisper unavailable ({e}): no check")
+        print(f"Transcription Provider unavailable ({e}): no check")
         return None
     finally:
         padded.unlink(missing_ok=True)
@@ -113,9 +118,8 @@ def assemble(voice: Voice, folder: Path, script: dict) -> None:
         # absolute path: the ffmpeg concat reads relative ones from the list
         part = (folder / f"{names['line']}-{n}.wav").resolve()
         talk = seconds(part) - pause
-        times.append(
-            {"n": n, "text": spoken(text), "start": round(at, 3), "end": round(at + talk, 3)}
-        )
+        said = providers.spoken(text)
+        times.append({"n": n, "text": said, "start": round(at, 3), "end": round(at + talk, 3)})
         parts.append(part)
         at += talk + pause
     listing = folder / "lines.txt"
@@ -127,8 +131,25 @@ def assemble(voice: Voice, folder: Path, script: dict) -> None:
     )  # fmt: skip
     ffmpeg("-i", str(wav), "-c:a", "libmp3lame", "-q:a", "2", str(mp3))
     listing.unlink()
+    timed(times, providers.timed_words(voice, wav))
     (folder / names["timings"]).write_text(json.dumps(times, ensure_ascii=False, indent=1))
     print(f"{wav.name} {round(at, 2)} s, {names['timings']}")
+
+
+def timed(times: list[dict], words: list[dict] | None) -> None:
+    """The optional word timings of the blocks: each word the Transcription Provider timed in
+    voice.wav goes to the block it starts in (`words`, [{"word", "start", "end"}], in seconds of
+    voice.wav, for the pose changes of the presenter). Without them the blocks stay as they
+    are."""
+    if not words:
+        return
+    for block, after in zip(times, [*(t["start"] for t in times[1:]), None], strict=True):
+        block["words"] = [
+            word
+            for word in words
+            if (block is times[0] or word["start"] >= block["start"])
+            and (after is None or word["start"] < after)
+        ]
 
 
 def lines(voice: Voice, script_path: str, folder: str) -> None:
@@ -147,8 +168,9 @@ def lines(voice: Voice, script_path: str, folder: str) -> None:
             speak(voice, text, raw, seed)
             got = heard(voice, raw)
             if got is None:
-                # Without Whisper another seed cannot be judged: keep the best one already
-                # checked, or this one if it is the first. Paid audio is never lost.
+                # Without the Transcription Provider another seed cannot be judged: keep the
+                # best one already checked, or this one if it is the first. Paid audio is never
+                # lost.
                 best = best or raw
                 break
             ratio = score(voice, got, text)
@@ -195,27 +217,50 @@ def phrases(voice: Voice, folder: str, offset: str = "0") -> None:
 
 
 def disclosure(voice: Voice, caption: str) -> None:
-    """Exit 1 if the caption does not say that the voice is AI."""
+    """Exit 1 if the caption does not say that the voice is AI. Without an `ai_disclosure` in the
+    settings there is nothing to check: it says so and exits 0."""
+    if voice.ai_disclosure is None:
+        print(f"{caption}: no ai_disclosure in the voice settings, no disclosure to check")
+        return
     if voice.ai_disclosure not in Path(caption).read_text():
         raise SystemExit(f"{caption}: the caption must say «{voice.ai_disclosure}» (ai_disclosure)")
     print(f"{caption}: says the voice is AI")
 
 
+def _shown(adapter: providers.Adapter) -> str:
+    """The settings of an adapter on one line, with only the name of the variable of its key."""
+    found = dataclasses.asdict(adapter)
+    key = found.pop("key_env")
+    return ", ".join(f"{k} = {v}" for k, v in found.items()) + (
+        f", key ${key}" if key else ", no key"
+    )
+
+
 def show(voice: Voice) -> None:
     """The voice of the project: the settings, never the keys (only their variable names)."""
-    print(f"voice: {voice.name} ({voice.voice_id}), {voice.model}, language {voice.language}")
+    print(f"voice: {voice.name}, language {voice.language}")
+    print(f"provider: {voice.provider}, {_shown(voice.speech)}")
     print(f"settings: {voice.file}")
-    print(f"synthetic, captions say: {voice.ai_disclosure}")
-    print(f"key: ${voice.key_env}")
+    if voice.synthetic is not None:
+        print(f"synthetic: {str(voice.synthetic).lower()}")
+    if voice.ai_disclosure is not None:
+        print(f"captions say: {voice.ai_disclosure}")
     print(f"seeds {list(voice.seeds)}, pass at {voice.pass_ratio}")
     check = voice.check
     print(
-        f"check: Whisper {check.model} at {check.url}"
-        + (f", key ${check.key_env}" if check.key_env else "")
-        if check.url
-        else "check: no check.url, Whisper is skipped"
+        f"transcription: {check.provider}, {_shown(check.transcription)}"
+        if check.transcription.url
+        else f"transcription: {check.provider}, no url in [check.{check.provider}]: "
+        "the check is skipped"
     )
     print("files: " + ", ".join(f"{k} = {v}" for k, v in voice.names.items()))
+
+
+def guide(voice: Voice) -> None:
+    """The Script Guide in use: the shipped one of the provider and its model, or the brand
+    pack's own (`script_guide`)."""
+    print(f"guide: {voice.guide.path}")
+    print(voice.guide.path.read_text(), end="")
 
 
 COMMANDS = {
@@ -225,6 +270,7 @@ COMMANDS = {
     "phrases": phrases,
     "disclosure": disclosure,
     "show": show,
+    "guide": guide,
 }
 
 

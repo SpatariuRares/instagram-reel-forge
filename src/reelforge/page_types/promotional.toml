@@ -1,0 +1,11 @@
+# The promotional page: one offer per post, held up by a proof and closed by a call to action.
+description = "One offer per post: the hook opens on it, a checked proof holds it up, a call to action closes it."
+model = "promo"
+post_type = "promo"
+formats = ["reel", "carousel"]
+critiques = ["copywriter", "substance", "director", "reel-critic"]
+copy_rules = [
+    "The caption has a CTA: it asks for one action (visit the profile, open the link, write).",
+    "The proof is a claim the post can hold up: its figures and sources are in facts.json.",
+]
+metric = "profile_visits"

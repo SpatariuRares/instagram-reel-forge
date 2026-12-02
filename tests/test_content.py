@@ -54,7 +54,7 @@ class FirstSceneTest(unittest.TestCase):
             ({}, 3),
             ({"format": "explainer", "hook": hook}, 3),
             # An explainer that opens with an image: its scene.
-            ({"format": "explainer", "slides": [{"kind": "immagine", "image": "m.png"}]}, 4),
+            ({"format": "explainer", "slides": [{"kind": "image", "image": "m.png"}]}, 4),
             ({"format": "explainer", "slides": [{"pose": "spiega"}]}, 3),
             # A card opens with the cover, however long or short the hook is.
             ({"hook": hook}, 3),

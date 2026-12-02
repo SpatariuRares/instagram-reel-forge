@@ -1,7 +1,7 @@
 """`reelforge info`: the resolved project, for people and for the skills of the plugin. A skill
 calls `reelforge info --json` instead of guessing paths: the configuration root, the folders
-and the states, the page, the post types, the brand pack and the project files of its
-`[knowledge]` table, all as absolute paths.
+and the states, the page, the post types, the Provider of each kind of work, the brand pack and
+the project files of its `[knowledge]` table, all paths absolute.
 
     {
       "info_version": 1,
@@ -11,12 +11,30 @@ and the states, the page, the post types, the brand pack and the project files o
       "folders": {"content": "/abs/…", "renders": "/abs/…", "examples": "/abs/…",
                   "brand": "/abs/…", "reference": null},
       "states": {"drafts": {"name": "drafts", "path": "/abs/content/drafts"}, …},
-      "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel"]},
-      "post_types": {"explainer": {"model": "spiegazione", "facts_command": null}},
+      "page": {"type": "educational", "language": "en", "formats": ["reel", "carousel"],
+               "preset": {"description": "…", "model": "explainer", "post_type": "explainer",
+                          "formats": ["reel", "carousel"], "critiques": ["copywriter", …],
+                          "copy_rules": ["…"], "metric": "saves"}},
+      "post_types": {"explainer": {"model": "explainer", "facts_command": null}},
+      "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
+                    "images": "codex", "renderer": "hyperframes"},
+      "image_providers": ["codex"],
+      "provider_settings": {},
       "brand": {"name": "…", "file": "/abs/brand/brand.toml", "voice": "/abs/brand/voice.md",
                 "presenter": false},
       "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …}
     }
+
+`image_providers` lists the declared Image Providers in order of preference: `providers.images`
+is the first, the default; an image command can pick another of the list for one run.
+
+`provider_settings` has the settings of the Providers that have some, by kind: with
+`images = "openai-compatible"`, `{"images": {"url": …, "model": …, "key_env": …, "size": …}}`. A
+declared Image Provider other than the default has its settings under its section,
+`"images.openai-compatible"`. It names the variable with the key, never the key.
+
+`page.preset` is the Page Type Preset of the page type, resolved when the configuration loads
+(reelforge/page_types/): the skills read what to run from it, never from a fixed list.
 
 `info_version` changes only when a field changes meaning or goes away; new fields may be added.
 A declared knowledge file that does not exist is `"exists": false` in the JSON and one line on
@@ -26,11 +44,12 @@ broken configuration or brand pack stops the command with one line, like the oth
 
 import json
 import sys
+from dataclasses import asdict, fields
 from importlib import metadata
 from pathlib import Path
 
 from . import brand, brand_texts
-from .config import FILE, ConfigError, project
+from .config import FILE, IMAGE_SETTINGS, Config, ConfigError, project
 
 INFO_VERSION = 1
 
@@ -70,6 +89,7 @@ def describe() -> dict:
             "type": config.page_type,
             "language": config.language,
             "formats": list(config.formats),
+            "preset": asdict(config.preset),
         },
         "post_types": {
             name: {
@@ -78,6 +98,9 @@ def describe() -> dict:
             }
             for name, declared in config.post_types.items()
         },
+        "providers": dict(config.providers),
+        "image_providers": list(config.image_providers),
+        "provider_settings": _image_settings(config),
         "brand": {
             "name": pack.name,
             "file": str(pack.folder / brand.FILE),
@@ -112,11 +135,42 @@ def text(found: dict) -> str:
             f"{' '.join(declared['facts_command']) if declared['facts_command'] else 'nothing'}"
             for name, declared in found["post_types"].items()
         ),
+        *(f"provider {kind}: {name}" for kind, name in found["providers"].items()),
+        *(
+            [f"image providers: {', '.join(found['image_providers'])}"]
+            if len(found["image_providers"]) > 1
+            else []
+        ),
+        *(
+            f"provider {kind} settings: "
+            f"{_settings(kind.partition('.')[2] or found['providers'][kind], settings)}"
+            for kind, settings in found["provider_settings"].items()
+        ),
         f"brand pack: {found['brand']['name']}, {found['brand']['file']}"
         f"{', with a presenter' if found['brand']['presenter'] else ', no presenter'}",
         *(f"knowledge {key}: {entry['path']}" for key, entry in found["knowledge"].items()),
     ]
     return "\n".join(lines)
+
+
+def _image_settings(config: Config) -> dict[str, dict]:
+    """The settings of every declared Image Provider that has some: the default's under
+    `images`, as with one name, each other one under `images.<name>`, its section."""
+    default = config.providers["images"]
+    return {
+        "images" if name == default else f"images.{name}": asdict(settings)
+        for name, settings in config.image_settings_of.items()
+    }
+
+
+def _settings(name: str, settings: dict) -> str:
+    """The settings of the Image Provider `name` for people, in the order of its dataclass, each
+    by its label, the unset ones left out: the variable with the key by name, never its value."""
+    return ", ".join(
+        f"{key.metadata.get('label', key.name)} {settings[key.name]}"
+        for key in fields(IMAGE_SETTINGS[name])
+        if settings[key.name] is not None
+    )
 
 
 def main(as_json: bool) -> None:

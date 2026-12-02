@@ -75,9 +75,17 @@ def normalize(reel: Path) -> Loudness:
     return measure(reel)
 
 
-def problems(measured: Loudness) -> list[str]:
+def silent(track: Path) -> bool:
+    """A music track with no sound: the stand-in of a brand pack without music (assets.music),
+    or no track at all."""
+    return not track.is_file() or measure(track).peak == float("-inf")
+
+
+def problems(measured: Loudness, music: bool = True) -> list[str]:
+    """What is off. Without music the reel has only short sound effects: their integrated loudness
+    cannot reach the social level under the limiter, so only the peak counts."""
     found = []
-    if abs(measured.integrated - TARGET) > TOLERANCE:
+    if music and abs(measured.integrated - TARGET) > TOLERANCE:
         found.append(f"audio at {measured.integrated} LUFS, outside {TARGET} ± {TOLERANCE}")
     if measured.peak > PEAK_MAX:
         found.append(f"peak at {measured.peak} dBTP, at most {PEAK_MAX}")

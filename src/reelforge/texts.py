@@ -4,6 +4,7 @@ blocks use them in their checks; they do not know the catalog. None of them depe
 language: words are split on spaces and figures match both «1.200» and «1,200»."""
 
 import re
+from collections.abc import Mapping
 
 # The word limit of each field of a slide, the same in all the blocks that have it.
 MAX_WORDS = {"tag": 3, "label": 8, "text": 25, "question": 14, "title": 6, "caption": 12}
@@ -26,10 +27,14 @@ def hook_text(hook: str) -> str:
     return EMOJI.sub("", hook).strip()
 
 
-def too_long(slide: dict, where: str, words: dict[str, int]) -> list[str]:
-    """The fields of the slide over their word limit."""
+def too_long(
+    slide: dict, where: str, words: dict[str, int], names: Mapping[str, str] | None = None
+) -> list[str]:
+    """The fields of the slide over their word limit, each named as `names` calls it, if it
+    does."""
+    names = names or {}
     return [
-        f"{where}: «{field}» over {limit} words"
+        f"{where}: «{names.get(field, field)}» over {limit} words"
         for field, limit in words.items()
         if len(str(slide.get(field, "")).split()) > limit
     ]

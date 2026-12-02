@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="it" data-resolution="portrait" data-composition-variables='[{&quot;id&quot;: &quot;hook_text&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Aggancio, senza emoji&quot;, &quot;default&quot;: &quot;Equity, stock option, vesting? Tre parole, zero panico.&quot;}, {&quot;id&quot;: &quot;emoji&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Emoji del tema&quot;, &quot;default&quot;: &quot;📚&quot;}, {&quot;id&quot;: &quot;tag_hook&quot;, &quot;type&quot;: &quot;string&quot;, &quot;label&quot;: &quot;Etichetta del gancio&quot;, &quot;default&quot;: &quot;Da sapere&quot;}]'>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1080, height=1920">
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <!-- Brand tokens: the engine copies them from the `tokens` file of the brand pack (brand.toml) -->
+    <link rel="stylesheet" href="assets/tokens.css">
+    <!-- Font stacks, reset and brand, shared by the formats: the engine copies them from its base.css -->
+    <link rel="stylesheet" href="assets/base.css">
+    <!-- The measures of the cover that depend on the post: the brand pack writes them, or the engine without -->
+    <link rel="stylesheet" href="assets/cover.css">
+    <style>
+      @font-face {
+        font-family: 'Forgia Display';
+        font-weight: 400 900;
+        font-stretch: 75% 125%;
+        src: url('assets/fonts/display.woff2') format('woff2-variations');
+      }
+      @font-face {
+        font-family: 'Forgia Body';
+        font-weight: 400 800;
+        src: url('assets/fonts/body.woff2') format('woff2-variations');
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--color-accent);
+        color: var(--color-text);
+        font-family: var(--font-body);
+      }
+      /* The rules shared by the blocks of the reel: those of a single block live in its reel.css,
+         which the engine puts below inside :where([data-block="…"]), so they hold only in its
+         scenes and with their specificity. */
+      /* Every scene in full colour, with the backgrounds of the slides. The words stay between 270
+         and 1248 px and away from the edges (14% at the top, 35% at the bottom and 6% on the
+         sides, Meta's zones): the Instagram interface sits there. Below, only the presenter and
+         the sticker. */
+      .scene {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      .slide--lime {
+        background: var(--color-accent);
+      }
+      .slide--light {
+        background: var(--color-bg);
+      }
+      .slide--ink {
+        background: var(--color-action);
+        color: var(--color-text-on-action);
+      }
+      .slide--soft {
+        background: var(--color-bg-brand);
+      }
+      .slide--lime .mark {
+        --mark-fill: var(--color-bg-brand);
+      }
+      .slide--ink .mark {
+        --mark-outline: var(--color-accent);
+        --mark-fill: var(--color-action);
+      }
+      /* The text band, above the presenter. */
+      .band {
+        position: absolute;
+        left: 80px;
+        right: 150px;
+        top: 300px;
+        height: 940px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 40px;
+      }
+      /* A clipping band (`band--clip`): the text stays all above the presenter (top 1290px,
+         rising 22px when she sways); if it does not fit, it overflows and the HyperFrames check
+         stops. */
+      .band--clip {
+        z-index: 1;
+        top: 330px;
+        height: 920px;
+        overflow: hidden;
+      }
+      /* It rotates around the top left corner: around the centre the bottom corner would go 2px
+         past the left edge of the band, which clips. */
+      .band--clip .tag {
+        transform-origin: left top;
+      }
+      .brand {
+        position: absolute;
+        z-index: 1;
+        left: 80px;
+        top: 200px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .brand svg {
+        width: 68px;
+        height: 68px;
+      }
+      .brand span {
+        font-size: 50px;
+      }
+      /* The leaf of the mark, huge and faded, as a background texture; `ghost--corner` at the top
+         right. */
+      .ghost {
+        position: absolute;
+        width: 1000px;
+        height: 1000px;
+        opacity: 0.18;
+      }
+      .ghost--corner {
+        right: -400px;
+        top: -260px;
+        color: var(--color-accent-border);
+      }
+      .slide--ink .ghost--corner {
+        color: var(--color-accent);
+        opacity: 0.12;
+      }
+      .ghost.mark {
+        --mark-outline: currentColor;
+        --mark-fill: transparent;
+      }
+      .tag {
+        align-self: flex-start;
+        padding: 16px 32px;
+        border-radius: 999px;
+        background: var(--color-action);
+        color: var(--color-accent);
+        font-size: 40px;
+        font-weight: var(--weight-bold);
+      }
+      .slide--ink .tag {
+        background: var(--color-accent);
+        color: var(--color-action);
+      }
+      .sticker {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        border-radius: 999px;
+        background: var(--color-surface);
+        box-shadow: 0 18px 40px rgb(17 21 10 / 0.22);
+        border: 7px solid var(--color-action);
+      }
+      /* The presenter (from the brand pack, one PNG per pose, the outfit from copy.json): at the
+         bottom, on the right or (`presenter--left`) on the left. The poses look to the right: on
+         the right she is mirrored, towards the text. GSAP moves the container, the mirror is on
+         the image. */
+      .presenter {
+        position: absolute;
+        top: 1290px;
+        right: 50px;
+      }
+      .presenter img {
+        display: block;
+        height: 620px;
+        transform: scaleX(-1);
+      }
+      .presenter--left {
+        right: auto;
+        left: 40px;
+      }
+      .presenter--left img {
+        transform: none;
+      }
+      /* A half-length expression (`presenter--bust`): resting on the bottom edge, cut at the
+         waist, lower than the full figure, so the text has 80 px more. It is not mirrored: its
+         marks (a question mark, a battery) would read backwards. */
+      .presenter--bust {
+        top: 1370px;
+      }
+      .presenter--bust img {
+        height: 550px;
+        transform: none;
+      }
+      /* Two stacked poses (`presenter--stack`), at the bottom left, under the text, where
+         Instagram puts the transparent caption and not the buttons: the script swaps them. */
+      .presenter--stack {
+        right: auto;
+        left: 40px;
+        width: 520px;
+        height: 620px;
+      }
+      .presenter--stack img {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform: none;
+      }
+      .presenter--stack img + img {
+        opacity: 0;
+      }
+      /* The hook of the covers: from assets/cover.css, as in the carousel (smaller for long
+         hooks), but bigger; the line height wide enough that a highlighted box, if it wraps, does
+         not cover the ascenders of the line above. */
+      #hook-text {
+        font-size: calc(var(--hook-size, 100px) * 1.2);
+        line-height: 1;
+      }
+      /* The words that come in one at a time: the script splits them, they keep their place at once. */
+      .word {
+        display: inline-block;
+      }
+      /* The art of the covers as in the carousel: the brand pack shape where its composition puts
+         it (scaled into the safe zone of the reel). The brand pack writes its measures in
+         assets/cover.css. */
+      .art-frame {
+        position: absolute;
+        left: var(--reel-art-x, 80px);
+        top: var(--reel-art-y, 300px);
+        width: var(--reel-art-w, 850px);
+        aspect-ratio: var(--art-ratio);
+      }
+      /* Dark on the lime; lighter where the lettering covers it, so the black text stays
+         readable. */
+      .art-shape {
+        position: absolute;
+        inset: 0;
+        background: var(--art-color, var(--lime-900));
+        mask: url('assets/art.svg') center / 100% 100% no-repeat;
+      }
+      /* The waves: from a point on the art, from the pins of a brand pack block. */
+      .ring {
+        width: 320px;
+        height: 320px;
+        margin: -160px 0 0 -160px;
+        border: 6px solid var(--color-accent);
+      }
+      /* The wipes between the scenes. */
+      .wipe {
+        position: absolute;
+        z-index: 2;
+        inset: 0;
+      }
+      /* blocks */
+      :where([data-block="cover"]) {
+        /* The cover: the brand pack art where its composition puts it (scaled into the safe zone),
+           the presenter waving and the hook at the bottom, readable at frame 0. The hook ends 40px above
+           the band of the scenes (down to 1250px): the bottom band of Instagram starts at 1248px, and at
+           frame 0 the hook comes in enlarged. */
+        .cover-band {
+          height: 880px;
+          justify-content: var(--reel-justify, flex-end);
+        }
+        #cover-presenter {
+          top: 300px;
+          right: auto;
+          left: 50px;
+        }
+        #cover-presenter img {
+          height: 640px;
+          transform: none;
+        }
+      }
+      :where([data-block="point"]) {
+        /* With the half-length expression, lower than the full figure, the text has 80 px more. */
+        &.scene:has(.presenter--bust) .band {
+          height: 1000px;
+        }
+        .title {
+          font-size: 128px;
+        }
+        .card {
+          padding: 52px;
+          border-radius: 28px;
+          background: var(--color-surface);
+          color: var(--color-text);
+          border: 4px solid var(--color-action);
+          box-shadow: 16px 16px 0 var(--color-accent);
+          font-size: 46px;
+          line-height: 1.4;
+        }
+        &.slide--lime .card,
+        &.slide--ink .card {
+          box-shadow: 16px 16px 0 var(--color-bg-brand);
+        }
+        .list {
+          display: flex;
+          flex-direction: column;
+          gap: 26px;
+          list-style: none;
+          font-size: 42px;
+          line-height: 1.25;
+        }
+        .list li {
+          display: flex;
+          gap: 24px;
+          align-items: baseline;
+        }
+        .list .bullet {
+          flex: none;
+          width: 56px;
+          text-align: center;
+        }
+        /* A research figure in place of the text: huge, with what it counts and the source. */
+        .figure-card {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
+        .figure {
+          font-size: 190px;
+          line-height: 0.9;
+          color: var(--color-action);
+        }
+        .figure-label {
+          font-size: 52px;
+          font-weight: var(--weight-bold);
+          line-height: 1.2;
+        }
+        .figure-card .source {
+          font-size: 40px;
+          opacity: 0.7;
+        }
+        /* An illustration in place of the text: the drawing, on white like the card, and the caption. */
+        .illustration-card {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 20px;
+          padding: 32px;
+        }
+        /* Up to 540px: a wide drawing (a panel meme, 3:2) takes the whole card, and its lettering stays
+           readable on the phone; with tag and title on one line it fits the band. */
+        .illustration {
+          display: block;
+          width: 100%;
+          max-height: 540px;
+          object-fit: contain;
+        }
+        .illustration-caption {
+          font-size: 42px;
+          font-weight: var(--weight-bold);
+          line-height: 1.2;
+          text-align: center;
+        }
+      }
+      :where([data-block="image"]) {
+        /* The image as wide as the safe zone (6% on the sides, 65 px), under the tag and the title:
+           the band ends where the bottom one of Instagram starts, and the image takes the space left,
+           uncropped. The short title (blocks/image) fits on one line; a wide one, all caps, wraps and
+           the image shrinks, instead of going past the edge. */
+        .picture-band {
+          left: 65px;
+          right: 65px;
+          gap: 36px;
+        }
+        .tag:empty {
+          display: none;
+        }
+        .title {
+          font-size: 120px;
+          line-height: 1.05;
+        }
+        .picture {
+          flex: 0 1 auto;
+          min-height: 0;
+          width: 100%;
+          object-fit: contain;
+        }
+      }
+      :where([data-block="closing"]) {
+        #end-title {
+          font-size: 170px;
+        }
+        #end-follow {
+          display: flex;
+          align-items: center;
+          gap: 22px;
+          padding: 30px 34px;
+          border-radius: 28px;
+          background: var(--color-surface);
+          border: 4px solid var(--color-action);
+          font-size: 42px;
+          font-weight: var(--weight-bold);
+          line-height: 1.2;
+        }
+        #end-follow svg {
+          flex: none;
+          width: 92px;
+          height: 92px;
+        }
+        #end-soon {
+          font-size: 40px;
+          color: var(--color-text-secondary);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The brand pack mark, drawn once: the colours come from --mark-outline and --mark-fill. -->
+    <svg data-hf-id="hf-p3r6" width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 32 32">
+        <rect x="4" y="4" width="24" height="24" rx="6" fill="var(--mark-fill)" stroke="var(--mark-outline)" stroke-width="2" />
+      </symbol>
+    </svg>
+    <!-- The engine puts here the scenes of the blocks of the post, each as long as it takes to
+         read it, and the cut (cut.html: wipe and whoosh) between one scene and the next; then the
+         times, the duration and that of the music. -->
+    <div data-hf-id="hf-qv3y" id="root" data-composition-id="main" data-start="0" data-duration="26" data-width="1080" data-height="1920">
+      <!-- blocks -->
+      <!-- Cover: the brand pack art, the presenter waving and the hook, already readable at frame 0. -->
+      <section data-block="cover" data-hf-id="hf-5sid" id="cover" class="scene slide--lime clip" data-start="0" data-duration="3" data-track-index="1">
+        <div data-hf-id="hf-uf5u" id="cover-art" class="art-band" aria-hidden="true" data-layout-ignore><div data-hf-id="hf-ok74" class="art-frame"><div data-hf-id="hf-qws4" class="art-shape"></div></div></div>
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-bcnj" id="cover-presenter" class="presenter" data-layout-ignore><img data-hf-id="hf-20p0" src="assets/presenter/ciao.png" alt=""></div>
+        <div data-hf-id="hf-px88" class="band band--clip cover-band">
+          <span data-hf-id="hf-i4m5" id="cover-tag" class="tag" data-var-text="tag_hook">Da sapere</span>
+          <h1 data-hf-id="hf-euhs" id="hook-text" class="display" data-var-text="hook_text">Equity, stock option, vesting? Tre parole, zero panico.</h1>
+        </div>
+        <div data-hf-id="hf-i8mb" id="cover-sticker" class="sticker" style="left: 600px; top: 1380px; width: 300px; height: 300px; font-size: 160px">
+          <span data-hf-id="hf-rmiy" data-var-text="emoji">📚</span>
+        </div>
+      </section>
+      <!-- The sticker. -->
+      <!-- A point of the explainer: tag, title and card, with the presenter below. -->
+      <section data-block="point" data-hf-id="hf-00bi" class="scene slide--light clip" data-start="3" data-duration="4" data-track-index="1">
+        <svg data-hf-id="hf-y56j" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0qvf" href="#mark" /></svg>
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-14r4" class="band band--clip">
+          <span data-hf-id="hf-o54k" class="tag">Equity</span>
+          <h2 data-hf-id="hf-j9x0" class="title display">Un pezzo dell'azienda</h2>
+          <p class="card">È una quota della società: se l'azienda cresce, vale di più anche la tua parte.</p>
+        </div>
+        <div data-hf-id="hf-216h" class="presenter" data-layout-ignore><img data-hf-id="hf-bhvj" src="assets/presenter/spiega.png" alt=""></div>
+      </section>
+      <!-- A point of the explainer: tag, title and card, with the presenter below. -->
+      <section data-block="point" data-hf-id="hf-00bi" class="scene slide--ink clip" data-start="7" data-duration="4" data-track-index="1">
+        <svg data-hf-id="hf-y56j" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0qvf" href="#mark" /></svg>
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-14r4" class="band band--clip">
+          <span data-hf-id="hf-o54k" class="tag">Stock option</span>
+          <h2 data-hf-id="hf-j9x0" class="title display">Tre cose da chiedere</h2>
+          <ul class="card list"><li><span class="bullet">⏳</span><span>Quanto dura il vesting</span></li><li><span class="bullet">💶</span><span>A che prezzo compri</span></li><li><span class="bullet">🚪</span><span>Cosa succede se te ne vai</span></li></ul>
+        </div>
+        <div data-hf-id="hf-216h" class="presenter presenter--left" data-layout-ignore><img data-hf-id="hf-bhvj" src="assets/presenter/indica.png" alt=""></div>
+      </section>
+      <!-- A point of the explainer: tag, title and card, with the presenter below. -->
+      <section data-block="point" data-hf-id="hf-00bi" class="scene slide--soft clip" data-start="11" data-duration="4" data-track-index="1">
+        <svg data-hf-id="hf-y56j" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0qvf" href="#mark" /></svg>
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-14r4" class="band band--clip">
+          <span data-hf-id="hf-o54k" class="tag">In numeri</span>
+          <h2 data-hf-id="hf-j9x0" class="title display">Quante sono</h2>
+          <div class="card figure-card"><p class="figure display">1.200</p><p class="figure-label">startup con un piano di stock option</p><p class="source">Fonte: dati.example</p></div>
+        </div>
+        <div data-hf-id="hf-216h" class="presenter" data-layout-ignore><img data-hf-id="hf-bhvj" src="assets/presenter/presenta.png" alt=""></div>
+      </section>
+      <!-- A point of the explainer: tag, title and card, with the presenter below. -->
+      <section data-block="point" data-hf-id="hf-00bi" class="scene slide--light clip" data-start="15" data-duration="4" data-track-index="1">
+        <svg data-hf-id="hf-y56j" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-0qvf" href="#mark" /></svg>
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-14r4" class="band band--clip">
+          <span data-hf-id="hf-o54k" class="tag">Il vesting</span>
+          <h2 data-hf-id="hf-j9x0" class="title display">Si matura col tempo</h2>
+          <p class="card">Le opzioni diventano tue un po' alla volta, se resti in azienda.</p>
+        </div>
+        <div data-hf-id="hf-216h" class="presenter presenter--left presenter--bust" data-layout-ignore><img data-hf-id="hf-bhvj" src="assets/presenter/sorpresa.png" alt=""></div>
+      </section>
+      <!-- Image: full width, with the title on one line, on screen from the first frame (as the first scene it is the reel cover). -->
+      <section data-block="image" data-hf-id="hf-m4k1" class="scene slide--ink clip" data-start="19" data-duration="4" data-track-index="1">
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-m4k6" class="band band--clip picture-band">
+          <span data-hf-id="hf-m4k7" class="tag">Un'immagine</span>
+          <h2 data-hf-id="hf-m4k8" class="title display">Una figura del post</h2>
+          <img data-hf-id="hf-m4k9" class="picture" src="assets/illustrations/figura.png" alt="">
+        </div>
+      </section>
+      <!-- Closing: follow the page, with the presenter cheering. The brand slot keeps the
+           spelling of the first release, which the engine still accepts. -->
+      <section data-block="closing" data-hf-id="hf-gvfw" id="end" class="scene slide--soft clip" data-start="23" data-duration="3" data-track-index="1">
+        <svg data-hf-id="hf-nngb" class="ghost ghost--corner mark" aria-hidden="true" data-layout-ignore><use data-hf-id="hf-zy9d" href="#mark" /></svg>
+        <div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg><span class="display">Forgia</span></div>
+        <div data-hf-id="hf-a71x" class="band band--clip">
+          <h2 data-hf-id="hf-p63b" id="end-title" class="display">Alla<br data-hf-id="hf-x5px">prossima</h2>
+          <div data-hf-id="hf-y6te" id="end-follow">
+            <svg data-hf-id="hf-y363" class="mark" aria-hidden="true"><use data-hf-id="hf-z5nb" href="#mark" /></svg>
+            <span data-hf-id="hf-i4be">Un post di prova al giorno: seguici!</span>
+          </div>
+          <p data-hf-id="hf-erfg" id="end-soon">Il resto è su forgia.example</p>
+        </div>
+        <div data-hf-id="hf-moet" id="end-presenter" class="presenter" data-layout-ignore><img data-hf-id="hf-hz3l" src="assets/presenter/festeggia.png" alt=""></div>
+      </section>
+      <!-- The «pop» of the closing. -->
+      <!-- The cut between two scenes: the wipe covers the change, with its whoosh. The engine puts
+           one at the start of every scene after the first, halfway on the change, in alternating
+           colours. -->
+      <div data-hf-id="hf-ze6p" class="wipe clip" data-start="2.75" data-duration="0.5" data-track-index="2" style="background: var(--color-action)" data-layout-ignore></div>
+      <!-- The cut between two scenes: the wipe covers the change, with its whoosh. The engine puts
+           one at the start of every scene after the first, halfway on the change, in alternating
+           colours. -->
+      <div data-hf-id="hf-ze6p" class="wipe clip" data-start="6.75" data-duration="0.5" data-track-index="2" style="background: var(--color-accent)" data-layout-ignore></div>
+      <!-- The cut between two scenes: the wipe covers the change, with its whoosh. The engine puts
+           one at the start of every scene after the first, halfway on the change, in alternating
+           colours. -->
+      <div data-hf-id="hf-ze6p" class="wipe clip" data-start="10.75" data-duration="0.5" data-track-index="2" style="background: var(--color-action)" data-layout-ignore></div>
+      <!-- The cut between two scenes: the wipe covers the change, with its whoosh. The engine puts
+           one at the start of every scene after the first, halfway on the change, in alternating
+           colours. -->
+      <div data-hf-id="hf-ze6p" class="wipe clip" data-start="14.75" data-duration="0.5" data-track-index="2" style="background: var(--color-accent)" data-layout-ignore></div>
+      <!-- The cut between two scenes: the wipe covers the change, with its whoosh. The engine puts
+           one at the start of every scene after the first, halfway on the change, in alternating
+           colours. -->
+      <div data-hf-id="hf-ze6p" class="wipe clip" data-start="18.75" data-duration="0.5" data-track-index="2" style="background: var(--color-action)" data-layout-ignore></div>
+      <!-- The cut between two scenes: the wipe covers the change, with its whoosh. The engine puts
+           one at the start of every scene after the first, halfway on the change, in alternating
+           colours. -->
+      <div data-hf-id="hf-ze6p" class="wipe clip" data-start="22.75" data-duration="0.5" data-track-index="2" style="background: var(--color-accent)" data-layout-ignore></div>
+      <!-- Optional project-supplied music, effects and Voiceover from the Scene Plan. -->
+    </div>
+    <script>
+      // The exit curve cubic-bezier(0.16, 1, 0.3, 1) is close to expo.out.
+      const ease = 'expo.out';
+      const tl = gsap.timeline({ paused: true });
+      const start = (el) => parseFloat(el.dataset.start);
+      const length = (el) => parseFloat(el.dataset.duration);
+      // The entrances shared by the blocks: the tag that rotates, a title that slams in, a text
+      // that rises, a sticker that pops out.
+      const tag = (target, at) =>
+        tl.fromTo(target, { opacity: 0, x: -40, rotation: 0 }, { opacity: 1, x: 0, rotation: -3, duration: 0.5, ease }, at);
+      const slam = (target, at) =>
+        tl.fromTo(target, { opacity: 0, scale: 1.4 }, { opacity: 1, scale: 1, duration: 0.4, ease: 'power4.out', transformOrigin: 'left center' }, at);
+      const rise = (target, at, from = 60) =>
+        tl.fromTo(target, { opacity: 0, y: from }, { opacity: 1, y: 0, duration: 0.55, ease }, at);
+      const pop = (target, at, rotation) =>
+        tl.fromTo(
+          target,
+          { scale: 0, rotation: rotation - 40 },
+          { scale: 1, rotation, duration: 0.6, ease: 'back.out(2.2)' },
+          at,
+        );
+      // The presenter rises from the bottom; a hop is a beat that does not change the scene
+      // (instead of the sway, which the eye does not notice); changing pose is a snap, with a
+      // small jump.
+      const enter = (target, at) =>
+        tl.fromTo(target, { opacity: 0, y: 320 }, { opacity: 1, y: 0, duration: 0.7, ease: 'back.out(1.3)' }, at);
+      const hop = (target, at) =>
+        tl.to(target, { y: -36, duration: 0.18, ease: 'power2.out', yoyo: true, repeat: 1 }, at);
+      const repose = (presenter, at) => {
+        const [before, after] = document.getElementById(presenter).children;
+        tl.set(before, { opacity: 0 }, at);
+        tl.set(after, { opacity: 1 }, at);
+        tl.fromTo(after, { y: -28 }, { y: 0, duration: 0.35, ease: 'back.out(3)' }, at);
+      };
+      // Splits a text into words, each in its span: the text stays the one of copy.json and takes
+      // its place at once, the timeline decides when each word shows. First it removes the binding
+      // to the variable: the runtime applies it again on every change and would write the text
+      // over the words; the right one is already in the HTML, written by the engine.
+      const splitWords = (el) => {
+        el.removeAttribute('data-var-text');
+        const parts = el.textContent.split(/(\s+)/).filter(Boolean).map((part) => {
+          if (/^\s+$/.test(part)) return document.createTextNode(part);
+          const word = document.createElement('span');
+          word.className = 'word';
+          word.textContent = part;
+          return word;
+        });
+        el.replaceChildren(...parts);
+        return parts.filter((part) => part.nodeType === Node.ELEMENT_NODE);
+      };
+
+      // The animations of each block (its reel.js), one function per name that receives the scene.
+      const blocks = {};
+      // blocks
+      // Cover: the question of the hook is already on screen (it is the cover), the answer comes in
+      // one word at a time; then the little hop of the greeting and the sticker.
+      blocks.cover = (scene) => {
+        const at = start(scene);
+        const hookWords = splitWords(document.getElementById('hook-text'));
+        const asked = hookWords.findIndex((word) => /[?!.…]$/.test(word.textContent));
+        const answer = asked >= 0 ? hookWords.slice(asked + 1) : [];
+        tl.fromTo('#hook-text', { scale: 1.08, transformOrigin: 'left center' }, { scale: 1, duration: 0.7, ease }, at);
+        tl.fromTo('#cover-art', { scale: 1.04 }, { scale: 1, duration: 0.7, ease }, at);
+        tag('#cover-tag', at + 0.15);
+        tl.fromTo('#cover-presenter', { y: 24 }, { y: 0, duration: 0.7, ease }, at);
+        if (answer.length) {
+          tl.set(answer, { opacity: 0 }, at);
+          tl.fromTo(answer, { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.2, ease: 'power2.out', stagger: 0.12 }, at + 0.85);
+        }
+        hop('#cover-presenter', at + 1.4);
+        tl.fromTo('#cover-sticker', { scale: 0, rotation: -30 }, { scale: 1, rotation: 10, duration: 0.6, ease: 'back.out(2.2)' }, at + 2.2);
+      };
+      // A point of the explainer: tag and title, the card with the lines coming in one at a time (or
+      // the list item by item) until just before the cut, the presenter hopping every 2.5 s and the
+      // card making a stamp before the cut; the background leaf turns slowly.
+      blocks.point = (scene) => {
+        const at = start(scene);
+        const seconds = length(scene);
+        const q = (selector) => scene.querySelector(selector);
+        const card = q('.card');
+        tag(q('.tag'), at + 0.1);
+        slam(q('.title'), at + 0.15);
+        const rows = scene.querySelectorAll('.list li');
+        if (rows.length) {
+          tl.fromTo(card, { opacity: 0, y: 80 }, { opacity: 1, y: 0, duration: 0.5, ease }, at + 0.4);
+          const step = Math.min(1.6, Math.max(0.45, (seconds - 1.8) / rows.length));
+          tl.fromTo(rows, { opacity: 0, x: -50 }, { opacity: 1, x: 0, duration: 0.45, ease, stagger: step }, at + 0.6);
+        } else {
+          tl.fromTo(card, { opacity: 0, y: 140, rotation: 5 }, { opacity: 1, y: 0, rotation: -1.5, duration: 0.7, ease: 'back.out(1.4)' }, at + 0.45);
+          // An illustration: the drawing comes in with a little hop, then its caption, if any.
+          const drawing = q('.illustration');
+          if (drawing) tl.fromTo(drawing, { opacity: 0, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.5, ease: 'back.out(1.6)' }, at + 0.7);
+          const text = drawing ? q('.illustration-caption') : card;
+          // The lines as the browser lays them out: words with the same offsetTop. Not a figure.
+          if (text && !card.classList.contains('figure-card')) {
+            const lines = Object.values(Object.groupBy(splitWords(text), (word) => word.offsetTop));
+            const step = Math.min(1.6, Math.max(0.6, (seconds - 1.95) / lines.length));
+            lines.forEach((line, n) =>
+              tl.fromTo(line, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.3, ease, stagger: 0.03 }, at + 0.75 + n * step),
+            );
+          }
+        }
+        // The presenter, if the slide shows her (`"presenter": false` removes her).
+        const presenter = q('.presenter');
+        if (presenter) {
+          enter(presenter, at + 0.3);
+          for (let t = at + 2.5; t < at + seconds - 0.8; t += 2.5) hop(presenter, t);
+        }
+        if (seconds >= 4) tl.to(card, { rotation: 1, scale: 1.02, duration: 0.35, ease: 'back.out(3)' }, at + seconds - 1.3);
+        tl.fromTo(q('.ghost'), { rotation: 0 }, { rotation: -14, duration: seconds, ease: 'none' }, at);
+      };
+      // Image: title and image are on screen from the first frame (as the first scene it is the reel
+      // cover) and settle; then the tag comes in and the image makes a small stamp every second, which
+      // keeps the reel alive without moving its lettering while it is read.
+      blocks.image = (scene) => {
+        const at = start(scene);
+        const seconds = length(scene);
+        const q = (selector) => scene.querySelector(selector);
+        const picture = q('.picture');
+        tl.fromTo(q('.title'), { scale: 1.08, transformOrigin: 'left center' }, { scale: 1, duration: 0.7, ease }, at);
+        tl.fromTo(picture, { scale: 0.96 }, { scale: 1, duration: 0.8, ease }, at);
+        if (q('.tag').textContent) tag(q('.tag'), at + 0.15);
+        for (let t = at + 1.1; t < at + seconds - 0.6; t += 1)
+          tl.to(picture, { scale: 0.985, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 1 }, t);
+      };
+      // Closing, with the presenter cheering and jumping.
+      blocks.closing = (scene) => {
+        const at = start(scene);
+        slam('#end-title', at);
+        tl.fromTo('#end-follow', { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.55, ease }, at + 0.2);
+        tl.fromTo('#end-soon', { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.55, ease }, at + 0.3);
+        enter('#end-presenter', at + 0.4);
+        hop('#end-presenter', at + 1.7);
+        tl.fromTo('#end .ghost', { rotation: 0 }, { rotation: 12, duration: length(scene), ease: 'none' }, at);
+      };
+
+      document.querySelectorAll('#root > [data-block]').forEach((scene) => blocks[scene.dataset.block]?.(scene));
+      // The wipes cross the screen from the bottom: covering it all halfway, on the cut.
+      document.querySelectorAll('.wipe').forEach((wipe) =>
+        tl.fromTo(wipe, { yPercent: 100 }, { yPercent: -100, duration: 0.5, ease: 'power2.inOut' }, start(wipe)),
+      );
+
+      window.__timelines['main'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

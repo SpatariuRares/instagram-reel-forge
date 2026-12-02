@@ -8,56 +8,124 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # on a configured project it prints the configuration, writes nothing
     info [--json]           # the resolved project: root, folders, states, page, post types,
                             # brand pack and the [knowledge] files, for people or for skills
+    provider                # each kind of work with its Provider and the ones the engine knows
+    provider set <kind> <name>  # changes the Provider of a kind in [providers] of reelforge.toml:
+                            # changes the line of that kind or adds it, and leaves the rest of
+                            # the file byte-identical; stops, writing nothing, on an unknown kind
+                            # or name or on settings the new Provider needs and the project lacks;
+                            # a new Speech Provider says which section the voice file needs
     facts <type> <id>       # facts.json of the post from the source of its type (post_types of
                             # reelforge.toml), among the drafts or in the folder of its state
-    sync                    # the preview of the models, with all the blocks: the example of each
-                            # model in <renders>/preview/<model>/
-    reference               # rewrites folders.reference, the copy of the example projects the
-                            # reference test compares them with
-    check <name>            # only the rules on copy.json and facts.json, without composing
-    fill <name>             # the blocks of the post in <renders>/<name>/ (carousel/, reel/)
-    render <name>           # fill, check, then in <renders>/<name>/ reel.mp4, post-N.jpg and
-                            # caption.txt; audio at the social level, stops if the reel is slow
-    render <name> reel|carousel|caption  # only that piece
+    sync                    # preview each model's example in the configured formats, in
+                            # <renders>/preview/<model>/
+    reference               # rewrite folders.reference with example projects for page.formats
+    check <name>            # the rules on copy.json and facts.json, without composing, then any
+                            # project checks declared in [checks] of reelforge.toml
+    presenter-track <name>  # (extra dependencies) after the final audio: voice.wav analysed once
+                            # into voices/presenter-track.json (visemes, talking bob, pose
+                            # changes on the word timings of timings.json), which
+                            # render reads to lip sync the talking poses; without it she stays
+                            # still; run it again when the audio is redone
+    fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)
+    render <name>           # fill, check and render page.formats (reel.mp4, post-N.jpg, image.jpg);
+                            # always write caption.txt and handoff.json
+                            # reel audio at social level; stops if the reel is slow
+    render <name> reel|carousel|image|caption  # only that piece, even when not configured;
+                            # refresh handoff.json; immagine = image in this position
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just
                             # moves)
     mark-published <name>   # the published post among the published, with commit and push
+    handoff <post> [--json]  # live Handoff contract for one post, with state and readiness
+    handoff --approved [--json]  # live Handoff contract for every approved post
+    report [checkpoint] [--json]  # metrics from insights.json joined with post creative choices
     motion <reel.mp4>       # still stretches, beats and thresholds of a reel
     loudness <reel.mp4>     # the loudness of a reel (LUFS and peak), as it is
-    illustration <name> "<subject>"  # the illustration of a slide with Codex, among the drafts
-                            # of the brand pack; in the post only once approved
-    image <kind> <name> <prompt.txt> [references…]  # any image, among the drafts of the brand
-                            # pack: sheets (of the presenter), memes or illustrations
+    illustration <name> "<subject>"  # the illustration of a slide with the project's Image
+                            # Provider, among the drafts of the brand pack; in the post only
+                            # once approved
+    image <kind> <name> <prompt.txt> [references…]  # any image with the project's Image
+                            # Provider, among the drafts of the brand pack: sheets (of the
+                            # presenter), memes or illustrations
+                            # illustration and image take --provider=<name>: another Image
+                            # Provider declared in providers.images, for this run only
     outfit <sheet> <name>   # (extra dependencies) from the 3×2 sheet the cut-out poses
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
+    mouths <sheet> <outfit> <pose>  # (extra dependencies) from the 4×2 mouth sheet the six
+                            # mouth patches of a talking pose and its fit file
+    eyelids <sheet> <outfit> <pose>  # (extra dependencies) from the 2×1 eyelid sheet the
+                            # eyelid patch of a talking pose, into its fit file: she blinks
+    import-mascot <mascot folder> <outfit> [--force]  # (extra dependencies) a Talking
+                            # Explainer mascot as an outfit: its poses, the mouths and the
+                            # eyelids of its talking poses with their fit files, its faces
+                            # as expressions, its fx stickers in fx/ beside the presenter,
+                            # its sources in <outfit>-source/, the Talking Explainer license
+                            # with each; prints the [presenter] values to paste; stops,
+                            # writing nothing, on an existing outfit folder unless --force
+                            # (which replaces it); no Image Provider
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
-                            # the PostToolUse payload on stdin; exit 2 with the broken rules
+                            # the PostToolUse payload on stdin; exit 2 with broken rules or
+                            # failing checks, exit 0 with stderr if extra checks could not run
+    --help, -h              # this list, from any folder; `<command> --help` too, except init
+                            # and provider, which have their own
 
 With `--example` texts and renders all live in <examples>/<name>/, never with the real posts;
 with `--content=<dir>` and `--out=<dir>` the chosen content and renders in place of the project's.
 
 The names of the first release still work as aliases: riferimento (reference), livello
 (loudness), illustrazione (illustration), immagine (image, with the kinds fogli, meme and
-illustrazioni), espressioni (expressions), render parts carosello and didascalia, and --esempio.
+illustrazioni), espressioni (expressions), render parts carosello, immagine and didascalia,
+and --esempio.
 """
 
+import json
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import brand, hook, images, info, init, loudness, motion, outfit, paths, states
+from . import (
+    blocks,
+    brand,
+    checks,
+    eyelids,
+    handoff,
+    hook,
+    images,
+    import_mascot,
+    info,
+    init,
+    loudness,
+    motion,
+    mouths,
+    outfit,
+    paths,
+    provider,
+    report,
+    states,
+    visemes,
+)
 from .config import ConfigError, project
 from .content import composed
 from .facts import FactsError
 from .facts import write as write_facts
+from .models import all_models
 from .reference import write as write_reference
 from .render import CAPTION, PARTS, prepare, preview, render
 
 USAGE = __doc__
+# The help options, as the first argument or right after the command: the help of the command
+# line or of the command, before any configuration is read. Further on they are arguments.
+HELP = ("--help", "-h")
+# The commands the command list names, the first word of each of its lines: those whose help it is.
+COMMANDS = set(re.findall(r"^ {4}(\w[\w-]*)", USAGE, re.MULTILINE))
 # The engine options: the trial post and the chosen folders; `--esempio` is the older spelling.
 EXAMPLE = ("--example", "--esempio")
 FOLDERS = ("--content=", "--out=")
+# The option of the image commands that picks the Image Provider of the run.
+PROVIDER = "--provider="
+# The commands that draw images, the only ones that take it.
+DRAWING = ("illustration", "image")
 # The older command names, mapped to the English ones.
 ALIASES = {
     "riferimento": "reference",
@@ -69,11 +137,13 @@ ALIASES = {
 
 
 def ready() -> None:
-    """Reads reelforge.toml and the brand pack before any command: without them, or with a
-    missing field, the command stops with one line and writes nothing."""
+    """Reads reelforge.toml, the brand pack, its blocks and its models before any command: without
+    them, with a missing field or with a block or a model in an older layout, the command stops
+    with one line and writes nothing."""
     try:
         project()
-        brand.current()
+        blocks.catalog_of(brand.current())
+        all_models()
     except ConfigError as error:
         sys.exit(str(error))
 
@@ -94,9 +164,17 @@ def options(argv: list[str]) -> tuple[list[str], Path, Path]:
 
 
 def checked(cf: str, content: Path) -> str:
-    """`check`: the rules on copy.json and facts.json of the post, without composing the projects;
-    stops with the reason if they do not hold, otherwise the line to print."""
+    """`check`: the rules on copy.json and facts.json of the post, without composing the projects,
+    followed by any project check commands in [checks]; stops with the reason if any fail."""
     composed(cf, content)
+    config = project()
+    if config.checks:
+        report = checks.run(config.checks, cf, config.root)
+        if report.failures:
+            sys.exit(report.failure_message(cf))
+        if report.unavailable:
+            print(report.unavailable_message(cf), file=sys.stderr)
+            sys.exit(checks.UNAVAILABLE)
     return f"{cf}: the rules hold"
 
 
@@ -105,6 +183,18 @@ def run(args: list[str], content: Path, out: Path) -> bool:
     command."""
     if args:
         args = [ALIASES.get(args[0], args[0]), *args[1:]]
+    # The Image Provider of this run only, among those of providers.images. The commands of the
+    # project keep their own arguments.
+    provider = {}
+    if args and args[0] in COMMANDS and (given := [a for a in args if a.startswith(PROVIDER)]):
+        if args[0] not in DRAWING:
+            sys.exit(
+                f"{PROVIDER}<name> is only for the commands that draw images: {', '.join(DRAWING)}"
+            )
+        if len(given) > 1:
+            sys.exit(f"{PROVIDER}<name> is given twice: give it once")
+        provider = {"provider": given[0].removeprefix(PROVIDER)}
+        args = [arg for arg in args if arg != given[0]]
     match args:
         case ["info"] | ["info", "--json"]:
             info.main(as_json=args[1:] == ["--json"])
@@ -122,6 +212,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
                 sys.exit(str(error))
         case ["check", cf]:
             print(checked(cf, content))
+        case ["presenter-track", cf]:
+            print(visemes.presenter_track(cf, content))
         case ["fill", cf]:
             prepare(cf, content, out)
         case ["render", cf]:
@@ -130,28 +222,47 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             print(out / cf)
         case ["render", cf, part] if part in PARTS:
             # The caption comes from copy.json and facts.json: no projects to compose.
-            if PARTS[part] != CAPTION:
-                prepare(cf, content, out)
-            render(cf, content, out, [PARTS[part]])
+            piece = PARTS[part]
+            if piece != CAPTION:
+                prepare(cf, content, out, formats=(piece,))
+            render(cf, content, out, [piece])
             print(out / cf)
         case ["approve", name]:
             _state(states.approve, name, content)
         case ["mark-published", name]:
             _state(states.mark_published, name, content)
+        case ["handoff", "--approved"] | ["handoff", "--approved", "--json"]:
+            _handoff(None, as_json=args[2:] == ["--json"], content=content, out=out)
+        case ["handoff", cf] | ["handoff", cf, "--json"] if not cf.startswith("-"):
+            _handoff(cf, as_json=args[2:] == ["--json"], content=content, out=out)
+        case ["report"] | ["report", "--json"]:
+            _report(None, as_json=args[1:] == ["--json"], content=content)
+        case ["report", day] | ["report", day, "--json"] if not (
+            day.startswith("-") and not (day[1:].isascii() and day[1:].isdigit())
+        ):
+            _report(day, as_json=args[2:] == ["--json"], content=content)
         case ["motion", reel]:
             print(motion.report(motion.motion(Path(reel))))
         case ["loudness", reel]:
             print(loudness.report(loudness.measure(Path(reel))))
         case ["illustration", name, subject]:
-            print(images.illustration(name, subject))
+            print(images.illustration(name, subject, **provider))
         case ["image", kind, name, prompt, *references] if kind in images.KINDS:
             drawn = [Path(r) for r in references]
             target = images.drafts() / images.folder_of(kind)
-            print(images.generate(Path(prompt).read_text(), drawn, name, target))
+            print(images.generate(Path(prompt).read_text(), drawn, name, target, **provider))
         case ["outfit", sheet, name]:
             outfit.outfit(Path(sheet), name)
         case ["expressions", sheet, name, number] if number in ("1", "2", "3", "4"):
             outfit.expressions(Path(sheet), name, int(number))
+        case ["mouths", sheet, name, pose]:
+            mouths.mouths(Path(sheet), name, pose)
+        case ["eyelids", sheet, name, pose]:
+            eyelids.eyelids(Path(sheet), name, pose)
+        case ["import-mascot", folder, name]:
+            import_mascot.import_mascot(Path(folder), name)
+        case ["import-mascot", folder, name, "--force"]:
+            import_mascot.import_mascot(Path(folder), name, force=True)
         case _:
             return False
     return True
@@ -168,9 +279,30 @@ def main(argv: list[str] | None = None) -> None:
     if argv[:1] == ["init"]:
         init.main(argv[1:])
         return
+    # The help, as the command or its first option, needs no project.
+    if any(arg in HELP for arg in argv[:2]):
+        print_help(ALIASES.get(argv[0], argv[0]))
+        return
+    # provider reads and changes only reelforge.toml: it runs without the brand pack, so a wrong
+    # Provider choice can be put right with it.
+    if argv[:1] == ["provider"]:
+        provider.main(argv[1:])
+        return
     ready()
     args, content, out = options(argv)
     if not run(args, content, out):
+        sys.exit(USAGE)
+
+
+def print_help(command: str) -> None:
+    """The help of `command` (or of the command line, for a help option): provider has its own,
+    the command list is that of the engine commands; it needs no project. An unknown command stops
+    with the command list, as it does without the help."""
+    if command == "provider":
+        print(provider.USAGE)
+    elif command in HELP or command in COMMANDS:
+        print(USAGE)
+    else:
         sys.exit(USAGE)
 
 
@@ -184,3 +316,33 @@ def _state(command: Callable[[str, Path], states.Move], name: str, content: Path
     if move.unsaved:
         sys.exit(move.note(name))
     print(move.note(name))
+
+
+def _handoff(cf: str | None, *, as_json: bool, content: Path, out: Path) -> None:
+    """Prints the live Handoff contract for one post or approved posts as text or JSON."""
+    try:
+        if cf is None:
+            found = handoff.approved(content, out)
+            output = (
+                json.dumps(found, ensure_ascii=False, indent=2)
+                if as_json
+                else handoff.approved_text(found)
+            )
+        else:
+            item = handoff.inspect(cf, content, out)
+            output = (
+                json.dumps(item, ensure_ascii=False, indent=2) if as_json else handoff.text(item)
+            )
+    except handoff.HandoffError as error:
+        sys.exit(str(error))
+    print(output)
+
+
+def _report(checkpoint: str | None, *, as_json: bool, content: Path) -> None:
+    """Prints metrics from `insights.json` joined with creative choices as TSV or JSON."""
+    try:
+        day = None if checkpoint is None else report.parse_checkpoint(checkpoint)
+        found = report.rows(content, day)
+    except report.ReportError as error:
+        sys.exit(str(error))
+    print(report.format_json(found) if as_json else report.tsv(found))

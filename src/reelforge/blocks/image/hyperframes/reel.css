@@ -1,0 +1,22 @@
+/* The image as wide as the safe zone (6% on the sides, 65 px), under the tag and the title:
+   the band ends where the bottom one of Instagram starts, and the image takes the space left,
+   uncropped. The short title (blocks/image) fits on one line; a wide one, all caps, wraps and
+   the image shrinks, instead of going past the edge. */
+.picture-band {
+  left: 65px;
+  right: 65px;
+  gap: 36px;
+}
+.tag:empty {
+  display: none;
+}
+.title {
+  font-size: 120px;
+  line-height: 1.05;
+}
+.picture {
+  flex: 0 1 auto;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+}

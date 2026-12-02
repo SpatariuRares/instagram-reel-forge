@@ -4,23 +4,31 @@ command names of the first release still work as aliases of the English ones."""
 
 import contextlib
 import io
+import json
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from reelforge import cli as engine
-from reelforge import images, loudness, outfit, states
+from reelforge import images, loudness, mouths, outfit, provider, states
 from reelforge.paths import CONTENT, EXAMPLES, OUT
 
-from .examples import write_post
+from .examples import run_cli, work_in, write_post
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class ExampleTest(unittest.TestCase):
     def run_render(self, *argv: str) -> list:
         calls = []
         with (
-            mock.patch.object(engine, "prepare", lambda *a: calls.append(("prepare", *a))),
+            mock.patch.object(
+                engine, "prepare", lambda *a, formats=(): calls.append(("prepare", *a, *formats))
+            ),
             mock.patch.object(engine, "render", lambda *a: calls.append(("render", *a))),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -56,16 +64,20 @@ class ExampleTest(unittest.TestCase):
 
     def test_one_part_renders_alone_and_the_caption_without_the_templates(self) -> None:
         cf = "00000000001"
-        self.assertEqual(
-            self.run_render("render", cf, "reel"),
-            [("prepare", cf, CONTENT, OUT), ("render", cf, CONTENT, OUT, ["reel"])],
-        )
-        for name in ("carousel", "carosello"):
-            with self.subTest(part=name):
-                self.assertEqual(
-                    self.run_render("render", cf, name)[-1],
-                    ("render", cf, CONTENT, OUT, ["carousel"]),
-                )
+        for piece, names in (
+            ("reel", ("reel",)),
+            ("carousel", ("carousel", "carosello")),
+            ("image", ("image", "immagine")),
+        ):
+            for name in names:
+                with self.subTest(part=name):
+                    self.assertEqual(
+                        self.run_render("render", cf, name),
+                        [
+                            ("prepare", cf, CONTENT, OUT, piece),
+                            ("render", cf, CONTENT, OUT, [piece]),
+                        ],
+                    )
         for name in ("caption", "didascalia"):
             with self.subTest(part=name):
                 self.assertEqual(
@@ -145,12 +157,61 @@ class AliasTest(unittest.TestCase):
                     drawn.assert_called_once_with("a meme", [], "piano", drafts / target)
             self.assertFalse(engine.run(["image", "posters", "x", str(prompt)], CONTENT, OUT))
 
+    def test_image_commands_take_the_image_provider_of_the_run(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            prompt = Path(folder) / "prompt.txt"
+            prompt.write_text("a meme")
+            drafts = Path(folder) / "drafts"
+            with (
+                mock.patch.object(images, "drafts", return_value=drafts),
+                mock.patch.object(images, "generate") as drawn,
+            ):
+                self.run_quietly(["image", "memes", "piano", str(prompt), "--provider=codex"])
+            drawn.assert_called_once_with("a meme", [], "piano", drafts / "meme", provider="codex")
+        with mock.patch.object(images, "illustration") as drawn:
+            self.run_quietly(["illustration", "scissors", "a pair of scissors", "--provider=agy"])
+        drawn.assert_called_once_with("scissors", "a pair of scissors", provider="agy")
+
+    def test_the_provider_option_given_twice_stops_in_one_line(self) -> None:
+        with (
+            mock.patch.object(images, "illustration") as drawn,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            engine.run(
+                ["illustration", "scissors", "x", "--provider=agy", "--provider=codex"],
+                CONTENT,
+                OUT,
+            )
+        self.assertEqual(stop.exception.code, "--provider=<name> is given twice: give it once")
+        drawn.assert_not_called()
+
+    def test_the_provider_option_on_a_command_that_draws_no_image_stops_in_one_line(self) -> None:
+        with (
+            mock.patch.object(engine, "checked") as checked,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            engine.run(["check", "post", "--provider=agy"], CONTENT, OUT)
+        self.assertEqual(
+            stop.exception.code,
+            "--provider=<name> is only for the commands that draw images: illustration, image",
+        )
+        checked.assert_not_called()
+
     def test_expressions_and_its_alias_cut_the_sheet(self) -> None:
         for name in ("expressions", "espressioni"):
             with self.subTest(name=name):
                 with mock.patch.object(outfit, "expressions") as cut:
                     self.run_quietly([name, "sheet.png", "base", "1"])
                 cut.assert_called_once_with(Path("sheet.png"), "base", 1)
+
+    def test_mouths_cuts_the_mouth_sheet_of_a_pose(self) -> None:
+        with mock.patch.object(mouths, "mouths") as cut:
+            self.run_quietly(["mouths", "bocche.png", "base", "spiega"])
+        cut.assert_called_once_with(Path("bocche.png"), "base", "spiega")
+
+    def test_the_help_of_mouths_is_the_command_list(self) -> None:
+        self.assertIn("\n    mouths <sheet> <outfit> <pose>", engine.USAGE)
+        self.assertIn("mouths", engine.COMMANDS)
 
     def test_reference_and_its_alias_rewrite_the_reference(self) -> None:
         for name in ("reference", "riferimento"):
@@ -183,6 +244,88 @@ class SplitCommandLineTest(unittest.TestCase):
     def test_an_unknown_option_stays_among_the_arguments_for_the_project(self) -> None:
         args, content, out = engine.options(["published", "--clean", "--example"])
         self.assertEqual((args, content, out), (["published", "--clean"], EXAMPLES, EXAMPLES))
+
+
+class ProjectWrapperTest(unittest.TestCase):
+    WRAPPER = """\
+import sys
+from reelforge.cli_extension import checked, options, ready, run
+
+ready()
+args, content, renders = options(sys.argv[1:])
+if not run(args, content, renders):
+    match args:
+        case ["folders", "--local"]:
+            print(content)
+            print(renders)
+        case ["validate", post]:
+            print(checked(post, content))
+        case _:
+            sys.exit("unknown project command")
+"""
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.config = self.root / "reelforge.toml"
+        shutil.copy(ROOT / "reelforge.toml", self.config)
+        shutil.copytree(ROOT / "tests/fixture/brand", self.root / "tests/fixture/brand")
+
+    def invoke(self, *args: str) -> tuple[int, str, str]:
+        result = subprocess.run(
+            [sys.executable, "-c", self.WRAPPER, *args],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        return result.returncode, result.stdout, result.stderr
+
+    def test_wrapper_delegates_to_the_engine_and_falls_back_with_resolved_options(self) -> None:
+        code, stdout, stderr = self.invoke("info", "--json")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(json.loads(stdout)["page"]["type"], "educational")
+        for options, content, renders in (
+            ([], self.root / "tests/fixture/content", self.root / "out"),
+            (["--example"], self.root / "prove", self.root / "prove"),
+            (
+                ["--content=first", "--example", "--out=selected", "--content=last"],
+                "last",
+                "selected",
+            ),
+        ):
+            with self.subTest(options=options):
+                self.assertEqual(
+                    self.invoke("folders", "--local", *options),
+                    (0, f"{content}\n{renders}\n", ""),
+                )
+
+    def test_wrapper_reuses_engine_and_project_checks_with_the_same_outcomes(self) -> None:
+        shutil.copytree(ROOT / "src/reelforge/examples/explainer", self.root / "posts/trial")
+        original = self.config.read_text()
+        for command, exit_code, stderr_contains in (
+            ([sys.executable, "-c", "assert __import__('sys').argv[1] == 'trial'"], 0, ""),
+            (
+                [sys.executable, "-c", "raise SystemExit('project rule failed')"],
+                1,
+                "project rule failed",
+            ),
+            (["./missing-check"], 3, "missing-check"),
+        ):
+            with self.subTest(exit_code=exit_code):
+                self.config.write_text(
+                    original + f"\n[checks]\ncommands = {json.dumps([command])}\n"
+                )
+                delegated = self.invoke("check", "trial", "--content=posts")
+                reused = self.invoke("validate", "trial", "--content=posts")
+                self.assertEqual(reused, delegated)
+                self.assertEqual(
+                    reused[:2], (exit_code, "trial: the rules hold\n" if exit_code == 0 else "")
+                )
+                if stderr_contains:
+                    self.assertIn(stderr_contains, reused[2])
+                else:
+                    self.assertEqual(reused[2], "")
 
 
 class StateCommandTest(unittest.TestCase):
@@ -252,3 +395,83 @@ class StateCommandTest(unittest.TestCase):
             stop.exception.code,
             "00000000001: moved to approvati/, but not saved (push: rejected): save it by hand",
         )
+
+
+class HelpTest(unittest.TestCase):
+    """`--help` and `-h`, as the command or its first option, from a folder with no reelforge.toml:
+    the command list and exit 0, except for an unknown command, which stops with it; the commands
+    that need a project, a help option among their arguments included, still stop on the missing
+    configuration."""
+
+    def setUp(self) -> None:
+        work_in(self, Path(self.enterContext(tempfile.TemporaryDirectory())).resolve())
+
+    def test_help_prints_the_command_list_and_exits_0(self) -> None:
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                self.assertEqual(run_cli(flag), (engine.USAGE + "\n", 0))
+
+    def test_the_help_of_an_engine_command_is_the_command_list(self) -> None:
+        # With the help, hook-check and the older names are engine commands too.
+        commands = (
+            "check",
+            "render",
+            "info",
+            "fill",
+            "facts",
+            "approve",
+            "handoff",
+            "report",
+            "hook-check",
+            "livello",
+        )
+        for command in commands:
+            for flag in ("--help", "-h"):
+                with self.subTest(command=command, flag=flag):
+                    self.assertEqual(run_cli(command, flag), (engine.USAGE + "\n", 0))
+
+    def test_init_and_provider_keep_their_own_help(self) -> None:
+        printed, code = run_cli("init", "--help")
+        self.assertEqual(code, 0)
+        self.assertIn("usage:", printed)
+        self.assertNotEqual(printed, engine.USAGE + "\n")
+        self.assertEqual(run_cli("provider", "--help"), (provider.USAGE + "\n", 0))
+
+    def test_no_arguments_stop_with_the_command_list(self) -> None:
+        # In a project: outside one the missing configuration stops it first.
+        work_in(self, ROOT)
+        self.assertEqual(run_cli(), ("", engine.USAGE))
+
+    def test_an_unknown_command_stops_with_the_command_list_even_with_help(self) -> None:
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                self.assertEqual(run_cli("studio", flag), ("", engine.USAGE))
+
+    def test_a_help_option_after_the_arguments_of_a_command_is_one_of_them(self) -> None:
+        # `-h` is the subject of the illustration: the command runs, and needs the project.
+        for argv in (["illustration", "scissors", "-h"], ["check", "00000000001", "--help"]):
+            with self.subTest(argv=argv):
+                printed, code = run_cli(*argv)
+                self.assertTrue(str(code).startswith("reelforge.toml is missing"), code)
+                self.assertEqual(printed, "")
+
+    def test_a_command_outside_a_project_stops_on_the_missing_configuration(self) -> None:
+        printed, code = run_cli("check", "00000000001")
+        self.assertTrue(str(code).startswith("reelforge.toml is missing"), code)
+        self.assertNotIn("\n", str(code))
+        self.assertEqual(printed, "")
+
+    def test_the_command_list_documents_help(self) -> None:
+        self.assertIn("--help", engine.USAGE)
+        self.assertIn("handoff <post> [--json]", engine.USAGE)
+        self.assertIn("handoff --approved [--json]", engine.USAGE)
+        self.assertIn("report [checkpoint] [--json]", engine.USAGE)
+
+    def test_help_documents_configured_formats_and_the_single_image_render_piece(self) -> None:
+        printed, code = run_cli("--help")
+        self.assertEqual(code, 0, code)
+        self.assertRegex(printed, r"fill <name>.*page\.formats.*reel, carousel, image")
+        self.assertRegex(printed, r"render <name>.*page\.formats")
+        self.assertIn("render <name> reel|carousel|image|caption", printed)
+        self.assertIn("refresh handoff.json", printed)
+        self.assertIn("immagine = image", printed)

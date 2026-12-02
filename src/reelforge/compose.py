@@ -1,172 +1,263 @@
-"""A post in its two formats: the slides of the carousel and the scenes of the reel, each from its
-block of the catalog (reelforge/blocks/), in the page of the format (reelforge/formats/), with the
-texts of the post, the timing and the numbering. What belongs to the brand (logo, name, fonts,
-the presenter) comes from the brand pack (brand.py); the fixed texts and the `lang` of the page
-come in the content language (language.py)."""
+"""The Scene Plans of a post, as data: an image frame, carousel slides or reel scenes, each
+from its block of the catalog (reelforge/blocks/), with their order, timing, numbering, cuts and
+sounds and the Voiceover. The Engine hands them to the Renderer of the project (renderer.py),
+which makes them pages, video and images."""
 
-import html
-import json
-import re
-import textwrap
-from pathlib import Path
+from copy import deepcopy
+from dataclasses import dataclass, field, replace
 
-from reelforge.blocks import CATALOG, Block, Fill
+from reelforge.blocks import CATALOG, Sound
 
-from . import brand
-from .language import localized
-from .models import Model
-from .paths import FORMATS
-from .presenter import staged
+from . import blinks, brand
+from .blinks import Blink
+from .models import model_of
+from .presenter import Talking, fixed_poses, outfit_of, talking
 from .rules import WIPE
+from .voiceover import ASSET, Track, Voiceover
 
-# Between apostrophes in hand-written pages, between quotes when the HyperFrames app saves them.
-VARIABLES = re.compile(r"""data-composition-variables=(?:'([^']*)'|"([^"]*)")""")
-SECTION_START = re.compile(r'(<section\b[^>]*?data-start=")\d+(")')
-COUNT = re.compile(r'(class="count">)[^<]*(<)')
-ROOT_DURATION = re.compile(r'(id="root"[^>]*?data-duration=")([\d.]+)"')
-# The start and the duration of the scene, on the root element of the fragment.
-TIMES = re.compile(r'data-start="[\d.]+" data-duration="[\d.]+"')
-# The sounds of a block: in the fragment the time is from the start of the scene («+1.35»).
-AUDIO = re.compile(r"[ \t]*<audio\b[^>]*></audio>\n?")
-OFFSET = re.compile(r'((?<![\w-])id="([^"]+)"[^>]*?data-start=")\+([\d.]+)"')
-TRACK = re.compile(r'data-track-index="(\d+)"')
-CUT = FORMATS / "reel/cut.html"
-# Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
-STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
-# Where the @font-face rules and the logo of the brand pack go in the page.
-FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
-# The brand slot of the blocks; brand pack blocks written before the English engine use the
-# second spelling, which still works.
-HEADERS = ("<!-- brand -->", "<!-- marchio -->")
+# The sounds of the reel format: the music (the engine picks it from the brand pack tracks, as
+# long as the reel), lower under a Voiceover, the whoosh of each cut and the Voiceover, from the
+# start of the reel at full volume. These are timing/mixing cues, not default audio sources.
+MUSIC = Sound("bgm", "", 0, 0.8, fade_in=0.2, fade_out=1.2)
+UNDER_VOICEOVER = 0.3
+WHOOSH = Sound("whoosh", "", 0.57, 0.8, role="cut")
+VOICEOVER = Sound("voiceover", ASSET, 0, 1)
 
 
-def carousel(project: Path, post: dict, slides: list[dict]) -> None:
-    """The slides of the carousel in their order, one per second, each with its number «n/N»."""
-    used = blocks_of(slides)
-    fill = Fill("carousel", project, post)
-    parts = [CATALOG[slide["kind"]].fill(part(slide, "carousel"), slide, fill) for slide in slides]
-    source = assemble("carousel", used, parts)
-    (project / "index.html").write_text(number_slides(with_variables(source, used, post)))
+# How long a static frame lasts, standalone or in a carousel.
+SLIDE_SECONDS = 1
 
 
-def reel(project: Path, post: dict, scenes: list[dict], model: Model) -> float:
-    """The scenes of the reel one after the other, each as long as its block says, with its
-    sounds at the right time and a cut (wipe and whoosh) at the start of each one after the first;
-    then the music and the duration. The sounds go at the end, in the order of their tracks.
-    Returns the duration, for the music."""
-    used = blocks_of(scenes)
-    fill = Fill("reel", project, post)
-    page = (FORMATS / "reel/index.html").read_text()
-    sounds = AUDIO.findall(page)
-    page = AUDIO.sub("", page)
-    parts, starts, at = [], [], 0
-    for scene in scenes:
+@dataclass(frozen=True, init=False)
+class ImagePlan:
+    """The Scene Plan of a single image: the slide, its block and the frame duration."""
+
+    _slide: dict = field(repr=False)
+    block: str
+    seconds: int
+
+    def __init__(self, slide: dict, block: str, seconds: int = SLIDE_SECONDS) -> None:
+        object.__setattr__(self, "_slide", deepcopy(slide))
+        object.__setattr__(self, "block", block)
+        object.__setattr__(self, "seconds", seconds)
+
+    @property
+    def slide(self) -> dict:
+        """Give the Renderer a working dictionary without sharing the planned slide."""
+        return deepcopy(self._slide)
+
+
+def image_plan(slide: dict) -> ImagePlan:
+    return ImagePlan(slide, slide["kind"])
+
+
+@dataclass(frozen=True)
+class CarouselSlide:
+    """A slide of the carousel in its Scene Plan: the slide of the post, its block, its number
+    «n/N» and when it starts and how long it lasts, in seconds."""
+
+    slide: dict
+    block: str
+    number: int
+    start: int
+    seconds: int = SLIDE_SECONDS
+
+
+@dataclass(frozen=True)
+class CarouselPlan:
+    """The Scene Plan of the carousel: its slides in order and its duration."""
+
+    slides: tuple[CarouselSlide, ...]
+
+    @property
+    def total(self) -> int:
+        return len(self.slides)
+
+    @property
+    def seconds(self) -> int:
+        return sum(slide.seconds for slide in self.slides)
+
+
+def carousel_plan(slides: list[dict]) -> CarouselPlan:
+    """The slides of the carousel in their order, one per second, each numbered of the total."""
+    return CarouselPlan(
+        tuple(
+            CarouselSlide(slide, slide["kind"], number, start=(number - 1) * SLIDE_SECONDS)
+            for number, slide in enumerate(slides, start=1)
+        )
+    )
+
+
+@dataclass(frozen=True)
+class TalkingScene:
+    """The talking presenter of one scene, resolved from the presenter track: her talking pose
+    (its size in pixels and its mouth patches, where they go on the pose as it is on disk); the
+    visemes as changes, each (time in the reel, viseme), the first at the start of the scene,
+    `rest` showing the pose's own mouth; the talking bob, one (time in the reel, level from 0 to
+    1) per frame of `bob_frame` seconds. Times in hundredths of a second."""
+
+    pose: Talking
+    visemes: tuple[tuple[float, str], ...]
+    bob_frame: float
+    bob: tuple[tuple[float, float], ...]
+    # The pose changes inside the scene (pose_track.py), each (time in the reel, talking pose
+    # with its size and its mouths); none: she keeps her pose.
+    poses: tuple[tuple[float, Talking], ...] = ()
+    # The blinks of the scene, if her pose has an eyelid patch and the track has blinks.
+    blink: Blink | None = None
+
+
+@dataclass(frozen=True)
+class ReelScene:
+    """A scene of the reel in the Scene Plan: its slide, the block it picks, when it starts and
+    how long it lasts, in seconds, the sounds of its block, at their time in the reel, and the
+    lip sync of its presenter if she is in a talking pose and the Voiceover has a presenter
+    track."""
+
+    slide: dict
+    block: str
+    start: float
+    seconds: float
+    sounds: tuple[Sound, ...]
+    presenter: TalkingScene | None = None
+
+
+@dataclass(frozen=True)
+class ReelCut:
+    """A cut of the reel in the Scene Plan: when its wipe starts, the colour of the wipe (`action`
+    or `accent`) and its whoosh."""
+
+    start: float
+    colour: str
+    whoosh: Sound | None
+
+
+@dataclass(frozen=True)
+class ReelPlan:
+    """The Scene Plan of the reel: its scenes in order, the cuts between them, the music, the
+    sound of the Voiceover if it has one, how long it lasts and whether the music mixes after the
+    whooshes of the cuts (the model says it) instead of before them."""
+
+    scenes: tuple[ReelScene, ...]
+    cuts: tuple[ReelCut, ...]
+    music: Sound | None
+    voiceover: Sound | None
+    seconds: float
+    music_after_cuts: bool = False
+
+
+def reel_plan(
+    post: dict, scenes: list[dict], voiceover: Voiceover | None = None, *, music: str | None = None
+) -> ReelPlan:
+    """The Scene Plan of the reel: the scenes one after the other, each as long as its block
+    says. With a `voiceover`, one script block per scene: each voiced scene lasts until the next
+    script block starts, the last one until the voiceover ends; the scenes after it keep the
+    length of their block (voiceover.found sees that the script blocks are not more than the
+    scenes). The sounds of each block at their offset from the start of its scene, or where the
+    block moves them for the length of the scene. A cut at the start of each scene after the
+    first, its wipe centred on the change, its colour in turn and its whoosh with the wipe; the
+    music as long as the reel, lower under a Voiceover, mixed where the model of the post says;
+    the Voiceover as long as voice.wav, in hundredths of a second."""
+    voiced_ends = voiceover.scene_ends() if voiceover else ()
+    planned, at = [], 0
+    for n, scene in enumerate(scenes):
         block = CATALOG[scene["kind"]]
-        seconds = block.seconds(scene, post)
-        source = block.fill(part(scene, "reel"), scene, fill)
-        source = TIMES.sub(f'data-start="{at:g}" data-duration="{seconds:g}"', source, count=1)
-        offsets = block.sounds(seconds)
-
-        def timed(match: re.Match, at: float = at, offsets: dict = offsets) -> str:
-            offset = offsets.get(match[2], float(match[3]))
-            return f'{match[1]}{round(at + offset, 2):g}"'
-
-        source = OFFSET.sub(timed, source)
-        sounds += AUDIO.findall(source)
-        parts.append(AUDIO.sub("", source))
-        starts.append(at)
+        voiced = n < len(voiced_ends)
+        seconds = round(voiced_ends[n] - at, 2) if voiced else block.seconds(scene, post)
+        offsets = block.offsets(seconds)
+        sounds = tuple(
+            replace(sound, at=round(at + offsets.get(sound.id, sound.at), 2))
+            for cue in block.sounds
+            if (sound := effect(cue)) is not None
+        )
+        track = voiceover.track if voiced and voiceover else None
+        lips = talking_scene(post, scene, at, seconds, track) if track else None
+        lips = with_scene_blinks(post, lips, at, seconds, track) if lips else None
+        planned.append(ReelScene(scene, scene["kind"], at, seconds, sounds, lips))
         at = round(at + seconds, 2)
-    for n, change in enumerate(starts[1:], start=1):
-        cut = (
-            CUT.read_text()
-            .replace('data-start="0"', f'data-start="{round(change - WIPE / 2, 2):g}"')
-            .replace('id="whoosh-1"', f'id="whoosh-{n}"')
-            .replace("--color-action", "--color-accent" if n % 2 == 0 else "--color-action")
-        )
-        parts.append(AUDIO.sub("", cut))
-        track = f'data-track-index="{model.cut_track(n)}"'
-        sounds += [TRACK.sub(track, whoosh) for whoosh in AUDIO.findall(cut)]
-    # The music, the first sound of the page, as long as the reel.
-    sounds[0] = TRACK.sub(
-        f'data-track-index="{model.music_track}"',
-        sounds[0].replace('data-duration="0"', f'data-duration="{at:g}"'),
+    cuts = []
+    for n, scene in enumerate(planned[1:], start=1):
+        start = round(scene.start - WIPE / 2, 2)
+        cue = effect(WHOOSH)
+        whoosh = replace(cue, id=f"whoosh-{n}", at=start) if cue else None
+        cuts.append(ReelCut(start, "accent" if n % 2 == 0 else "action", whoosh))
+    volume = UNDER_VOICEOVER if voiceover else MUSIC.volume
+    music = replace(MUSIC, src=music, seconds=at, volume=volume) if music else None
+    spoken = replace(VOICEOVER, seconds=round(voiceover.seconds, 2)) if voiceover else None
+    after_cuts = model_of(post).music_after_cuts
+    return ReelPlan(tuple(planned), tuple(cuts), music, spoken, at, after_cuts)
+
+
+def talking_scene(
+    post: dict, slide: dict, start: float, seconds: float, track: Track
+) -> TalkingScene | None:
+    """The talking presenter of the scene from `start` for `seconds`, if its slide shows her in
+    a talking pose of the post's outfit; otherwise None, and she stays still."""
+    presenter = brand.current().presenter
+    if presenter is None or slide.get("presenter", True) is False or "pose" not in slide:
+        return None
+    pose = talking(presenter, outfit_of(post, presenter), slide["pose"])
+    if pose is None:
+        return None
+    end = round(start + seconds, 2)
+    changes = [
+        (max(0.0, round(i / track.mouth_rate - track.lead, 2)), viseme)
+        for i, viseme in enumerate(track.visemes)
+        if i == 0 or viseme != track.visemes[i - 1]
+    ]
+    first = next((viseme for at, viseme in reversed(changes) if at <= start), "rest")
+    visemes = ((start, first), *((at, v) for at, v in changes if start < at < end))
+    times = ((round(i / track.bob_rate, 2), level) for i, level in enumerate(track.bob))
+    bob = tuple((at, level) for at, level in times if start <= at < end)
+    return TalkingScene(
+        pose,
+        visemes,
+        round(1 / track.bob_rate, 4),
+        bob,
+        pose_changes(presenter, post, pose.pose, start, end, track),
     )
-    sounds.sort(key=lambda sound: int(TRACK.search(sound)[1]))
-    source = assemble("reel", used, parts + sounds, page)
-    source = ROOT_DURATION.sub(lambda m: f'{m[1]}{at:g}"', with_variables(source, used, post))
-    (project / "index.html").write_text(source)
-    return at
 
 
-def blocks_of(slides: list[dict]) -> list[Block]:
-    """The blocks of the slides, once each, in the order they appear."""
-    return [CATALOG[name] for name in dict.fromkeys(slide["kind"] for slide in slides)]
+def with_scene_blinks(
+    post: dict, lips: TalkingScene, start: float, seconds: float, track: Track
+) -> TalkingScene:
+    """The talking scene with the blinks of the track that fall in it while she is in a
+    talking pose with an eyelid patch, hers or one she switches to (blinks.py); otherwise
+    unchanged."""
+    if not track.blinks:
+        return lips
+    presenter = brand.current().presenter
+    outfit = outfit_of(post, presenter)
+    poses = ((start, lips.pose.pose), *((at, pose.pose) for at, pose in lips.poses))
+    found = {name: blinks.eyelids(presenter, outfit, name) for _, name in poses}
+    patches = {name: patch for name, patch in found.items() if patch is not None}
+    blink = blinks.in_scene(patches, track.blink_duration, track.blinks, start, seconds, poses)
+    return replace(lips, blink=blink) if blink else lips
 
 
-def part(slide: dict, format: str) -> str:
-    """The fragment of the block of the slide, with the presenter poses of the brand pack."""
-    return staged(CATALOG[slide["kind"]].part(format, "html"), brand.current().presenter)
+def pose_changes(
+    presenter: brand.Presenter, post: dict, own: str, start: float, end: float, track: Track
+) -> tuple[tuple[float, Talking], ...]:
+    """The changes of the pose track inside the scene from `start` to `end` whose presenter is in
+    the talking pose `own`: only to the other talking poses of the post's outfit, never in or to
+    the cover and closing poses, which keep their meaning."""
+    fixed = fixed_poses(presenter)
+    if own in fixed:
+        return ()
+    outfit = outfit_of(post, presenter)
+    changes, current = [], own
+    for at, name in track.poses:
+        if not start < at < end or name == current or name in fixed:
+            continue
+        if (pose := talking(presenter, outfit, name)) is not None:
+            changes.append((at, pose))
+            current = name
+    return tuple(changes)
 
 
-def assemble(format: str, used: list[Block], parts: list[str], page: str | None = None) -> str:
-    """The page of the format with the fragments of the slides in their place and, once per
-    block, its CSS inside :where([data-block="…"]) (its rules hold only in its slides, with their
-    specificity) and its script; then the fonts and the logo of the brand pack and, in every
-    block, the brand slot. The fixed texts of the page (its `lang`) in the content language."""
-    page = localized(page or (FORMATS / format / "index.html").read_text())
-    styles = "".join(
-        textwrap.indent(
-            f':where([data-block="{block.name}"]) {{\n'
-            + textwrap.indent(block.part(format, "css"), "  ")
-            + "}\n",
-            "      ",
-        )
-        for block in used
-        if block.part(format, "css")
-    )
-    scripts = "".join(textwrap.indent(block.part(format, "js"), "      ") for block in used)
-    shown = "".join(textwrap.indent(source, "      ") for source in parts)
-    pack = brand.current()
-    source = (
-        page.replace(STYLES, STYLES + styles, 1)
-        .replace(PARTS, PARTS + shown, 1)
-        .replace(SCRIPTS, SCRIPTS + scripts, 1)
-        .replace(FONTS, textwrap.indent(pack.font_faces, "      "), 1)
-        .replace(SYMBOL, textwrap.indent(pack.symbol, "      "), 1)
-    )
-    for header in HEADERS:
-        source = source.replace(header, pack.header)
-    return source
-
-
-def with_variables(source: str, used: list[Block], post: dict) -> str:
-    """The composition variables of the blocks with the values of the post (those the post does
-    not have, the tags, keep the sample value, in the content language), in the attribute of the
-    page and in the elements that show them (data-var-text)."""
-    variables = {}
-    for block in used:
-        for variable in block.variables:
-            variables.setdefault(
-                variable["id"],
-                dict(
-                    variable,
-                    label=localized(variable["label"]),
-                    default=localized(variable["default"]),
-                ),
-            )
-    for variable in variables.values():
-        variable["default"] = value = post.get(variable["id"], variable["default"])
-        shown = re.compile(rf'(data-var-text="{re.escape(variable["id"])}"[^>]*>)[^<]*(<)')
-        text = html.escape(value, quote=False)
-        source = shown.sub(lambda m, text=text: f"{m[1]}{text}{m[2]}", source)
-    attribute = html.escape(json.dumps(list(variables.values()), ensure_ascii=False), quote=True)
-    return VARIABLES.sub(lambda _: f"data-composition-variables='{attribute}'", source, count=1)
-
-
-def number_slides(source: str) -> str:
-    """Every slide at its second, with its number «n/N», and the total duration."""
-    total = len(SECTION_START.findall(source))
-    starts, numbers = iter(range(total)), iter(range(1, total + 1))
-    source = SECTION_START.sub(lambda m: f"{m[1]}{next(starts)}{m[2]}", source)
-    source = COUNT.sub(lambda m: f"{m[1]}{next(numbers)}/{total}{m[2]}", source)
-    return ROOT_DURATION.sub(lambda m: f'{m[1]}{total}"', source, count=1)
+def effect(cue: Sound) -> Sound | None:
+    """Resolve only declared roles; explicit custom-block sources keep their meaning."""
+    if cue.role is None:
+        return cue
+    source = brand.current().sfx_roles.get(cue.role)
+    return replace(cue, src=f"assets/sfx/{source}", role=None) if source else None

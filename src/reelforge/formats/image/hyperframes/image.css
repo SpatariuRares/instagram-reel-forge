@@ -1,0 +1,13 @@
+/* A standalone image has no swipe hint or slide counter. */
+.count,
+.swipe {
+  display: none !important;
+}
+/* Preserve the right-hand position of a sticker when the swipe hint is hidden. */
+.foot:has(> .swipe) {
+  justify-content: flex-end;
+}
+.foot:empty,
+.foot:has(> :is(.count, .swipe)):not(:has(> :not(.count, .swipe))) {
+  display: none !important;
+}

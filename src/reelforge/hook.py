@@ -8,7 +8,8 @@ under a project (content in a separate repo, reached through a symlink), walking
 session's folder. It checks only a post folder inside the declared content or examples folders:
 `<folder>/<post>/` or `<folder>/<state>/<post>/`, with the state names of the configuration. The
 exit code is the hook's: 0 and silent when there is nothing to check or the rules hold, 2 with the
-reasons on stderr when they don't.
+reasons on stderr when rules or declared project checks fail, and 0 with a warning on stderr when
+declared project checks could not run.
 """
 
 import json
@@ -18,6 +19,7 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
+from . import checks
 from .config import Config, ConfigError, find, load
 
 # The files of a post that `check` reads.
@@ -87,10 +89,11 @@ def run(payload: str, stderr: TextIO) -> int:
     if found is None:
         return SILENT
     post, example = found
-    command = [sys.executable, "-m", "reelforge", "check", post]
+    # -P: the project root, where the check runs, is not on the module path, as for the command.
+    command = [sys.executable, "-P", "-m", "reelforge", "check", post]
     if example:
         command.append("--example")
-    shown = "reelforge check " + " ".join(command[4:])
+    shown = " ".join(command[3:])
     try:
         done = subprocess.run(
             command, cwd=config.root, capture_output=True, text=True, timeout=TIMEOUT
@@ -100,10 +103,16 @@ def run(payload: str, stderr: TextIO) -> int:
         return BLOCKING
     if done.returncode == 0:
         return SILENT
-    output = (done.stderr + done.stdout).strip().splitlines()[-LINES:]
-    print(f"{post}: {file} breaks the content rules (`{shown}`):", file=stderr)
-    print("\n".join(output), file=stderr)
-    return BLOCKING
+    unavailable = done.returncode == checks.UNAVAILABLE
+    header = (
+        f"{post}: extra checks did not run (`{shown}`):"
+        if unavailable
+        else f"{post}: {file} breaks the content rules (`{shown}`):"
+    )
+    print(header, file=stderr)
+    if output := checks.output_of(done).splitlines()[-LINES:]:
+        print("\n".join(output), file=stderr)
+    return SILENT if unavailable else BLOCKING
 
 
 def main() -> None:

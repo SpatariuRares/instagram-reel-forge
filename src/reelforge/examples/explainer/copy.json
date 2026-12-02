@@ -1,0 +1,48 @@
+{
+  "format": "explainer",
+  "name": "Equity e stock option",
+  "hook": "Equity, stock option, vesting? Tre parole, zero panico. 📚",
+  "emoji": "📚",
+  "tag_hook": "Da sapere",
+  "reel_seconds": 40,
+  "caption": "Equity, stock option, vesting? Tre parole, zero panico. 📚\n\nUn post d'esempio, per l'anteprima dei blocchi.",
+  "slides": [
+    {
+      "tag": "Equity",
+      "title": "Un pezzo dell'azienda",
+      "text": "È una quota della società: se l'azienda cresce, vale di più anche la tua parte.",
+      "pose": "spiega"
+    },
+    {
+      "tag": "Stock option",
+      "title": "Tre cose da chiedere",
+      "items": [
+        ["⏳", "Quanto dura il vesting"],
+        ["💶", "A che prezzo compri"],
+        ["🚪", "Cosa succede se te ne vai"]
+      ],
+      "pose": "indica"
+    },
+    {
+      "tag": "In numeri",
+      "title": "Quante sono",
+      "value": "1.200",
+      "label": "startup con un piano di stock option",
+      "source": "https://www.dati.example/stock-option",
+      "pose": "presenta"
+    },
+    {
+      "tag": "Il vesting",
+      "title": "Si matura col tempo",
+      "text": "Le opzioni diventano tue un po' alla volta, se resti in azienda.",
+      "pose": "sorpresa"
+    },
+    {
+      "kind": "image",
+      "tag": "Un'immagine",
+      "title": "Una figura del post",
+      "image": "figura.png",
+      "image_has_presenter": true
+    }
+  ]
+}

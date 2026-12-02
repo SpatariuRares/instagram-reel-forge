@@ -1,0 +1,18 @@
+/* The pose changes of the talking presenter (the pose track), only in the reels that have them:
+   each pose with its own mouth patches; the poses she switches to over the one she starts in,
+   hidden until their change; the switch pops from her feet. */
+.presenter .pop {
+  transform-origin: 50% 100%;
+}
+.presenter .pose {
+  position: relative;
+}
+.presenter .pose--swap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin: 0 auto;
+  opacity: 0;
+}

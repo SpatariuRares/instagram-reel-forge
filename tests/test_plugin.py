@@ -24,12 +24,25 @@ SKILLS = (
     "find-meme",
     "voice",
     "viral",
+    "analyze",
     "init",
+    "init-presenter",
+    "to-briefs",
+    "plan-posts",
 )
 
 
 def read(path: str) -> dict:
     return json.loads((ROOT / path).read_text())
+
+
+def skill_file(name: str) -> tuple[dict[str, str], str]:
+    """The frontmatter fields and the body of `skills/<name>/SKILL.md`, split at its `---` lines."""
+    text = (ROOT / "skills" / name / "SKILL.md").read_text()
+    front, sep, body = text.removeprefix("---\n").partition("\n---\n")
+    if not sep:
+        raise AssertionError(f"skills/{name}/SKILL.md has no closing --- line")
+    return dict(line.split(": ", 1) for line in front.splitlines()), body
 
 
 class ManifestTest(unittest.TestCase):
@@ -65,13 +78,41 @@ class ManifestTest(unittest.TestCase):
                 self.assertTrue((ROOT / folder).is_dir())
 
     def test_the_init_skill_asks_and_calls_init(self) -> None:
-        skill = (ROOT / "skills" / "init" / "SKILL.md").read_text()
-        front, _, body = skill.removeprefix("---\n").partition("\n---\n")
-        fields = dict(line.split(": ", 1) for line in front.splitlines())
+        fields, body = skill_file("init")
         self.assertEqual(fields["name"], "init")
         self.assertTrue(fields["description"])
         self.assertIn("one question at a time", body)
         self.assertIn("reelforge init --answers", body)
+
+    def test_the_init_skill_says_when_a_project_needs_python_path(self) -> None:
+        skill = (ROOT / "skills" / "init" / "SKILL.md").read_text()
+        self.assertIn("python_path", skill)
+        self.assertIn("[cover] art", skill)
+        self.assertIn("[texts] rules", skill)
+
+
+class PreparePostTest(unittest.TestCase):
+    def test_prepare_post_only_waits_for_a_reel_length_when_rendering_a_reel(self) -> None:
+        skill = (ROOT / "skills" / "prepare-post" / "SKILL.md").read_text()
+        length = skill.split("## 1. Length", 1)[1].split("## 2.", 1)[0]
+        self.assertRegex(length, r"(?s)If `page\.formats` includes `reel`.*ask.*wait")
+        self.assertRegex(length, r"If `page\.formats` omits `reel`, skip the question")
+        self.assertIn("a valid `reel_seconds`", length)
+
+    def test_prepare_post_documents_full_render_and_single_image_redo(self) -> None:
+        skill = (ROOT / "skills" / "prepare-post" / "SKILL.md").read_text()
+        self.assertIn('argument-hint: "<post id> [post type] [reel|carousel|image|caption]"', skill)
+        full_render = skill.split("## 6. Blocks and render", 1)[1].split("## 7.", 1)[0]
+        for term in (
+            "`reelforge render <id>`",
+            "`page.formats`",
+            "`image.jpg`",
+            "`handoff.json`",
+        ):
+            self.assertIn(term, full_render)
+        redo = skill.split("## 9. One piece only", 1)[1]
+        self.assertIn("`reelforge render <id> reel|carousel|image|caption`", redo)
+        self.assertIn("`handoff.json`", redo)
 
 
 def source(name: str) -> str:
@@ -115,3 +156,143 @@ class KnowledgeKeysTest(unittest.TestCase):
         for key in KNOWLEDGE:
             with self.subTest(key=key):
                 self.assertIn(f"`{key}`", skill)
+
+
+class BatchFlowTest(unittest.TestCase):
+    """The batch flow (#85): `plan-posts` writes one Batch plan, `to-briefs` turns it into Post
+    briefs and lists their frontier, `prepare-post` makes each post (#86-#88)."""
+
+    def skill(self, name: str) -> tuple[dict[str, str], str]:
+        return skill_file(name)
+
+    def test_valid_frontmatter(self) -> None:
+        fields, _ = self.skill("plan-posts")
+        self.assertEqual(fields["name"], "plan-posts")
+        self.assertTrue(fields["description"])
+        self.assertTrue(fields["argument-hint"])
+
+    def test_plan_posts_starts_like_prepare_post_and_writes_the_three_sections(self) -> None:
+        _, body = self.skill("plan-posts")
+        for term in (
+            "reelforge info --json",
+            "show its one line and stop",
+            "`plans/`",
+            "## Chosen",
+            "## Shared resources",
+            "## Discarded",
+            "Write no brief",
+        ):
+            with self.subTest(term=term):
+                self.assertIn(term, body)
+
+    def test_to_briefs_reads_a_batch_plan_and_points_back_to_it(self) -> None:
+        _, body = self.skill("to-briefs")
+        self.assertIn("Batch plan", body)
+        self.assertRegex(body, r'plan = "plans/')
+
+    def test_to_briefs_runs_the_frontier_on_a_plan_and_marks_a_resource_done(self) -> None:
+        _, body = self.skill("to-briefs")
+        self.assertIn("frontier.py <renders/plans/<date>.md>", body)
+        self.assertIn("scripts/brief_status.py <renders>/<id>/brief.md done", body)
+
+    def test_plan_posts_speaks_of_batches_not_of_the_calendar(self) -> None:
+        fields, body = self.skill("plan-posts")
+        for text in (fields["description"], body):
+            for word in ("the week", "today", "last week"):
+                with self.subTest(word=word):
+                    self.assertNotIn(word, text.replace("today's date", ""))
+
+    def test_the_readme_and_glossary_name_the_batch_flow(self) -> None:
+        readme = (ROOT / "README.md").read_text()
+        for name in ("`plan-posts`", "`to-briefs`"):
+            with self.subTest(name=name):
+                self.assertIn(name, readme)
+        self.assertIn("**Batch plan**:", (ROOT / "GLOSSARY.md").read_text())
+
+
+class AnalyzeSkillTest(unittest.TestCase):
+    """The analyze skill turns `reelforge report` output into `knowledge.lessons` (#50)."""
+
+    def test_valid_frontmatter(self) -> None:
+        fields, _ = skill_file("analyze")
+        self.assertEqual(fields["name"], "analyze")
+        self.assertTrue(fields["description"])
+        self.assertTrue(fields["argument-hint"])
+
+    def test_reads_project_context_from_reelforge_info(self) -> None:
+        _, body = skill_file("analyze")
+        self.assertIn("reelforge info --json", body)
+        for field in (
+            "page.language",
+            "page.preset.metric",
+            "knowledge.lessons",
+            "folders.renders",
+            "states",
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, body)
+        self.assertIn("[knowledge]", body)
+        self.assertIn("brand.toml", body)
+        self.assertRegex(body, r"stop and ask.*declare")
+
+    def test_runs_report_with_fallback_and_empty_guidance(self) -> None:
+        _, body = skill_file("analyze")
+        self.assertIn("reelforge report", body)
+        self.assertIn("7", body)
+        self.assertIn("insights.json", body)
+        self.assertRegex(body, r"external publishing app")
+
+    def test_cross_references_copy_and_critiques_and_compares_within_kind(self) -> None:
+        _, body = skill_file("analyze")
+        self.assertIn("copy.json", body)
+        self.assertIn("critique/", body)
+        self.assertRegex(body, r"top\s+3.*bottom\s+3|top\s+3.*and.*bottom\s+3")
+        self.assertRegex(body, r"reels\s+against\s+reels")
+        self.assertRegex(body, r"carousels/images\s+against\s+carousels/images")
+        for metric in ("skip_pct", "avg_watch_s", "saved_pct", "shares_pct"):
+            with self.subTest(metric=metric):
+                self.assertIn(metric, body)
+        for group in ("hook formula", "model", "slides", "outfit", "weekday", "hour"):
+            with self.subTest(group=group):
+                self.assertIn(group, body)
+
+    def test_enforces_prudence_no_pii_and_no_auto_commit(self) -> None:
+        _, body = skill_file("analyze")
+        lower = body.lower()
+        self.assertRegex(lower, r"<5|fewer than 5")
+        self.assertIn("signal", lower)
+        self.assertRegex(lower, r"outlier.*not\s+a\s+trend")
+        self.assertRegex(lower, r"never\s+invent\s+causal")
+        self.assertRegex(lower, r"aggregate\s+post\s+metrics")
+        for pii in ("handles", "profiles", "comments"):
+            with self.subTest(pii=pii):
+                self.assertIn(pii, lower)
+        self.assertRegex(lower, r"never\s+(auto-)?commit|do\s+not\s+commit")
+
+    def test_defines_lessons_structure_and_prior_lesson_handling(self) -> None:
+        _, body = skill_file("analyze")
+        lower = body.lower()
+        self.assertRegex(lower, r"(at\s+most\s+3|max(imum)?\s+3).*lessons")
+        self.assertRegex(lower, r"(1|one)\s+concrete\s+experiment")
+        self.assertRegex(lower, r"keep.*still\s+supports")
+        self.assertRegex(lower, r"drop.*contradict")
+        for header_part in ("date", "checkpoint day", "counts per kind"):
+            with self.subTest(header_part=header_part):
+                self.assertIn(header_part, lower)
+
+    def test_contains_no_instagram_api_token_or_auxio_references(self) -> None:
+        skill = (ROOT / "skills" / "analyze" / "SKILL.md").read_text()
+        for forbidden in (
+            "graph.instagram.com",
+            "graph.facebook.com",
+            "INSTAGRAM_ACCESS_TOKEN",
+            "token.json",
+            "auxio",
+            "build.py",
+            "lezioni.md",
+            "da-pubblicare",
+            "explainer",
+            "startup",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden.lower(), skill.lower())

@@ -3,7 +3,7 @@
 import unittest
 
 from reelforge import rules
-from reelforge.blocks import punto
+from reelforge.blocks import point
 
 from .examples import FACTS, FIGURE
 
@@ -115,14 +115,14 @@ class ExplainerProblemsTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            punto.presenter_problems(
+            point.presenter_problems(
                 {"text": "Una legge.", "image_has_presenter": True}, "slide 1"
             ),
             ["slide 1: «image_has_presenter» only works with «image»"],
         )
 
     def test_an_image_slide_is_only_its_picture_and_its_title(self) -> None:
-        meme = {"kind": "immagine", "image": "meme.png", "title": "EU Inc, il piano"}
+        meme = {"kind": "image", "image": "meme.png", "title": "EU Inc, il piano"}
         self.assertEqual(
             rules.explainer_problems([dict(meme, image_has_presenter=True), FIGURE], FACTS, 40), []
         )
@@ -134,7 +134,7 @@ class ExplainerProblemsTest(unittest.TestCase):
                     dict(meme, title="Senza posa", pose="pensa", text="E un testo."),
                     dict(meme, title="Fuori", image="../meme.png"),
                     dict(meme, title="Nel 2025"),
-                    {"kind": "immagine", "title": "Vuota"},
+                    {"kind": "image", "title": "Vuota"},
                     dict(meme, kind="meme", title="Meme"),
                 ],
                 FACTS,
@@ -146,19 +146,24 @@ class ExplainerProblemsTest(unittest.TestCase):
                 "it does not fit a line",
                 "slide 2 (Lunghissimissimissimo): «title» over 20 characters, it does not fit a "
                 "line",
-                "slide 3 (Senza posa): «immagine» shows only the image and the title, without "
+                "slide 3 (Senza posa): «image» shows only the image and the title, without "
                 "pose, text",
                 "slide 4 (Fuori): «image» is the name of a file in the post folder",
                 "slide 5 (Nel 2025): 2025 is not in the research facts",
                 "slide 6 (Vuota): image missing",
-                "slide 7 (Meme): unknown kind «meme», they are punto, immagine",
+                "slide 7 (Meme): unknown kind «meme», they are point, image",
             ],
         )
+
+    def test_an_old_italian_kind_says_its_new_name(self) -> None:
+        old = dict(FIGURE, kind="punto")
+        [problem] = rules.explainer_problems([old], FACTS, 40)
+        self.assertIn("unknown kind «punto»: «punto» is now «point»", problem)
 
     def test_the_caption_of_an_illustration_takes_reading_time(self) -> None:
         drawing = {"tag": "Il taglio", "title": "A pezzi", "image": "forbici.png", "pose": "pensa"}
         # One second to enter, then 6 words a second: title and caption, 2 + 28 words.
-        self.assertEqual(punto.reading_seconds(dict(drawing, caption="parola " * 28)), 6)
+        self.assertEqual(point.reading_seconds(dict(drawing, caption="parola " * 28)), 6)
 
     def test_the_reel_stays_within_the_chosen_length(self) -> None:
         text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
@@ -180,11 +185,11 @@ class SlideThemesTest(unittest.TestCase):
 
     def test_a_free_slide_takes_a_background_unlike_its_neighbours(self) -> None:
         slides = [
-            {"kind": "numero"},
-            {"kind": "chi"},
-            {"kind": "domanda"},
-            {"kind": "foto"},
-            {"kind": "lista"},
+            {"kind": "number"},
+            {"kind": "who"},
+            {"kind": "question"},
+            {"kind": "photo"},
+            {"kind": "list"},
         ]
         themes = rules.slide_themes(slides)
         # The fixed backgrounds of the blocks stay; the others change from one slide to the next.
@@ -193,7 +198,7 @@ class SlideThemesTest(unittest.TestCase):
             self.assertNotEqual(before, after, themes)
 
     def test_a_background_written_in_copy_wins(self) -> None:
-        slides = [{"kind": "numero", "theme": "tenue"}, {"kind": "domanda"}]
+        slides = [{"kind": "number", "theme": "tenue"}, {"kind": "question"}]
         self.assertEqual(rules.slide_themes(slides)[0], "tenue")
 
 
