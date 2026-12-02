@@ -879,7 +879,8 @@ claude plugin install instagram-reel-forge@instagram-reel-forge
 `claude --plugin-dir <checkout>` loads the plugin from a local checkout instead, for development.
 
 The skills: `init` (a new project), `init-presenter` (the presenter step by step: her
-character, the base outfit sheet and its poses, then her expressions, talking poses and voice,
+character, the base outfit sheet and its poses (or an existing Talking Explainer mascot imported
+with `reelforge import-mascot`), then her expressions, talking poses and voice,
 with `scripts/presenter_status.py` to say which steps are done, missing or broken and resume at
 the first missing one, and `scripts/hear_voice.py` to hear her voice before it is declared
 in `[knowledge]`), `prepare-post` (one post from facts to an approved render,
