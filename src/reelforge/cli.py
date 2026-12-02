@@ -57,9 +57,10 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # Explainer mascot as an outfit: its poses, the mouths and the
                             # eyelids of its talking poses with their fit files, its faces
                             # as expressions, its fx stickers in fx/ beside the presenter,
-                            # its sources and MIT notice in <outfit>-source/; prints the
-                            # [presenter] values to paste; stops on an existing outfit folder
-                            # unless --force; no Image Provider
+                            # its sources in <outfit>-source/, the Talking Explainer license
+                            # with each; prints the [presenter] values to paste; stops,
+                            # writing nothing, on an existing outfit folder unless --force
+                            # (which replaces it); no Image Provider
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
                             # the PostToolUse payload on stdin; exit 2 with broken rules or
                             # failing checks, exit 0 with stderr if extra checks could not run
