@@ -376,6 +376,62 @@ copied into the reel project; the patch is. It stops with one line on a pose tha
 `presenter.poses`, a sheet that is not an image, an empty cell, or a neutral head it cannot find on
 the pose. A talking pose without eyelids does not blink.
 
+`reelforge import-mascot <mascot folder> <outfit> [--force]` (extra `outfit`) makes an outfit
+from a [Talking Explainer](https://github.com/brewed-ops/talking-explainer) mascot folder
+instead of drawing and cutting the sheets, and spends no Image Provider credits. It reads
+`poses/<pose>.png`, the optional blink frames `poses/<pose>-blink.png`, the six mouth patches
+`mouths/<pose>/<viseme>.png`, `mouth-fit.json` (`{pose: {x, y, w, h, score}}`) and
+`blink-fit.json` (`{pose: {x, y, scale, score, blink}}`), and writes into
+`<presenter folder>/<outfit>/` every pose PNG as it is and, for each talking pose, its mouth
+patches as they are (at the window of `mouth-fit.json`; a patch the size of the whole pose is cut
+to its opaque box), its eyelid patch `eyelids/<pose>.png` (where the blink frame differs from the
+pose inside the head of `blink-fit.json`, feathered and clamped to the pose like `eyelids`) and
+its fit file `mouth-fit-<pose>.json` (`match` is the Talking Explainer `score`). The head is at
+the `x`, `y` of `blink-fit.json`, the size of `faces/blink.png` (or `faces/neutral.png`) times its
+`scale`; without those faces, the size of the pose times its `scale`. A talking pose
+needs mouths and eyelids: a pose without mouths (like `walk`), without a blink frame or with a
+fit score under the `match` floor of `mouths` (0.5) is imported plain, without a fit file. The
+command prints what each pose became and the values to paste into `brand.toml`, which it never
+edits:
+
+```text
+talking: explain (mouths and eyelids)
+plain: point (no blink frame)
+plain: walk (no mouths)
+expressions: blink, happy, neutral, thinking
+fx: coffee-ring, confetti, question, sparkle-burst, steam in brand/fx
+sources: brand/presenter/base-source
+
+# paste into brand.toml, beside folder and base_outfit:
+[presenter]
+poses = ["explain", "point", "walk"]
+expressions = [["blink", "happy", "neutral", "thinking"]]
+
+[presenter.talking]
+base = ["explain"]
+```
+
+It also brings over the rest of the mascot. The faces `faces/<name>.png` become expressions of
+the outfit, one PNG each under its name (the mouth faces `faces/mouth-<viseme>.png` are left
+out), and the summary prints the `expressions` value to paste. The effect stickers
+`fx/<name>.png` (steam, sparkle burst, coffee ring, question, confetti) go into `fx/` beside the
+presenter folder. The sources of the cut (the files at the top of the mascot folder: original
+sheets, `manifest.json`, `mouth-fit.json`, `blink-fit.json`, the review images; and the blink
+frames `poses/<pose>-blink.png`) are kept in `<outfit>-source/` beside the outfit folder. For an
+imported pose the `sheet` fields of the fit file name that kept source, not a Mouth or Eyelid
+sheet, as a path relative to the outfit folder (`../<outfit>-source/mouth-fit.json`,
+`../<outfit>-source/poses/<pose>-blink.png`). The full Talking Explainer license, with its
+exceptions (the demo presenter artwork is not MIT), goes with the imported files as
+`LICENSE-talking-explainer.txt` in the outfit folder, in `fx/` and in `<outfit>-source/`. A mascot without `faces/` or `fx/` still imports, and the summary
+says so (`expressions: none (the mascot has no faces/)`, `fx: none (the mascot has no fx/)`).
+
+It stops with one line, writing nothing, on an outfit folder that already exists (unless
+`--force`), on a mascot missing a pose PNG, a mouth patch or the fit entry of a pose, and on a
+blink frame that is not the size of its pose or whose eyes do not differ from it: the import is
+built in a staging folder and moved into place only when all of it is there. With `--force` the
+new outfit folder and `<outfit>-source/` replace the earlier ones, so no pose, patch or source of
+an earlier import stays; the stickers are added to `fx/`, which the outfits share.
+
 A brand pack block has the same contract as an Engine block: a folder with `BLOCK` in
 `__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`.
 Use `data-block="<block name>"` on the template root and `<!-- brand -->` for the brand slot
@@ -514,6 +570,9 @@ reelforge outfit <sheet> <name>       # (extra `outfit`) the cut-out poses of a 
 reelforge expressions <sheet> <outfit> <1-4>
 reelforge mouths <sheet> <outfit> <pose>  # (extra `outfit`) the mouth patches of a talking pose
 reelforge eyelids <sheet> <outfit> <pose>  # (extra `outfit`) the eyelid patch of a talking pose
+reelforge import-mascot <mascot folder> <outfit> [--force]  # (extra `outfit`) a Talking
+                              # Explainer mascot as an outfit, with its talking poses,
+                              # expressions, fx stickers and sources
 reelforge presenter-track <post>  # (extra `outfit`) after the final audio: the presenter track
                               # (visemes and talking bob) from voice.wav, for render
 ```
@@ -835,7 +894,8 @@ claude plugin install instagram-reel-forge@instagram-reel-forge
 `claude --plugin-dir <checkout>` loads the plugin from a local checkout instead, for development.
 
 The skills: `init` (a new project), `init-presenter` (the presenter step by step: her
-character, the base outfit sheet and its poses, then her expressions, talking poses and voice,
+character, the base outfit sheet and its poses (or an existing Talking Explainer mascot imported
+with `reelforge import-mascot`), then her expressions, talking poses and voice,
 with `scripts/presenter_status.py` to say which steps are done, missing or broken and resume at
 the first missing one, and `scripts/hear_voice.py` to hear her voice before it is declared
 in `[knowledge]`), `prepare-post` (one post from facts to an approved render,
@@ -986,7 +1046,7 @@ Bundled third-party assets retain their own terms: the example fonts use the
 ([Space Grotesk notice](examples/brand/fonts/OFL-space-grotesk.txt)). No audio files are bundled.
 
 Third-party code: the mouth fit (`src/reelforge/mouths.py`), the eyelid fit
-(`src/reelforge/eyelids.py`), the presenter track (`src/reelforge/visemes.py`), its blinks
+(`src/reelforge/eyelids.py`), the mascot import (`src/reelforge/import_mascot.py`), the presenter track (`src/reelforge/visemes.py`), its blinks
 (`src/reelforge/blinks.py`) and its pose changes (`src/reelforge/pose_track.py`,
 `formats/reel/hyperframes/poses.js`) derive their algorithms from `mouth-fit.py`, `blink-fit.py`,
 `build-presenter.py` and `presenter-track.json` / `set-presenter.py` of [Talking Explainer](https://github.com/brewed-ops/talking-explainer),
