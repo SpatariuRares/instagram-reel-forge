@@ -55,7 +55,9 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # eyelid patch of a talking pose, into its fit file: she blinks
     import-mascot <mascot folder> <outfit> [--force]  # (extra dependencies) a Talking
                             # Explainer mascot as an outfit: its poses, the mouths and the
-                            # eyelids of its talking poses with their fit files; prints the
+                            # eyelids of its talking poses with their fit files, its faces
+                            # as expressions, its fx stickers in fx/ beside the presenter,
+                            # its sources and MIT notice in <outfit>-source/; prints the
                             # [presenter] values to paste; stops on an existing outfit folder
                             # unless --force; no Image Provider
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
