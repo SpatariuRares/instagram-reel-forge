@@ -51,8 +51,6 @@ if TYPE_CHECKING:
 
 FOLDER = Path(__file__).parent
 FORMATS = ("carousel", "reel")
-# The logo outside the brand slot: an <svg> with only `<use href="#mark" />`, on its own line.
-LOGO = re.compile(r'^[ \t]*<svg\b[^>]*>\s*<use\b[^>]*href="#mark"[^>]*/>\s*</svg>[ \t]*\n?', re.M)
 # The kinds of template of a block in a format, in the folder of each Renderer.
 SUFFIXES = ("html", "css", "js", "json")
 # The backgrounds of a slide (`theme` in copy.json) and their class in the fragments.
@@ -263,9 +261,7 @@ class Block:
         source = path.read_text()
         if suffix != "html":
             return source
-        if brand.current().mark is None:
-            source = LOGO.sub("", source)
-        return localized(source)
+        return localized(brand.current().unmarked(source))
 
     def problems_of(self, slide: dict, check: Check) -> list[str]:
         """The rules a slide of this block breaks."""

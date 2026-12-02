@@ -243,6 +243,24 @@ class NoMarkTest(unittest.TestCase):
             with self.subTest(kind=kind, format=format):
                 self.assertNotIn("#mark", hyperframes.part({"kind": kind}, format))
 
+    def test_a_logo_svg_with_other_attributes_or_a_title_goes_too(self) -> None:
+        source = (
+            '<section data-block="faro">\n'
+            '  <svg class="ghost mark" data-x="1" role="img"><title>Logo</title>'
+            '<use xlink:href="#mark"></use></svg>\n'
+            '  <p>Testo <svg class="mark"><use href="#mark" /></svg>qui</p>\n'
+            "</section>\n"
+        )
+        self.assertEqual(
+            self.fake.unmarked(source),
+            '<section data-block="faro">\n  <p>Testo qui</p>\n</section>\n',
+        )
+
+    def test_with_a_mark_nothing_is_removed(self) -> None:
+        source = '<svg class="ghost mark"><use href="#mark" /></svg>\n'
+        with_mark = brand.load(write_fake_brand(self.root / "altro"), self.root / "altro")
+        self.assertEqual(with_mark.unmarked(source), source)
+
 
 class FakeBrandBlocksTest(unittest.TestCase):
     """A brand pack that brings its own block and model: the engine composes them like its own."""
@@ -424,22 +442,31 @@ class LoadTest(unittest.TestCase):
                 self.assertIn(field, str(error.exception))
 
     def test_the_mark_is_optional(self) -> None:
-        (self.folder / "brand.toml").write_text(FAKE_TOML.replace('mark = "marca/segno.svg"\n', ""))
-        self.assertIsNone(brand.load(self.folder, self.root).mark)
+        for case, line in (("absent", ""), ("empty", 'mark = ""\n')):
+            with self.subTest(case):
+                (self.folder / "brand.toml").write_text(
+                    FAKE_TOML.replace('mark = "marca/segno.svg"\n', line)
+                )
+                self.assertIsNone(brand.load(self.folder, self.root).mark)
 
     def test_a_declared_mark_that_is_missing_or_not_an_svg_with_a_viewbox_stops(self) -> None:
-        for case, content in (("missing", None), ("no viewBox", "<svg><circle r='4' /></svg>")):
+        mark = self.folder / "segno.svg"
+        for case, content, message in (
+            ("missing", None, f"{mark}: cannot be read (No such file or directory)"),
+            (
+                "no viewBox",
+                "<svg><circle r='4' /></svg>",
+                f"{mark}: the mark is an SVG with its viewBox",
+            ),
+        ):
             with self.subTest(case):
-                mark = self.folder / "segno.svg"
                 mark.unlink(missing_ok=True)
                 if content is not None:
                     mark.write_text(content)
                 loaded = brand.load(self.folder, self.root)
                 with self.assertRaises(BrandError) as error:
                     _ = loaded.symbol
-                self.assertEqual(
-                    str(error.exception), f"{mark}: the mark is an SVG with its viewBox"
-                )
+                self.assertEqual(str(error.exception), message)
 
     def test_blocks_models_cover_art_and_fact_fields_are_optional(self) -> None:
         loaded = brand.load(self.folder, self.root)

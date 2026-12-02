@@ -62,11 +62,6 @@ TALKING_HOP = "const hop = (target, at) => 'talking' in target.dataset ? tl :"
 TALK = '<div class="talk">'
 # Where the @font-face rules and the logo of the brand pack go in the page.
 FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
-# The hidden <svg> that holds the logo, with the comment above it: gone without a mark.
-SYMBOL_HOLDER = re.compile(
-    r"^[ \t]*(?:<!--[^\n]*-->\n[ \t]*)?<svg\b[^>]*>\n" + re.escape(SYMBOL) + r"[ \t]*</svg>\n",
-    re.M,
-)
 # The brand slot of the blocks; brand pack blocks written before the English engine use the
 # second spelling, which still works.
 HEADERS = ("<!-- brand -->", "<!-- marchio -->")
@@ -518,8 +513,7 @@ def assemble(format: str, used: list[Block], parts: list[str], page: str | None 
     scripts = "".join(textwrap.indent(template(block, format, "js"), "      ") for block in used)
     shown = "".join(textwrap.indent(source, "      ") for source in parts)
     pack = brand.current()
-    if pack.mark is None:
-        page = SYMBOL_HOLDER.sub("", page, count=1)
+    page = pack.unmarked(page)
     source = (
         page.replace(STYLES, STYLES + styles, 1)
         .replace(PARTS, PARTS + shown, 1)
