@@ -40,7 +40,8 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
    presenter, its own fonts and colours; only the name can change. With the example, skip
    questions 6 to 9 and 11.
 5. **Name** of the page, the one in the brand slot of every block.
-6. **Mark**: the path of their logo, an SVG with its viewBox [a placeholder to replace later].
+6. **Mark**: the path of their logo, an SVG with its viewBox. Optional: a page without a logo
+   (a faceless page whose identity is its presenter) shows only its name [none].
 7. **Tokens and fonts**: a CSS file of tokens, or three colours as hex (background, text,
    accent); then the two fonts, display (titles) and body, each a family name and a woff2 file
    [placeholders to add later].
@@ -108,7 +109,7 @@ init wrote nothing.
 
 ## 4. Show what is left
 
-Relay the `to do:` lines of init (fonts, logo, presenter poses, voice, the section of the voice
+Relay the `to do:` lines of init (fonts, presenter poses, voice, the section of the voice
 file for the chosen Speech Provider) and run
 `reelforge info` to show the resolved project.
 

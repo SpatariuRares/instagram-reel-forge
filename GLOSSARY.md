@@ -35,6 +35,11 @@ cover timing and creative choices, so an external publishing app can consume ren
 importing Engine code.
 _Avoid_: queue manifest, bundle
 
+**Mark**:
+The logo of a brand pack (`[identity] mark`, an SVG with its viewBox), shown in the brand slot of
+every block beside the name. Optional: without it the brand slot shows the name only.
+_Avoid_: icon, placeholder logo
+
 **Batch plan**:
 The overview of a batch of posts agreed with the owner, written by the `plan-posts` skill as one
 Markdown file per batch, `plans/<date>.md` in the renders folder, with three sections: the posts

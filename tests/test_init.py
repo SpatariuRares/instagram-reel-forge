@@ -185,6 +185,27 @@ class AnswersTest(Project):
         self.assertIn("put the display font, a woff2, at brand/fonts/display.woff2", done.stdout)
         self.assertIn("draw the presenter", done.stdout)
 
+    def test_without_a_mark_init_writes_no_mark_and_info_reports_none(self) -> None:
+        done = self.reelforge("init", "--answers", str(self.write_answers(self.ANSWERS)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn(
+            "mark", tomllib.loads((self.root / "brand/brand.toml").read_text())["identity"]
+        )
+        self.assertFalse((self.root / "brand/mark.svg").exists())
+        self.assertNotIn("logo", done.stdout)
+        self.assertIsNone(brand.load(self.root / "brand", self.root).mark)
+        done = self.reelforge("info", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, "")
+        self.assertNotIn("mark", json.loads(done.stdout)["brand"])
+
+    def test_a_mark_answer_is_written_as_given(self) -> None:
+        (self.root / "logo.svg").write_text('<svg viewBox="0 0 1 1"></svg>')
+        answers = dict(self.ANSWERS, mark="logo.svg")
+        done = self.reelforge("init", "--answers", str(self.write_answers(answers)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(brand.load(self.root / "brand", self.root).mark, self.root / "logo.svg")
+
     def test_a_page_with_a_presenter_is_sent_to_the_init_presenter_skill(self) -> None:
         done = self.reelforge("init", "--answers", str(self.write_answers(self.ANSWERS)))
         self.assertEqual(done.returncode, 0, done.stderr)

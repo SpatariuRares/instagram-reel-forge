@@ -5,7 +5,8 @@ and page stay aligned. If the file or a field is missing the engine stops with `
 
     [identity]
     name = "Forgia"                      # the name in the brand slot of every block
-    mark = "brand/mark.svg"              # the logo, an SVG with its viewBox
+    mark = "brand/mark.svg"              # optional: the logo, an SVG with its viewBox; without,
+                                         # the brand slot shows the name only
 
     [style]
     tokens = "brand/tokens.css"          # the CSS variables of colours and texts
@@ -128,6 +129,17 @@ KNOWLEDGE = {
 KNOWLEDGE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 # The mark of an SVG: its viewBox and what it has inside.
 SVG = re.compile(r"<svg\b[^>]*?\bviewBox=\"([^\"]+)\"[^>]*>(.*)</svg>", re.DOTALL)
+# An <svg> that only shows the logo: its `<use href="#mark">`, with at most a <title> or <desc>;
+# alone on its line, the whole line goes.
+_ASIDE = r"(?:\s|<title\b[^>]*>[^<]*</title>|<desc\b[^>]*>[^<]*</desc>)*"
+_LOGO_SVG = rf"<svg\b[^>]*>{_ASIDE}<use\b[^>]*\bhref=\"#mark\"[^>]*(?:/>|>\s*</use>){_ASIDE}</svg>"
+LOGO_SVG = re.compile(rf"^[ \t]*{_LOGO_SVG}[ \t]*\n|{_LOGO_SVG}", re.M)
+# The hidden <svg> of a page that holds <symbol id="mark"> (the `<!-- brand symbol -->` the engine
+# fills), with the comment above it.
+SYMBOL_SVG = re.compile(
+    r"^[ \t]*(?:<!--[^\n]*-->\n[ \t]*)?<svg\b[^>]*>\n[ \t]*<!-- brand symbol -->\n[ \t]*</svg>\n",
+    re.M,
+)
 
 
 # The fit file of a talking pose in its outfit folder, written by `reelforge mouths`.
@@ -183,7 +195,8 @@ class Presenter:
 class Brand:
     folder: Path
     name: str
-    mark: Path
+    # The logo, an SVG with its viewBox; without, the brand slot shows the name only.
+    mark: Path | None
     tokens: Path
     fonts: tuple[Font, ...]
     sfx: Path | None
@@ -207,16 +220,29 @@ class Brand:
 
     @property
     def header(self) -> str:
-        """The brand slot of a block: the logo and the name."""
-        return (
+        """The brand slot of a block: the logo, if the brand pack has one, and the name."""
+        return self.unmarked(
             '<div class="brand"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg>'
             f'<span class="display">{html.escape(self.name, quote=False)}</span></div>'
         )
 
+    def unmarked(self, source: str) -> str:
+        """A block or a page as it is, or, without a mark, without what shows the logo: every
+        <svg> that only uses #mark and the hidden <svg> that would hold its symbol."""
+        if self.mark is not None:
+            return source
+        return SYMBOL_SVG.sub("", LOGO_SVG.sub("", source), count=1)
+
     @property
     def symbol(self) -> str:
-        """The logo as <symbol id="mark">, drawn once per page and used by the blocks."""
-        found = SVG.search(self.mark.read_text())
+        """The logo as <symbol id="mark">, drawn once per page and used by the blocks; nothing
+        without a mark."""
+        if self.mark is None:
+            return ""
+        try:
+            found = SVG.search(self.mark.read_text())
+        except OSError as error:
+            raise BrandError(f"{self.mark}: cannot be read ({error.strerror or error})") from error
         if not found:
             raise BrandError(f"{self.mark}: the mark is an SVG with its viewBox")
         inner = textwrap.dedent(found[2].strip("\n")).strip()
@@ -245,7 +271,7 @@ def load(folder: Path, root: Path) -> Brand:
         data = tomllib.loads(file.read_text())
     except FileNotFoundError as error:
         raise BrandError(
-            f"{file} is missing: the brand pack gives name, mark, tokens and fonts"
+            f"{file} is missing: the brand pack gives name, tokens and fonts, and optionally a mark"
         ) from error
     except OSError as error:
         raise BrandError(f"{file}: cannot be read ({error.strerror or error})") from error
@@ -277,7 +303,7 @@ def load(folder: Path, root: Path) -> Brand:
             return None
         return path((name,), "folder", f"the folder of the {name} of the brand pack")
 
-    def optional_folder(where: tuple[str, ...], key: str) -> Path | None:
+    def optional_path(where: tuple[str, ...], key: str) -> Path | None:
         found = optional(where, key)
         return root / found if found else None
 
@@ -300,20 +326,20 @@ def load(folder: Path, root: Path) -> Brand:
     return Brand(
         folder=folder,
         name=text(("identity",), "name", "the brand name"),
-        mark=path(("identity",), "mark", "the logo, an SVG"),
+        mark=optional_path(("identity",), "mark"),
         tokens=path(("style",), "tokens", "the file of the CSS tokens"),
         fonts=fonts,
-        sfx=optional_folder(("style",), "sfx"),
-        music=optional_folder(("style",), "music"),
+        sfx=optional_path(("style",), "sfx"),
+        music=optional_path(("style",), "music"),
         sfx_roles=_sfx_roles(
-            file, (table("style") or {}).get("sfx_roles", {}), optional_folder(("style",), "sfx")
+            file, (table("style") or {}).get("sfx_roles", {}), optional_path(("style",), "sfx")
         ),
         presenter=_presenter(file, table("presenter"), root),
         blocks=folder_of("blocks"),
         models=folder_of("models"),
         default_model=optional(("models",), "default"),
         closing=optional(("models",), "closing"),
-        examples=optional_folder(("models",), "examples"),
+        examples=optional_path(("models",), "examples"),
         art=_art(file, optional(("cover",), "art")),
         facts=_facts(file, table("facts") or {}),
         knowledge=_knowledge(file, data.get("knowledge", {}), root),
