@@ -235,6 +235,8 @@ class NoMarkTest(unittest.TestCase):
                 self.assertNotIn('<symbol id="mark"', page)
                 self.assertNotIn("#mark", page)
                 self.assertNotIn('class="ghost', page)
+                self.assertNotIn("<svg", page)
+                self.assertNotIn("The brand pack mark, drawn once", page)
 
     def test_the_blocks_that_draw_the_logo_as_a_ghost_draw_no_empty_svg(self) -> None:
         for kind, format in (("point", "reel"), ("who", "reel"), ("who", "carousel")):
