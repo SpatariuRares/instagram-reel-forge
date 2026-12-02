@@ -391,14 +391,29 @@ edits:
 talking: explain (mouths and eyelids)
 plain: point (no blink frame)
 plain: walk (no mouths)
+expressions: blink, happy, neutral, thinking
+fx: coffee-ring, confetti, question, sparkle-burst, steam in brand/fx
+sources: brand/presenter/base-source
 
 # paste into brand.toml, beside folder and base_outfit:
 [presenter]
 poses = ["explain", "point", "walk"]
+expressions = [["blink", "happy", "neutral", "thinking"]]
 
 [presenter.talking]
 base = ["explain"]
 ```
+
+It also brings over the rest of the mascot. The faces `faces/<name>.png` become expressions of
+the outfit, one PNG each under its name (the mouth faces `faces/mouth-<viseme>.png` are left
+out), and the summary prints the `expressions` value to paste. The effect stickers
+`fx/<name>.png` (steam, sparkle burst, coffee ring, question, confetti) go into `fx/` beside the
+presenter folder. The sources of the cut (the files at the top of the mascot folder: original
+sheets, `manifest.json`, `mouth-fit.json`, `blink-fit.json`, the review images; and the blink
+frames `poses/<pose>-blink.png`) are kept in `<outfit>-source/` beside the outfit folder, under
+the names the `sheet` fields of the fit files give, with the Talking Explainer MIT notice
+`LICENSE-talking-explainer.txt`. A mascot without `faces/` or `fx/` still imports, and the summary
+says so (`expressions: none (the mascot has no faces/)`, `fx: none (the mascot has no fx/)`).
 
 It stops with one line, writing nothing, on an outfit folder that already exists (unless
 `--force`) and on a mascot missing a pose PNG, a mouth patch or the fit entry of a pose.
@@ -541,7 +556,8 @@ reelforge expressions <sheet> <outfit> <1-4>
 reelforge mouths <sheet> <outfit> <pose>  # (extra `outfit`) the mouth patches of a talking pose
 reelforge eyelids <sheet> <outfit> <pose>  # (extra `outfit`) the eyelid patch of a talking pose
 reelforge import-mascot <mascot folder> <outfit> [--force]  # (extra `outfit`) a Talking
-                              # Explainer mascot as an outfit, with its talking poses
+                              # Explainer mascot as an outfit, with its talking poses,
+                              # expressions, fx stickers and sources
 reelforge presenter-track <post>  # (extra `outfit`) after the final audio: the presenter track
                               # (visemes and talking bob) from voice.wav, for render
 ```

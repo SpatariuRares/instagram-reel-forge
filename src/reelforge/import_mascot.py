@@ -20,6 +20,14 @@ of `init-presenter`): a pose without mouths, without a blink frame, or with a fi
 floor of mouths.py (`match`) is imported plain, without a fit file, and reported. It prints what
 it did and the `[presenter]` values to paste into brand.toml, which it never edits.
 
+It also brings over the rest of the mascot, when there: the faces (`faces/<name>.png`, without the
+mouth faces `faces/mouth-<viseme>.png`) as expressions of the outfit, one PNG each under its name,
+with the `expressions` value to paste; the effect stickers (`fx/<name>.png`) into `fx/` beside the
+presenter folder; and the sources of the cut (the files at the top of the mascot folder: original
+sheets, manifest.json, the fit files, the review images; and the blink frames) into
+`<outfit>-source/` beside the outfit folder, under the names the `sheet` fields of the fit files
+give, with the Talking Explainer MIT notice. A mascot without faces/ or fx/ still imports.
+
 Derived from mouth-fit.py and blink-fit.py of Talking Explainer
 (https://github.com/brewed-ops/talking-explainer), MIT License, Copyright (c) 2026 Kenneth Villar
 (docs/licenses/talking-explainer.txt): it reads their output.
@@ -40,6 +48,35 @@ BLINK = "{pose}-blink"
 MOUTH_FIT, BLINK_FIT = "mouth-fit.json", "blink-fit.json"
 # The faces of the mascot, whose size times the `scale` of blink-fit.json is the head on a pose.
 FACES = ("faces/blink.png", "faces/neutral.png")
+# The effect stickers (steam, sparkle burst, …): fx/ of the mascot, fx/ beside the presenter folder.
+FX = "fx"
+# The sources of the cut, kept beside the outfit folder, and the notice kept with them.
+SOURCES = "{outfit}-source"
+NOTICE_FILE = "LICENSE-talking-explainer.txt"
+NOTICE = """MIT License
+
+Copyright (c) 2026 Kenneth Villar
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+# The mouth faces (`faces/mouth-<viseme>.png`), left out of the expressions.
+MOUTH_FACE = "mouth-"
 
 
 @dataclass(frozen=True)
@@ -69,8 +106,49 @@ def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
             continue
         fit = talking(folder, target, pose.name, mouth_fit[pose.name], blink_fit[pose.name])
         fit_file.write_text(json.dumps(fit, indent=2) + "\n")
+    faces = expressions(folder, target)
+    kept = [
+        stickers(folder, presenter.folder.parent / FX),
+        sources(folder, presenter.folder / SOURCES.format(outfit=outfit)),
+    ]
     print(target)
-    print(summary(poses, outfit))
+    print(summary(poses, outfit, faces, kept))
+
+
+def expressions(folder: Path, target: Path) -> list[str] | None:
+    """The faces of the mascot copied into the outfit folder as its expressions, one PNG each
+    under its name, without the mouth faces; their names (None without faces/)."""
+    faces = folder / "faces"
+    if not faces.is_dir():
+        return None
+    names = sorted(png.stem for png in faces.glob("*.png") if not png.stem.startswith(MOUTH_FACE))
+    for name in names:
+        shutil.copy(faces / f"{name}.png", target / f"{name}.png")
+    return names
+
+
+def stickers(folder: Path, target: Path) -> str:
+    """The effect stickers of the mascot copied into `target`, beside the presenter folder; the
+    summary line."""
+    if not (folder / FX).is_dir():
+        return f"fx: none (the mascot has no {FX}/)"
+    names = sorted(png.stem for png in (folder / FX).glob("*.png"))
+    target.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        shutil.copy(folder / FX / f"{name}.png", target / f"{name}.png")
+    return f"fx: {', '.join(names)} in {target}"
+
+
+def sources(folder: Path, target: Path) -> str:
+    """The sources of the cut copied into `target`, beside the outfit folder, under the names the
+    fit files give (the original sheets, manifest.json, the fit files, the review images and the
+    blink frames), with the Talking Explainer MIT notice; the summary line."""
+    (target / "poses").mkdir(parents=True, exist_ok=True)
+    for file in [*folder.iterdir(), *(folder / "poses").glob(f"{BLINK.format(pose='*')}.png")]:
+        if file.is_file():
+            shutil.copy(file, target / file.relative_to(folder))
+    (target / NOTICE_FILE).write_text(NOTICE)
+    return f"sources: {target}"
 
 
 def read(folder: Path) -> list[Pose]:
@@ -228,14 +306,20 @@ def eyelid(blink_file: Path, pixels, head: dict) -> tuple:
     return Image.fromarray(patch.clip(0, 255).astype(np.uint8), "RGBA"), box
 
 
-def summary(poses: list[Pose], outfit: str) -> str:
-    """What the import made of each pose, and the `[presenter]` values to paste."""
+def summary(poses: list[Pose], outfit: str, faces: list[str] | None, kept: list[str]) -> str:
+    """What the import made of each pose, of the faces (None without faces/) and the lines of
+    what else it kept, and the `[presenter]` values to paste."""
     lines = []
     for pose in poses:
         if pose.plain:
             lines.append(f"plain: {pose.name} ({pose.plain})")
         else:
             lines.append(f"talking: {pose.name} (mouths and eyelids)")
+    if faces is None:
+        lines.append("expressions: none (the mascot has no faces/)")
+    else:
+        lines.append(f"expressions: {', '.join(faces) or 'none (only mouth faces in faces/)'}")
+    lines += kept
     talking_poses = [pose.name for pose in poses if not pose.plain]
     lines += [
         "",
@@ -243,6 +327,8 @@ def summary(poses: list[Pose], outfit: str) -> str:
         "[presenter]",
         f"poses = {json.dumps([pose.name for pose in poses])}",
     ]
+    if faces:
+        lines.append(f"expressions = [{json.dumps(faces)}]")
     if talking_poses:
         lines += ["", "[presenter.talking]", f"{outfit} = {json.dumps(talking_poses)}"]
     return "\n".join(lines)

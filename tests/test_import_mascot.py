@@ -90,6 +90,35 @@ def write_mascot(folder: Path, low: bool = False) -> None:
     (folder / "blink-fit.json").write_text(json.dumps(blink_fit))
 
 
+FACES = ["blink", "happy", "neutral", "thinking"]
+FX = ["coffee-ring", "confetti", "question", "sparkle-burst", "steam"]
+
+
+def face_pixels(n: int):
+    """A face, 60×60 (times the scale 0.5 of blink-fit.json, the 30×30 head on the pose)."""
+    import numpy as np
+
+    pixels = np.zeros((60, 60, 4), np.uint8)
+    pixels[5:55, 5:55] = (*SKIN, 255)
+    pixels[40:44, 20 + n : 40] = (*INK, 255)
+    return pixels
+
+
+def write_extras(folder: Path) -> None:
+    """The rest of a Talking Explainer mascot: the faces (with the mouth faces), the effect
+    stickers, the manifest, the review images and an original sheet."""
+    import numpy as np
+
+    for n, face in enumerate([*FACES, "mouth-open", "mouth-closed"]):
+        write_png(folder / "faces" / f"{face}.png", face_pixels(n))
+    for n, sticker in enumerate(FX):
+        write_png(folder / "fx" / f"{sticker}.png", np.full((8, 8, 4), 40 * n, np.uint8))
+    (folder / "manifest.json").write_text(json.dumps({"poses/explain": {"sheet": "poses.jpg"}}))
+    for review in ("_review.png", "_mouth-review.png", "_blink-review.png"):
+        write_png(folder / review, np.full((4, 4, 4), 200, np.uint8))
+    (folder / "poses.jpg").write_bytes(b"the original pose sheet")
+
+
 @unittest.skipUnless(EXTRA, "needs numpy and Pillow (the outfit extra)")
 class ImportMascotTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -253,18 +282,100 @@ class ImportMascotTest(unittest.TestCase):
         write_mascot(self.mascot)
         code, out = self.run_command()
         self.assertEqual(code, 0, out)
+        steps = self.status(out)
+        self.assertEqual(steps["talking"]["status"], "done", steps["talking"])
+        self.assertEqual(steps["base-outfit"]["status"], "done", steps["base-outfit"])
+
+    def status(self, printed: str) -> dict:
+        """The steps of the `init-presenter` status script with the printed values in brand.toml."""
         (self.tmp / "reelforge.toml").write_text('[folders]\nbrand = "brand"\n')
-        printed = out[out.index("\n[presenter]\n") :]
-        printed = printed.replace(
+        snippet = printed[printed.index("\n[presenter]\n") :]
+        snippet = snippet.replace(
             "[presenter]\n", '[presenter]\nfolder = "brand/presenter"\nbase_outfit = "base"\n', 1
         )
-        (self.tmp / "brand" / "brand.toml").write_text(printed)
+        (self.tmp / "brand" / "brand.toml").write_text(snippet)
         sys.path.insert(0, str(STATUS))
         self.addCleanup(sys.path.remove, str(STATUS))
         presenter_status = importlib.import_module("presenter_status")
-        steps = {step["step"]: step for step in presenter_status.status(str(self.tmp))}
-        self.assertEqual(steps["talking"]["status"], "done", steps["talking"])
-        self.assertEqual(steps["base-outfit"]["status"], "done", steps["base-outfit"])
+        return {step["step"]: step for step in presenter_status.status(str(self.tmp))}
+
+    def test_the_faces_become_expressions_of_the_outfit(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        # One PNG per face, as it is, under its name; the mouth faces left out.
+        for face in FACES:
+            self.assertEqual(
+                (self.outfit / f"{face}.png").read_bytes(),
+                (self.mascot / "faces" / f"{face}.png").read_bytes(),
+            )
+        for mouth in ("mouth-open", "mouth-closed"):
+            self.assertFalse((self.outfit / f"{mouth}.png").exists(), mouth)
+        self.assertIn("expressions: blink, happy, neutral, thinking", out)
+        values = tomllib.loads(out[out.index("\n[presenter]\n") :])
+        self.assertEqual(values["presenter"]["expressions"], [FACES])
+        # With the printed values written, the status of `init-presenter` moves past them.
+        steps = self.status(out)
+        self.assertEqual(steps["expressions"]["status"], "done", steps["expressions"])
+
+    def test_the_effect_stickers_go_beside_the_presenter(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        fx = self.tmp / "brand" / "fx"
+        self.assertEqual(sorted(png.stem for png in fx.glob("*.png")), FX)
+        for sticker in FX:
+            self.assertEqual(
+                (fx / f"{sticker}.png").read_bytes(),
+                (self.mascot / "fx" / f"{sticker}.png").read_bytes(),
+            )
+            self.assertFalse((self.outfit / f"{sticker}.png").exists(), sticker)
+        self.assertIn(f"fx: {', '.join(FX)} in {fx}", out)
+
+    def test_the_sources_and_the_mit_notice_are_kept_beside_the_outfit(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        sources = self.presenter / "base-source"
+        # The original sheet, the manifest, the fit files, the review images and the blink
+        # frames, as they are, under the names the fit files give.
+        kept = [
+            "poses.jpg",
+            "manifest.json",
+            "mouth-fit.json",
+            "blink-fit.json",
+            "_review.png",
+            "_mouth-review.png",
+            "_blink-review.png",
+            "poses/explain-blink.png",
+        ]
+        for name in kept:
+            self.assertEqual((sources / name).read_bytes(), (self.mascot / name).read_bytes(), name)
+        fit = self.fit("explain")
+        self.assertTrue((sources / fit["sheet"]).is_file())
+        self.assertTrue((sources / fit["eyelids"]["sheet"]).is_file())
+        # The Talking Explainer MIT notice, the one the Engine ships.
+        engine = (ROOT / "docs" / "licenses" / "talking-explainer.txt").read_text()
+        notice = (sources / "LICENSE-talking-explainer.txt").read_text()
+        self.assertEqual(notice.strip(), engine.split("---")[0].strip())
+        self.assertIn(f"sources: {sources}", out)
+
+    def test_a_mascot_without_faces_or_fx_still_imports_and_says_so(self) -> None:
+        write_mascot(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.outfit / "mouth-fit-explain.json").is_file())
+        self.assertIn("expressions: none (the mascot has no faces/)", out)
+        self.assertIn("fx: none (the mascot has no fx/)", out)
+        self.assertFalse((self.tmp / "brand" / "fx").exists())
+        values = tomllib.loads(out[out.index("\n[presenter]\n") :])
+        self.assertNotIn("expressions", values["presenter"])
+        self.assertTrue(
+            (self.presenter / "base-source" / "LICENSE-talking-explainer.txt").is_file()
+        )
 
 
 @unittest.skipUnless(EXTRA, "needs numpy and Pillow (the outfit extra)")
