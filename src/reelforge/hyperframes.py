@@ -502,8 +502,8 @@ def assemble(format: str, used: list[Block], parts: list[str], page: str | None 
     """The page of the format with the fragments of the slides in their place and, once per
     block, its CSS inside :where([data-block="…"]) (its rules hold only in its slides, with their
     specificity) and its script; then the fonts and the logo of the brand pack (without a mark,
-    not even its hidden <svg>) and, in every
-    block, the brand slot. The fixed texts of the page (its `lang`) in the content language."""
+    not even its hidden <svg>) and, in every block, the brand slot. The fixed texts of the page
+    (its `lang`) in the content language."""
     page = localized(page or (pages(format) / "index.html").read_text())
     styles = "".join(
         textwrap.indent(
