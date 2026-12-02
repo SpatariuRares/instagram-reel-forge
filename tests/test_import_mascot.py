@@ -205,6 +205,29 @@ class ImportMascotTest(unittest.TestCase):
         self.assertEqual(values["presenter"]["poses"], ["explain", "point", "walk"])
         self.assertEqual(values["presenter"]["talking"], {"base": ["explain"]})
 
+    def test_without_faces_the_head_is_the_pose_size_times_the_scale(self) -> None:
+        write_mascot(self.mascot)
+        # A change of the blink frame right of the head, off the pose: not an eyelid.
+        closed = pose_pixels(blink=True)
+        closed[18:21, 50:56] = (*INK, 255)
+        write_png(self.mascot / "poses" / "explain-blink.png", closed)
+        self.assertFalse((self.mascot / "faces").exists())
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        fit = self.fit("explain")
+        # The pose (60×100) times the scale 0.5 of blink-fit.json, at its x, y.
+        self.assertEqual(fit["head"], {"x": 15, "y": 10, "w": 30, "h": 50})
+        eyelids = fit["eyelids"]
+        self.assertLessEqual(eyelids["x"] + eyelids["w"], 45)
+
+    def test_with_faces_the_head_is_the_face_size_times_the_scale(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        # The faces are 60×60, times the scale 0.5.
+        self.assertEqual(self.fit("explain")["head"], {"x": 15, "y": 10, "w": 30, "h": 30})
+
     def test_a_mouth_patch_the_size_of_the_pose_is_cut_to_its_box(self) -> None:
         import numpy as np
         from PIL import Image

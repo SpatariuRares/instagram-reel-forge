@@ -256,18 +256,19 @@ def talking(folder: Path, target: Path, pose: str, mouth: dict, blink: dict, kep
 
 def head_box(folder: Path, blink: dict, shape: tuple) -> dict:
     """The head on the pose from blink-fit.json: at its x, y, the size of the mascot's face times
-    its scale; without the faces, as far as the pose goes."""
+    its scale; without the faces, the size of the pose times its scale (the face drawn at the
+    size of the pose), so the eyelids stay in a head-sized area. Inside the pose either way."""
     from PIL import Image
 
     height, width = shape[:2]
     x, y = round(blink["x"]), round(blink["y"])
     face = next((folder / name for name in FACES if (folder / name).is_file()), None)
     if face is None:
-        w, h = width - x, height - y
+        size = (width, height)
     else:
         with Image.open(face) as image:
             size = image.size
-        w, h = round(size[0] * blink["scale"]), round(size[1] * blink["scale"])
+    w, h = round(size[0] * blink["scale"]), round(size[1] * blink["scale"])
     return {"x": x, "y": y, "w": max(min(w, width - x), 1), "h": max(min(h, height - y), 1)}
 
 
