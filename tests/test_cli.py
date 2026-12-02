@@ -172,6 +172,31 @@ class AliasTest(unittest.TestCase):
             self.run_quietly(["illustration", "scissors", "a pair of scissors", "--provider=agy"])
         drawn.assert_called_once_with("scissors", "a pair of scissors", provider="agy")
 
+    def test_the_provider_option_given_twice_stops_in_one_line(self) -> None:
+        with (
+            mock.patch.object(images, "illustration") as drawn,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            engine.run(
+                ["illustration", "scissors", "x", "--provider=agy", "--provider=codex"],
+                CONTENT,
+                OUT,
+            )
+        self.assertEqual(stop.exception.code, "--provider=<name> is given twice: give it once")
+        drawn.assert_not_called()
+
+    def test_the_provider_option_on_a_command_that_draws_no_image_stops_in_one_line(self) -> None:
+        with (
+            mock.patch.object(engine, "checked") as checked,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            engine.run(["check", "post", "--provider=agy"], CONTENT, OUT)
+        self.assertEqual(
+            stop.exception.code,
+            "--provider=<name> is only for the commands that draw images: illustration, image",
+        )
+        checked.assert_not_called()
+
     def test_expressions_and_its_alias_cut_the_sheet(self) -> None:
         for name in ("expressions", "espressioni"):
             with self.subTest(name=name):

@@ -20,7 +20,8 @@ show its one line: nothing here works without the configuration. From the JSON:
 - `providers.images`: the Image Provider that draws, `codex` (Codex logged in with the user's
   ChatGPT account, no paid API), `agy` (the Antigravity CLI logged in with the user's Google AI
   subscription, no paid API) or `openai-compatible` (a server with the OpenAI images API, its
-  settings in `provider_settings.images`). The `reelforge` commands below use it on their own;
+  settings in `provider_settings.images`, or in `provider_settings["images.openai-compatible"]`
+  when it is declared but not the default). The `reelforge` commands below use it on their own;
   never call a provider directly. `image_providers` lists every declared one, in order of
   preference: when the user asks for another of them (its quota is used up, its style fits
   better), add `--provider=<name>` to `reelforge image` or `reelforge illustration` for that run.

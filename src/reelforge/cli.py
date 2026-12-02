@@ -124,6 +124,8 @@ EXAMPLE = ("--example", "--esempio")
 FOLDERS = ("--content=", "--out=")
 # The option of the image commands that picks the Image Provider of the run.
 PROVIDER = "--provider="
+# The commands that draw images, the only ones that take it.
+DRAWING = ("illustration", "image")
 # The older command names, mapped to the English ones.
 ALIASES = {
     "riferimento": "reference",
@@ -181,12 +183,18 @@ def run(args: list[str], content: Path, out: Path) -> bool:
     command."""
     if args:
         args = [ALIASES.get(args[0], args[0]), *args[1:]]
-    # The Image Provider of this run only, among those of providers.images.
+    # The Image Provider of this run only, among those of providers.images. The commands of the
+    # project keep their own arguments.
     provider = {}
-    if args[:1] in (["illustration"], ["image"]):
-        for arg in [arg for arg in args if arg.startswith(PROVIDER)]:
-            provider = {"provider": arg.removeprefix(PROVIDER)}
-            args.remove(arg)
+    if args and args[0] in COMMANDS and (given := [a for a in args if a.startswith(PROVIDER)]):
+        if args[0] not in DRAWING:
+            sys.exit(
+                f"{PROVIDER}<name> is only for the commands that draw images: {', '.join(DRAWING)}"
+            )
+        if len(given) > 1:
+            sys.exit(f"{PROVIDER}<name> is given twice: give it once")
+        provider = {"provider": given[0].removeprefix(PROVIDER)}
+        args = [arg for arg in args if arg != given[0]]
     match args:
         case ["info"] | ["info", "--json"]:
             info.main(as_json=args[1:] == ["--json"])

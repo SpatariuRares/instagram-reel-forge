@@ -243,11 +243,12 @@ Speech Provider also prints the section the brand pack voice file needs (`[eleve
 
 The Image Provider draws the illustrations, the memes and the presenter sheets. `codex`, the
 default, runs Codex logged in with your ChatGPT account, so no image is paid for through an API.
-`agy` runs the Antigravity CLI (`agy -p --sandbox`, print mode in its sandbox, JSON answer) logged in with your Google AI
-subscription, so its images spend that quota and no API: it gets an empty folder with copies of
-the reference images, its built-in image generator saves the PNG there, and a Google API key in
-the environment never reaches it. A missing `agy`, a logged-out session (agy would wait for a
-browser login: the command stops at once) or a used-up quota stops with one line naming it.
+`agy` runs the Antigravity CLI (`agy -p --sandbox`, print mode in its sandbox, JSON answer)
+logged in with your Google AI subscription, so its images spend that quota and no API: it gets
+an empty folder with copies of the reference images, agy's built-in image tool saves the PNG
+there, and a Google API key in the environment never reaches it. A missing `agy`, a logged-out
+session (agy would wait for a browser login: the command stops at once), a used-up quota or a
+run past ten minutes stops with one line naming it.
 `openai-compatible` calls a server with the OpenAI images API: `POST <url>/v1/images/edits` with
 the reference images, `POST <url>/v1/images/generations` without. It asks for no answer format,
 which the gpt-image models refuse: the image comes back in base64 (`b64_json`, the only answer
@@ -263,8 +264,13 @@ printed: `reelforge info` shows the settings and the variable's name under
 the first draws by default, and `reelforge image` and `reelforge illustration` take
 `--provider=<name>` to draw with another declared one for that run. A name not in the list stops
 with one line, and a provider that fails never falls through to the next: run again with
-`--provider` to use another. Each declared provider with settings needs its section.
-`reelforge info --json` shows the list under `"image_providers"`; `providers.images` is its first.
+`--provider` to use another. `--provider` given twice, or on another command, stops with one
+line. Each declared provider with settings needs its section. `reelforge info --json` shows the
+list under `"image_providers"`; `providers.images` is its first, and `"provider_settings"` has
+the settings of the default under `"images"` and those of another declared one under
+`"images.<name>"`. On a list, `reelforge provider set images <name>` makes `name` the default:
+it moves to the front, the others keep their order, one not in the list is added in front, and
+the list is written on one line.
 `reelforge init` takes one Image Provider (`--images codex`, `agy` or `openai-compatible`); add
 the others to the list in `reelforge.toml`.
 

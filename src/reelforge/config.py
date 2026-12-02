@@ -239,8 +239,6 @@ class Config:
     reference: Path | None = None
     # The Provider of each kind of work, by kind: every kind of PROVIDERS, in that order.
     providers: dict[str, str] = field(default_factory=lambda: provider_table({}))
-    # The settings of the default Image Provider, only when it is openai-compatible.
-    image_settings: ImageSettings | None = None
     # The declared Image Providers, providers.images, in order of preference: the first is the
     # default, providers["images"].
     image_providers: tuple[str, ...] = (PROVIDERS["images"][0],)
@@ -256,6 +254,11 @@ class Config:
     @property
     def states(self) -> tuple[str, str, str]:
         return (self.drafts, self.approved, self.published)
+
+    @property
+    def image_settings(self) -> ImageSettings | None:
+        """The settings of the default Image Provider, only when it has some."""
+        return self.image_settings_of.get(self.providers["images"])
 
 
 def find(start: Path) -> Path:
@@ -338,9 +341,8 @@ def parse(file: Path, content: str) -> Config:
             f"{file}: page.formats (the formats usually produced), if present, is a list without "
             f"repeats among {', '.join(FORMATS)}"
         )
-    providers = _providers(file, data.get("providers", {}))
-    image_providers = _image_providers(data["providers"]) if "providers" in data else None
-    image_providers = image_providers or (providers["images"],)
+    declared = _providers(file, data.get("providers", {}))
+    image_providers = declared["images"]
     image_settings_of = {
         name: settings
         for name in image_providers
@@ -355,8 +357,7 @@ def parse(file: Path, content: str) -> Config:
         language=language,
         post_types=_post_types(file, data.get("post_types", {})),
         reference=file.parent / reference if reference is not None else None,
-        providers=providers,
-        image_settings=image_settings_of.get(providers["images"]),
+        providers={kind: names[0] for kind, names in declared.items()},
         image_providers=image_providers,
         image_settings_of=image_settings_of,
         python_path=_python_path(file, data.get("python_path")),
@@ -469,31 +470,29 @@ def provider_names(kind: str, value: object) -> tuple[str, ...]:
     return tuple(names)
 
 
+def declared_providers(chosen: dict) -> dict[str, tuple[str, ...]]:
+    """The Providers of every kind of work, in the order of PROVIDERS: those `chosen` gives (a
+    list of Image Providers in order of preference), else the default, the first name the engine
+    knows. A wrong kind or name raises ConfigError with the line of provider_problem."""
+    declared = {kind: provider_names(kind, value) for kind, value in chosen.items()}
+    return {kind: declared.get(kind, (names[0],)) for kind, names in PROVIDERS.items()}
+
+
 def provider_table(chosen: dict) -> dict[str, str]:
-    """The Provider of every kind of work, in the order of PROVIDERS: the one `chosen` gives (the
-    first of a list of Image Providers), else the default, the first name the engine knows. A
-    wrong kind or name raises ConfigError with the line of provider_problem."""
-    declared = {kind: provider_names(kind, value)[0] for kind, value in chosen.items()}
-    return {kind: declared.get(kind, names[0]) for kind, names in PROVIDERS.items()}
+    """The Provider of every kind of work (declared_providers), the first of each kind."""
+    return {kind: names[0] for kind, names in declared_providers(chosen).items()}
 
 
-def _image_providers(table: dict) -> tuple[str, ...] | None:
-    """The Image Providers of [providers], in order of preference; None if it names none. The
-    table is already checked by _providers."""
-    if "images" not in table:
-        return None
-    return provider_names("images", table["images"])
-
-
-def _providers(file: Path, table: object) -> dict[str, str]:
-    """The Provider of each kind of work: the one of [providers], else the default."""
+def _providers(file: Path, table: object) -> dict[str, tuple[str, ...]]:
+    """The Providers of each kind of work: those of [providers], else the default; the table
+    is checked once."""
     if not isinstance(table, dict):
         raise ConfigError(
             f"{file}: providers is a table of Providers by kind: the kinds are "
             f"{', '.join(PROVIDERS)}"
         )
     try:
-        return provider_table(table)
+        return declared_providers(table)
     except ConfigError as error:
         raise ConfigError(f"{file}: {error}") from None
 

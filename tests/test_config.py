@@ -728,6 +728,36 @@ class ImageSettingsInfoTest(CommandTest):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["provider_settings"], {})
 
+    def test_info_shows_the_settings_of_every_declared_image_provider(self) -> None:
+        self.write_config(
+            VALID + '\n[providers]\nimages = ["agy", "openai-compatible"]\n' + IMAGE_SECTION
+        )
+        done = self.info("--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        # The default (agy) has none: the settings of another declared one are under its section.
+        self.assertEqual(
+            json.loads(done.stdout)["provider_settings"],
+            {
+                "images.openai-compatible": {
+                    "url": "http://localhost:8080",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_TEST_KEY",
+                    "size": None,
+                }
+            },
+        )
+        self.assertIn(
+            "provider images.openai-compatible settings: url http://localhost:8080, model "
+            "gpt-image-1, key in IMAGES_TEST_KEY",
+            self.info().stdout,
+        )
+        # The default with settings keeps them under images, as with one name.
+        self.write_config(
+            VALID + '\n[providers]\nimages = ["openai-compatible", "agy"]\n' + IMAGE_SECTION
+        )
+        done = self.info("--json")
+        self.assertEqual(list(json.loads(done.stdout)["provider_settings"]), ["images"])
+
     def test_info_shows_the_list_of_image_providers(self) -> None:
         self.write_config()
         one = self.info("--json")

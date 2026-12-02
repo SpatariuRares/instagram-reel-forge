@@ -23,7 +23,8 @@ from .examples import work_in
 
 # The fake codex: answers `login status` with FAKE_LOGIN, and for `exec` records the arguments and
 # whether stdin is closed (/dev/null) in FAKE_LOG, then writes the requested image into the folder
-# of -C, except with FAKE_REFUSE, when it answers like Codex with its quota used up.
+# of -C, except with FAKE_REFUSE, when it answers like Codex with its quota used up, and with
+# FAKE_SYMLINK, when the image is a link to that file.
 FAKE_CODEX = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -43,6 +44,9 @@ calls.write_text(json.dumps(seen))
 if os.environ.get("FAKE_REFUSE"):
     print("You've hit your usage limit. Try again later.")
     sys.exit(1)
+if link := os.environ.get("FAKE_SYMLINK"):
+    Path(args[args.index("-C") + 1], "image.png").symlink_to(link)
+    sys.exit(0)
 Path(args[args.index("-C") + 1], "image.png").write_bytes(b"\\x89PNG fake")
 """
 
@@ -156,6 +160,14 @@ class GenerateTest(FakeCodexTest):
         with self.assertRaises(SystemExit) as stop:
             self.generate(PATH=str(self.tmp / "vuota"))
         self.assertIn("Codex", str(stop.exception.code))
+
+    def test_an_image_that_is_a_link_is_never_read(self) -> None:
+        secret = self.tmp / "secret.txt"
+        secret.write_text("not an image")
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_SYMLINK=str(secret))
+        self.assertTrue(str(stop.exception.code).startswith("Codex did not draw forbici:"))
+        self.assertFalse((self.out / "forbici.png").exists())
 
     def test_an_image_never_drawn_stops_with_the_answer_of_codex(self) -> None:
         with self.assertRaises(SystemExit) as stop:
@@ -369,7 +381,8 @@ if __name__ == "__main__":
 # `agy -p --output-format json`. It writes the image into its current folder, except: with
 # FAKE_AGY_LOGGED_OUT it asks for the browser login on stderr and waits, as a logged-out agy does;
 # with FAKE_AGY_ERROR it answers with that error; with FAKE_AGY_NOTHING it answers SUCCESS without
-# drawing.
+# drawing; with FAKE_AGY_SYMLINK the image is a link to that file; FAKE_AGY_SLEEP waits that many
+# seconds before answering and FAKE_AGY_SAY is its answer.
 FAKE_AGY = """#!/usr/bin/env python3
 import json, os, sys, time
 from pathlib import Path
@@ -391,12 +404,16 @@ if os.environ.get("FAKE_AGY_LOGGED_OUT"):
     print("  https://accounts.google.com/o/oauth2/auth?fake", file=sys.stderr, flush=True)
     time.sleep(30)
     sys.exit(1)
+time.sleep(float(os.environ.get("FAKE_AGY_SLEEP", "0")))
 if error := os.environ.get("FAKE_AGY_ERROR"):
     print(json.dumps({"conversation_id": "", "status": "ERROR", "response": "", "error": error}))
     sys.exit(1)
-if not os.environ.get("FAKE_AGY_NOTHING"):
+if link := os.environ.get("FAKE_AGY_SYMLINK"):
+    Path("image.png").symlink_to(link)
+elif not os.environ.get("FAKE_AGY_NOTHING"):
     Path("image.png").write_bytes(b"\\x89PNG agy")
-print(json.dumps({"conversation_id": "c", "status": "SUCCESS", "response": "Generated image.png"}))
+said = os.environ.get("FAKE_AGY_SAY", "Generated image.png")
+print(json.dumps({"conversation_id": "c", "status": "SUCCESS", "response": said}))
 """
 
 
@@ -507,6 +524,37 @@ class AgyTest(FakeAgyTest):
             self.generate(FAKE_AGY_NOTHING="1")
         self.assertEqual(stop.exception.code, "agy did not draw forbici: Generated image.png")
         self.assertFalse((self.out / "forbici.png").exists())
+
+    def test_a_drawn_image_is_never_taken_for_a_logged_out_agy(self) -> None:
+        image = self.generate(FAKE_AGY_SAY="Done; earlier authentication failed once, retried")
+        self.assertEqual(image.read_bytes(), b"\x89PNG agy")
+
+    def test_an_image_that_is_a_link_is_never_read(self) -> None:
+        secret = self.tmp / "secret.txt"
+        secret.write_text("not an image")
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_SYMLINK=str(secret))
+        self.assertEqual(stop.exception.code, "agy did not draw forbici: Generated image.png")
+        self.assertFalse((self.out / "forbici.png").exists())
+
+    def test_past_its_print_timeout_agy_stops_with_the_timeout_line(self) -> None:
+        # agy stops at its own --print-timeout, before the wait of reelforge, which has headroom.
+        with mock.patch.object(images, "TIMEOUT", 1), self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_SLEEP="1.5", FAKE_AGY_ERROR="print timeout exceeded")
+        self.assertEqual(stop.exception.code, "agy did not finish in 0 minutes: run it again later")
+        [call] = self.agy_calls()
+        self.assertEqual(call["args"][call["args"].index("--print-timeout") + 1], "1s")
+
+    def test_an_agy_that_never_answers_is_stopped_past_the_headroom(self) -> None:
+        started = time.monotonic()
+        with (
+            mock.patch.object(images, "TIMEOUT", 1),
+            mock.patch.object(images, "AGY_HEADROOM", 1),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            self.generate(FAKE_AGY_SLEEP="30")
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual(stop.exception.code, "agy did not finish in 0 minutes: run it again later")
 
 
 class SeveralImageProvidersTest(FakeAgyTest):

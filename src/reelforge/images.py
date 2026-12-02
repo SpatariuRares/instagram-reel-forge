@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -42,6 +43,8 @@ DRAFTS = "bozze"
 SHEET = "foglio.webp"
 # An image takes about a minute and a half: past ten, the Image Provider is stuck.
 TIMEOUT = 600
+# How much longer than its own --print-timeout agy is waited for, before it is stopped.
+AGY_HEADROOM = 60
 # The file Codex copies into its working folder, one per image.
 DRAWN = "image.png"
 # The file name in the folder of its kind, checked before spending the quota.
@@ -158,14 +161,8 @@ class Codex(Adapter):
         """Stops if Codex is missing, if it is not logged in to ChatGPT (an API key would spend)
         or if it draws nothing."""
         _check_login()
-        # Without the API keys in the environment Codex can only use the ChatGPT login.
-        environment = {key: value for key, value in os.environ.items() if key not in API_KEYS}
         with tempfile.TemporaryDirectory() as tmp:
-            request = (
-                "Use your built-in image generation tool to create ONE image. Do not write code "
-                f"and do not call any API.\n\n{prompt}\n\nWhen the image is generated, copy it "
-                f"into the current directory as {DRAWN}."
-            )
+            request = _request(prompt, f"copy it into the current directory as {DRAWN}")
             command = ["codex", "exec", "--skip-git-repo-check", "-s", "workspace-write", "-C", tmp]
             command += [request, *(a for reference in references for a in ("-i", str(reference)))]
             try:
@@ -178,31 +175,29 @@ class Codex(Adapter):
                     text=True,
                     timeout=TIMEOUT,
                     check=False,
-                    env=environment,
+                    # Without the API keys Codex can only use the ChatGPT login.
+                    env=_without(API_KEYS),
                 )
             except subprocess.TimeoutExpired:
-                sys.exit(f"Codex did not finish in {TIMEOUT // 60} minutes: run it again later")
-            drawn = Path(tmp) / DRAWN
-            if not drawn.is_file():
+                sys.exit(_late("Codex"))
+            if (image := _drawn(Path(tmp))) is None:
                 answer = "\n".join((done.stdout + done.stderr).strip().splitlines()[-5:])
-                sys.exit(f"Codex did not draw {name}:\n{answer}")
-            return drawn.read_bytes()
+                sys.exit(_not_drawn("Codex", name, "\n" + answer))
+            return image
 
 
 class Agy(Adapter):
     """agy, the Antigravity CLI, logged in with the user's Google AI subscription: no paid API.
     It runs `agy -p --sandbox` (print mode in its sandbox, with its permission checks, JSON
     answer) in an empty folder with copies of the reference images, the only folder it is given,
-    and asks its built-in image generator to save the image
-    there."""
+    and asks agy's built-in image tool to save the image there."""
 
     name = "agy"
 
     def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
         """Stops if agy is missing, if it is not logged in (it would wait for a login in the
-        browser), if the quota of the subscription is used up or if it draws nothing."""
-        # Without the API keys in the environment agy can only use the Google login.
-        environment = {k: v for k, v in os.environ.items() if k not in GOOGLE_API_KEYS}
+        browser), if the quota of the subscription is used up, if it does not finish in TIMEOUT
+        seconds or if it draws nothing."""
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             copies = []
@@ -212,22 +207,22 @@ class Agy(Adapter):
                 copy.write_bytes(reference.read_bytes())
                 copies.append(copy.relative_to(folder).as_posix())
             given = f"Use these reference images: {', '.join(copies)}.\n\n" if copies else ""
-            request = (
-                "Use your built-in image generation tool to create ONE image. Do not write code "
-                f"and do not call any API.\n\n{given}{prompt}\n\nWhen the image is generated, "
-                f"save it as a PNG into the current directory as {DRAWN}."
+            request = _request(
+                given + prompt, f"save it as a PNG into the current directory as {DRAWN}"
             )
             command = ["agy", "-p", request, "--output-format", "json"]
             command += ["--sandbox", "--print-timeout", f"{TIMEOUT}s"]
-            answer, logged_out = _run_agy(command, folder, environment)
-            if logged_out or AGY_LOGGED_OUT in answer:
-                sys.exit(
-                    "agy is not logged in: run agy and log in to the Google account of your AI "
-                    "subscription"
-                )
-            drawn = folder / DRAWN
-            if drawn.is_file():
-                return drawn.read_bytes()
+            answer, logged_out, late = _run_agy(command, folder)
+            # A drawn image wins over any word of the answer.
+            if (image := _drawn(folder)) is not None:
+                return image
+        if logged_out or AGY_LOGGED_OUT in answer:
+            sys.exit(
+                "agy is not logged in: run agy and log in to the Google account of your AI "
+                "subscription"
+            )
+        if late:
+            sys.exit(_late("agy"))
         try:
             said = json.loads(answer)
             error = said.get("error") or said.get("response") or ""
@@ -239,13 +234,49 @@ class Agy(Adapter):
                 f"agy: the quota of the Google AI subscription is used up ({error}): try again "
                 "later"
             )
-        sys.exit(f"agy did not draw {name}: {error}")
+        sys.exit(_not_drawn("agy", name, " " + error))
 
 
-def _run_agy(command: list[str], folder: Path, environment: dict[str, str]) -> tuple[str, bool]:
-    """The answer of `command` run in `folder`, and whether agy asked for a login: then it is
-    stopped at once, instead of waiting for a browser no one opens. Stops with one line if agy
-    is missing or does not finish in TIMEOUT seconds."""
+def _request(prompt: str, save: str) -> str:
+    """What Codex and agy are asked: one image from `prompt` with their built-in image tool,
+    then `save` (where the image goes)."""
+    return (
+        "Use your built-in image generation tool to create ONE image. Do not write code and do "
+        f"not call any API.\n\n{prompt}\n\nWhen the image is generated, {save}."
+    )
+
+
+def _without(keys: Sequence[str]) -> dict[str, str]:
+    """The environment without the API `keys`: the CLI can only use the subscription login,
+    never a key that pays for each image."""
+    return {key: value for key, value in os.environ.items() if key not in keys}
+
+
+def _drawn(folder: Path) -> bytes | None:
+    """The image saved in `folder` as DRAWN; None if there is none, or if it is a link, which
+    could point at any file of the user."""
+    drawn = folder / DRAWN
+    if drawn.is_symlink() or not drawn.is_file():
+        return None
+    return drawn.read_bytes()
+
+
+def _late(who: str) -> str:
+    """The line of a provider that did not finish in TIMEOUT seconds."""
+    return f"{who} did not finish in {TIMEOUT // 60} minutes: run it again later"
+
+
+def _not_drawn(who: str, name: str, answer: str) -> str:
+    """The line of a provider that drew no image `name`, followed by its `answer`."""
+    return f"{who} did not draw {name}:{answer}"
+
+
+def _run_agy(command: list[str], folder: Path) -> tuple[str, bool, bool]:
+    """The answer of `command` run in `folder`, whether agy asked for a login (then it is
+    stopped at once, instead of waiting for a browser no one opens) and whether it ran out of
+    time: past its own --print-timeout of TIMEOUT seconds, or stopped by this wait, which
+    gives it AGY_HEADROOM seconds more. Stops with one line if agy is missing."""
+    started = time.monotonic()
     try:
         # With stdin open agy waits for an authorization code to be pasted.
         running = subprocess.Popen(
@@ -255,7 +286,8 @@ def _run_agy(command: list[str], folder: Path, environment: dict[str, str]) -> t
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            env=environment,
+            # Without the API keys agy can only use the Google login.
+            env=_without(GOOGLE_API_KEYS),
         )
     except FileNotFoundError:
         sys.exit(
@@ -278,13 +310,14 @@ def _run_agy(command: list[str], folder: Path, environment: dict[str, str]) -> t
     for reader in readers:
         reader.start()
     try:
-        running.wait(timeout=TIMEOUT)
+        running.wait(timeout=TIMEOUT + AGY_HEADROOM)
     except subprocess.TimeoutExpired:
         running.kill()
-        sys.exit(f"agy did not finish in {TIMEOUT // 60} minutes: run it again later")
+        running.wait()
     for reader in readers:
         reader.join(timeout=5)
-    return "".join(answer), logged_out.is_set()
+    late = not logged_out.is_set() and time.monotonic() - started >= TIMEOUT
+    return "".join(answer), logged_out.is_set(), late
 
 
 @dataclass(frozen=True)
