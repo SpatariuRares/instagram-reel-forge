@@ -264,14 +264,16 @@ class ImportMascotTest(unittest.TestCase):
         write_extras(self.mascot)
         # A blink frame of another size: the import stops at the eyelids of `explain`.
         write_png(self.mascot / "poses" / "explain-blink.png", np.zeros((10, 10, 4), np.uint8))
-        self.presenter.mkdir(parents=True)
         code, out = self.run_command()
         self.assertEqual(code, 1)
         self.assertIn("not the size of its pose", out)
+        self.assertFalse((self.tmp / "brand").exists())
+        # With the presenter folder already there, it stays as it was: empty.
+        self.presenter.mkdir(parents=True)
+        code, out = self.run_command()
+        self.assertEqual(code, 1)
         self.assertEqual(list(self.presenter.iterdir()), [])
-        self.assertEqual(
-            sorted(path.name for path in (self.tmp / "brand").iterdir()), ["presenter"]
-        )
+        self.assertEqual([path.name for path in (self.tmp / "brand").iterdir()], ["presenter"])
         # Fixed, the same command imports: nothing of the stop is in the way.
         write_png(self.mascot / "poses" / "explain-blink.png", pose_pixels(blink=True))
         code, out = self.run_command()
