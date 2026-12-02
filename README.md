@@ -381,7 +381,9 @@ instead of drawing and cutting the sheets, and spends no Image Provider credits.
 patches as they are (at the window of `mouth-fit.json`; a patch the size of the whole pose is cut
 to its opaque box), its eyelid patch `eyelids/<pose>.png` (where the blink frame differs from the
 pose inside the head of `blink-fit.json`, feathered and clamped to the pose like `eyelids`) and
-its fit file `mouth-fit-<pose>.json` (`match` is the Talking Explainer `score`). A talking pose
+its fit file `mouth-fit-<pose>.json` (`match` is the Talking Explainer `score`). The head is at
+the `x`, `y` of `blink-fit.json`, the size of `faces/blink.png` (or `faces/neutral.png`) times its
+`scale`; without those faces, the size of the pose times its `scale`. A talking pose
 needs mouths and eyelids: a pose without mouths (like `walk`), without a blink frame or with a
 fit score under the `match` floor of `mouths` (0.5) is imported plain, without a fit file. The
 command prints what each pose became and the values to paste into `brand.toml`, which it never
@@ -410,13 +412,20 @@ out), and the summary prints the `expressions` value to paste. The effect sticke
 `fx/<name>.png` (steam, sparkle burst, coffee ring, question, confetti) go into `fx/` beside the
 presenter folder. The sources of the cut (the files at the top of the mascot folder: original
 sheets, `manifest.json`, `mouth-fit.json`, `blink-fit.json`, the review images; and the blink
-frames `poses/<pose>-blink.png`) are kept in `<outfit>-source/` beside the outfit folder, under
-the names the `sheet` fields of the fit files give, with the Talking Explainer MIT notice
-`LICENSE-talking-explainer.txt`. A mascot without `faces/` or `fx/` still imports, and the summary
+frames `poses/<pose>-blink.png`) are kept in `<outfit>-source/` beside the outfit folder. For an
+imported pose the `sheet` fields of the fit file name that kept source, not a Mouth or Eyelid
+sheet, as a path relative to the outfit folder (`../<outfit>-source/mouth-fit.json`,
+`../<outfit>-source/poses/<pose>-blink.png`). The full Talking Explainer license, with its
+exceptions (the demo presenter artwork is not MIT), goes with the imported files as
+`LICENSE-talking-explainer.txt` in the outfit folder, in `fx/` and in `<outfit>-source/`. A mascot without `faces/` or `fx/` still imports, and the summary
 says so (`expressions: none (the mascot has no faces/)`, `fx: none (the mascot has no fx/)`).
 
 It stops with one line, writing nothing, on an outfit folder that already exists (unless
-`--force`) and on a mascot missing a pose PNG, a mouth patch or the fit entry of a pose.
+`--force`), on a mascot missing a pose PNG, a mouth patch or the fit entry of a pose, and on a
+blink frame that is not the size of its pose or whose eyes do not differ from it: the import is
+built in a staging folder and moved into place only when all of it is there. With `--force` the
+new outfit folder and `<outfit>-source/` replace the earlier ones, so no pose, patch or source of
+an earlier import stays; the stickers are added to `fx/`, which the outfits share.
 
 A brand pack block has the same contract as an Engine block: a folder with `BLOCK` in
 `__init__.py` and its templates in a folder named after the Renderer, `hyperframes/`.
