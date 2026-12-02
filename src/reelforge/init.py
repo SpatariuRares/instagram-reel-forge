@@ -26,7 +26,8 @@ person, a skill and a test.
     folders         {content, renders, examples, brand}: where they live, relative to the root
     states          {drafts, approved, published}: the names of the state folders
     providers       {speech, transcription, images, renderer}: the Provider of each kind of work;
-                    a kind not answered takes its default. Flags: --speech, --transcription,
+                    a kind not answered takes its default; one Image Provider (codex, agy or
+                    openai-compatible), never a list. Flags: --speech, --transcription,
                     --images, --renderer
     images_settings {url, model, key_env, size}: the settings of images = "openai-compatible",
                     size optional; only for it; each a non-empty string. Flags: --images-url,
@@ -422,7 +423,13 @@ def _post_types(declared: object, model: str) -> dict[str, dict]:
 
 def _providers(chosen: dict) -> dict[str, str]:
     """The Provider of every kind of work, in the order of the engine: the chosen one, else the
-    default. A wrong kind or name stops with the line reelforge.toml loading gives."""
+    default. A wrong kind or name stops with the line reelforge.toml loading gives. init takes
+    one Image Provider: a list would lose the settings of all but the first."""
+    if isinstance(chosen.get("images"), list):
+        raise InitError(
+            "providers.images takes one Image Provider here: add the others later to "
+            "providers.images of reelforge.toml, in order of preference"
+        )
     try:
         return provider_table(chosen)
     except ConfigError as error:

@@ -95,7 +95,7 @@ class ListTest(ProviderTest):
             self.provider(),
             "speech         openai-compatible  (known: elevenlabs, openai-compatible)\n"
             "transcription  openai-compatible  (known: openai-compatible)\n"
-            "images         codex              (known: codex, openai-compatible)\n"
+            "images         codex              (known: codex, openai-compatible, agy)\n"
             "renderer       hyperframes        (known: hyperframes)\n",
         )
 
@@ -300,6 +300,63 @@ class SpeechTest(ProviderTest):
                         if key.default is dataclasses.MISSING
                     },
                 )
+
+
+class ImageProvidersListTest(ProviderTest):
+    """providers.images written as a list: `set images <name>` makes `name` the default, first
+    of the list, keeping the others in their order; one not in the list is added first."""
+
+    LIST = TABLE.replace('images = "codex"', 'images = ["agy", "codex"]  # by preference')
+
+    def test_the_overview_shows_the_whole_list(self) -> None:
+        self.write(PROJECT + self.LIST)
+        self.assertIn(
+            "images         agy, codex         (known: codex, openai-compatible, agy)\n",
+            self.provider(),
+        )
+
+    def test_a_declared_provider_moves_first_and_nothing_is_appended(self) -> None:
+        before = self.write(PROJECT + self.LIST)
+        self.assertEqual(
+            self.provider("set", "images", "codex"),
+            f"{self.file}: providers.images is now «codex», then agy\n",
+        )
+        self.assertEqual(
+            self.file.read_bytes(),
+            before.replace(b'images = ["agy", "codex"]', b'images = ["codex", "agy"]'),
+        )
+        project = load(self.inside)
+        self.assertEqual(
+            (project.providers["images"], project.image_providers), ("codex", ("codex", "agy"))
+        )
+
+    def test_the_default_already_first_changes_nothing(self) -> None:
+        before = self.write(PROJECT + self.LIST)
+        self.assertEqual(
+            self.provider("set", "images", "agy"),
+            f"{self.file}: providers.images is already «agy», then codex: nothing changed\n",
+        )
+        self.assertEqual(self.file.read_bytes(), before)
+
+    def test_an_undeclared_provider_is_added_first(self) -> None:
+        before = self.write(PROJECT + self.LIST + IMAGE_SECTION)
+        self.provider("set", "images", "openai-compatible")
+        self.assertEqual(
+            self.file.read_bytes(),
+            before.replace(
+                b'images = ["agy", "codex"]', b'images = ["openai-compatible", "agy", "codex"]'
+            ),
+        )
+
+    def test_a_list_on_several_lines_becomes_one_line(self) -> None:
+        before = self.write(
+            PROJECT + self.LIST.replace('["agy", "codex"]', '[\n  "agy",\n  "codex",\n]')
+        )
+        self.provider("set", "images", "codex")
+        self.assertEqual(
+            self.file.read_bytes(),
+            before.replace(b'[\n  "agy",\n  "codex",\n]', b'["codex", "agy"]'),
+        )
 
 
 class HelpTest(ProviderTest):

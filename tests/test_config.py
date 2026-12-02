@@ -564,6 +564,58 @@ class ProvidersTest(ProjectTest):
             "kinds are speech, transcription, images, renderer",
         )
 
+    def test_one_image_provider_name_is_a_list_of_one(self) -> None:
+        self.write_config()
+        self.assertEqual(load(self.inside).image_providers, ("codex",))
+        self.write_config(VALID + '\n[providers]\nimages = "agy"\n')
+        project = load(self.inside)
+        self.assertEqual(project.providers["images"], "agy")
+        self.assertEqual(project.image_providers, ("agy",))
+
+    def test_images_takes_a_list_in_order_of_preference_the_first_the_default(self) -> None:
+        self.write_config(VALID + '\n[providers]\nimages = ["agy", "codex"]\n')
+        project = load(self.inside)
+        self.assertEqual(project.providers, {**DEFAULT_PROVIDERS, "images": "agy"})
+        self.assertEqual(project.image_providers, ("agy", "codex"))
+
+    def test_a_list_of_image_providers_takes_the_settings_of_each(self) -> None:
+        self.write_config(
+            VALID + '\n[providers]\nimages = ["agy", "openai-compatible"]\n' + IMAGE_SECTION
+        )
+        project = load(self.inside)
+        self.assertIsNone(project.image_settings)
+        self.assertEqual(project.image_settings_of["openai-compatible"].model, "gpt-image-1")
+        self.write_config(VALID + '\n[providers]\nimages = ["agy", "openai-compatible"]\n')
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        self.assertIn("images.openai-compatible is missing", str(error.exception))
+
+    def test_a_wrong_list_of_image_providers_is_refused_in_one_line(self) -> None:
+        for written in ("[]", '["agy", "agy"]', '["agy", 3]'):
+            with self.subTest(value=written):
+                self.write_config(VALID + f"\n[providers]\nimages = {written}\n")
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertEqual(
+                    str(error.exception),
+                    f"{self.root / 'reelforge.toml'}: providers.images is one name or a list of "
+                    "names without repeats, in order of preference, among codex, "
+                    "openai-compatible, agy",
+                )
+        self.write_config(VALID + '\n[providers]\nimages = ["agy", "google"]\n')
+        with self.assertRaises(ConfigError) as error:
+            load(self.inside)
+        self.assertEqual(
+            str(error.exception),
+            f"{self.root / 'reelforge.toml'}: providers.images is «google», but the engine knows "
+            "only codex, openai-compatible, agy",
+        )
+
+    def test_only_images_takes_a_list(self) -> None:
+        self.write_config(VALID + '\n[providers]\nspeech = ["elevenlabs"]\n')
+        with self.assertRaises(ConfigError):
+            load(self.inside)
+
     def test_an_unknown_name_is_refused_with_the_names_of_its_kind(self) -> None:
         for written, shown in (('"google"', "google"), ("3", "3")):
             with self.subTest(value=written):
@@ -675,6 +727,52 @@ class ImageSettingsInfoTest(CommandTest):
         done = self.info("--json")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["provider_settings"], {})
+
+    def test_info_shows_the_settings_of_every_declared_image_provider(self) -> None:
+        self.write_config(
+            VALID + '\n[providers]\nimages = ["agy", "openai-compatible"]\n' + IMAGE_SECTION
+        )
+        done = self.info("--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        # The default (agy) has none: the settings of another declared one are under its section.
+        self.assertEqual(
+            json.loads(done.stdout)["provider_settings"],
+            {
+                "images.openai-compatible": {
+                    "url": "http://localhost:8080",
+                    "model": "gpt-image-1",
+                    "key_env": "IMAGES_TEST_KEY",
+                    "size": None,
+                }
+            },
+        )
+        self.assertIn(
+            "provider images.openai-compatible settings: url http://localhost:8080, model "
+            "gpt-image-1, key in IMAGES_TEST_KEY",
+            self.info().stdout,
+        )
+        # The default with settings keeps them under images, as with one name.
+        self.write_config(
+            VALID + '\n[providers]\nimages = ["openai-compatible", "agy"]\n' + IMAGE_SECTION
+        )
+        done = self.info("--json")
+        self.assertEqual(list(json.loads(done.stdout)["provider_settings"]), ["images"])
+
+    def test_info_shows_the_list_of_image_providers(self) -> None:
+        self.write_config()
+        one = self.info("--json")
+        self.assertEqual(one.returncode, 0, one.stderr)
+        self.assertEqual(json.loads(one.stdout)["providers"]["images"], "codex")
+        self.assertEqual(json.loads(one.stdout)["image_providers"], ["codex"])
+        self.assertNotIn("image providers:", self.info().stdout)
+        self.write_config(VALID + '\n[providers]\nimages = ["agy", "codex"]\n')
+        several = self.info("--json")
+        self.assertEqual(several.returncode, 0, several.stderr)
+        self.assertEqual(json.loads(several.stdout)["providers"]["images"], "agy")
+        self.assertEqual(json.loads(several.stdout)["image_providers"], ["agy", "codex"])
+        people = self.info()
+        self.assertIn("provider images: agy\n", people.stdout)
+        self.assertIn("image providers: agy, codex\n", people.stdout)
 
 
 class ChecksConfigTest(ProjectTest):

@@ -1,6 +1,6 @@
 ---
 name: images
-description: Generate the images of a reelforge page with the project's Image Provider (Codex and the user's ChatGPT subscription by default, or an OpenAI-compatible image server) - the illustrations of an explainer's slides, the meme of a cover, or a presenter sheet (an outfit, expressions) - drawn as reusable assets, approved by the user one by one and kept in the project's image library. Use when an explainer asks for an illustration, when a meme was chosen (after find-meme), or when a new outfit or expression sheet of the presenter is needed.
+description: Generate the images of a reelforge page with the project's Image Provider (Codex and the user's ChatGPT subscription by default, agy and the user's Google AI subscription, or an OpenAI-compatible image server) - the illustrations of an explainer's slides, the meme of a cover, or a presenter sheet (an outfit, expressions) - drawn as reusable assets, approved by the user one by one and kept in the project's image library. Use when an explainer asks for an illustration, when a meme was chosen (after find-meme), or when a new outfit or expression sheet of the presenter is needed.
 argument-hint: "<post id> | meme <post id> | outfit <name> | expressions <outfit> <1-4>"
 ---
 
@@ -18,9 +18,15 @@ show its one line: nothing here works without the configuration. From the JSON:
   lettering). Prompts to the Image Provider are in English. Talk to the user in the user's
   language;
 - `providers.images`: the Image Provider that draws, `codex` (Codex logged in with the user's
-  ChatGPT account, no paid API) or `openai-compatible` (a server with the OpenAI images API, its
-  settings in `provider_settings.images`). The `reelforge` commands below use it on their own;
-  never call a provider directly;
+  ChatGPT account, no paid API), `agy` (the Antigravity CLI logged in with the user's Google AI
+  subscription, no paid API) or `openai-compatible` (a server with the OpenAI images API, its
+  settings in `provider_settings.images`, or in `provider_settings["images.openai-compatible"]`
+  when it is declared but not the default). The `reelforge` commands below use it on their own;
+  never call a provider directly. `image_providers` lists every declared one, in order of
+  preference: when the user asks for another of them (its quota is used up, its style fits
+  better), add `--provider=<name>` to `reelforge image` or `reelforge illustration` for that run.
+  If the provider stops (not logged in, quota used up), show its line and ask before switching:
+  never switch on your own;
 - `brand.presenter` and `brand.file`: with a presenter, read its `[presenter]` table in
   `brand.file` (`folder`, relative to `root`; `base_outfit`; `poses`; `expressions`);
 - `knowledge`, the project files this skill reads, each only if `exists` is true:
@@ -41,8 +47,8 @@ some post types, name a reference meme for the lettering, or say how approved im
 `<drafts>/<kind>/`, where `<drafts>` is `bozze/` in the presenter folder (or in the brand folder,
 `folders.brand`, without a presenter) and the kind is `fogli/` (sheets), `meme/` or
 `illustrazioni/`. It goes into a post, the poses or a library **only after the user's yes**.
-Every image spends: the ChatGPT subscription quota with Codex, the server's credits or time with
-`openai-compatible`. One image at a time, at most three in parallel, never big batches. An image
+Every image spends: the ChatGPT subscription quota with Codex, the Google AI subscription quota
+with agy, the server's credits or time with `openai-compatible`. One image at a time, at most three in parallel, never big batches. An image
 takes about a minute.
 
 **An image is an asset, not a post.** Draw the concept, so it serves the posts to come too: the

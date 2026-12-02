@@ -157,6 +157,46 @@ class AliasTest(unittest.TestCase):
                     drawn.assert_called_once_with("a meme", [], "piano", drafts / target)
             self.assertFalse(engine.run(["image", "posters", "x", str(prompt)], CONTENT, OUT))
 
+    def test_image_commands_take_the_image_provider_of_the_run(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            prompt = Path(folder) / "prompt.txt"
+            prompt.write_text("a meme")
+            drafts = Path(folder) / "drafts"
+            with (
+                mock.patch.object(images, "drafts", return_value=drafts),
+                mock.patch.object(images, "generate") as drawn,
+            ):
+                self.run_quietly(["image", "memes", "piano", str(prompt), "--provider=codex"])
+            drawn.assert_called_once_with("a meme", [], "piano", drafts / "meme", provider="codex")
+        with mock.patch.object(images, "illustration") as drawn:
+            self.run_quietly(["illustration", "scissors", "a pair of scissors", "--provider=agy"])
+        drawn.assert_called_once_with("scissors", "a pair of scissors", provider="agy")
+
+    def test_the_provider_option_given_twice_stops_in_one_line(self) -> None:
+        with (
+            mock.patch.object(images, "illustration") as drawn,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            engine.run(
+                ["illustration", "scissors", "x", "--provider=agy", "--provider=codex"],
+                CONTENT,
+                OUT,
+            )
+        self.assertEqual(stop.exception.code, "--provider=<name> is given twice: give it once")
+        drawn.assert_not_called()
+
+    def test_the_provider_option_on_a_command_that_draws_no_image_stops_in_one_line(self) -> None:
+        with (
+            mock.patch.object(engine, "checked") as checked,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            engine.run(["check", "post", "--provider=agy"], CONTENT, OUT)
+        self.assertEqual(
+            stop.exception.code,
+            "--provider=<name> is only for the commands that draw images: illustration, image",
+        )
+        checked.assert_not_called()
+
     def test_expressions_and_its_alias_cut_the_sheet(self) -> None:
         for name in ("expressions", "espressioni"):
             with self.subTest(name=name):

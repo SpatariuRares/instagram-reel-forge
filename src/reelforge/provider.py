@@ -4,7 +4,12 @@ and the ones the engine knows (config.PROVIDERS).
 `reelforge provider set <kind> <name>` changes the Provider of a kind in [providers]: it changes
 the line of that kind or adds it (and adds the [providers] table when the file has none), and
 leaves the rest of the file byte-identical, comments included. The new text is read the way the
-engine reads reelforge.toml before it is written: on any stop the file is unchanged."""
+engine reads reelforge.toml before it is written: on any stop the file is unchanged.
+
+When providers.images is a list of Image Providers, `set images <name>` makes `name` the default:
+it moves to the front of the list, the others keep their order, and one not in the list is added
+in front. The list is rewritten on one line (a comment inside a list written on several lines is
+lost)."""
 
 import re
 import sys
@@ -47,7 +52,8 @@ def main(argv: list[str]) -> None:
 
 def overview() -> str:
     """One line per kind: its Provider in the project and the ones the engine knows."""
-    current = load(Path.cwd()).providers
+    project = load(Path.cwd())
+    current = {**project.providers, "images": ", ".join(project.image_providers)}
     kinds = max(map(len, PROVIDERS))
     names = max(map(len, current.values()))
     return "\n".join(
@@ -72,20 +78,30 @@ def set_provider(file: Path, kind: str, name: str) -> str:
         )
     # The Provider written in the file as it is, even if it does not load as a whole: the change
     # may be what puts it right. A kind left out takes its default, but has no line yet.
-    if data.get("providers", {}).get(kind) == name:
+    written = data.get("providers", {}).get(kind)
+    value: str | list[str] = name
+    # After the name in the lines that report it: the rest of a list of Image Providers.
+    then = ""
+    if isinstance(written, list):
+        # A list of Image Providers: `name` first, the others after it in their order.
+        value = [name, *(other for other in written if other != name)]
+        then = f", then {', '.join(map(str, value[1:]))}" if value[1:] else ""
+        if written == value:
+            return f"{file}: providers.{kind} is already «{name}»{then}: nothing changed"
+    elif written == name:
         return f"{file}: providers.{kind} is already «{name}»: nothing changed"
     if missing := missing_settings(data, kind, name):
         raise ConfigError(
             f"{file}: providers.{kind} «{name}» needs its settings in [{kind}.{name}]: add "
             f"{missing}, then run again; nothing changed"
         )
-    after = with_provider(before, kind, name)
+    after = with_provider(before, kind, value)
     try:
         parse(file, after)
     except ConfigError as error:
         raise ConfigError(f"{error} (with providers.{kind} = «{name}»; nothing changed)") from None
     file.write_text(after, encoding="utf-8", newline="")
-    report = f"{file}: providers.{kind} is now «{name}»"
+    report = f"{file}: providers.{kind} is now «{name}»{then}"
     if remind := REMINDERS.get(kind):
         report += f"\n{remind(name)}"
     return report
@@ -117,22 +133,26 @@ HEADER = re.compile(r"^[ \t]*\[", re.M)
 ENTRY = re.compile(r"^[ \t]*[^\s#][^\r\n]*", re.M)
 
 
-def with_provider(text: str, kind: str, name: str) -> str:
-    """`text` with `name` as the value of `kind` in its [providers] table: the value on the line
-    of the kind replaced; without it, a line after the last one of the table; without the table,
-    the table at the end."""
+def with_provider(text: str, kind: str, value: str | list[str]) -> str:
+    """`text` with `value`, a name or a list of names, as the value of `kind` in its [providers]
+    table: the value on the line of the kind replaced (a list on one line); without it, a line
+    after the last one of the table; without the table, the table at the end."""
     eol = "\r\n" if "\r\n" in text else "\n"
-    line = f'{kind} = "{name}"'
+    names = [value] if isinstance(value, str) else value
+    quoted = ", ".join(f'"{name}"' for name in names)
+    written = quoted if isinstance(value, str) else f"[{quoted}]"
+    line = f"{kind} = {written}"
     table = TABLE.search(text)
     if table is None:
         return _insert_lines(text, len(text), f"{eol}[providers]{eol}{line}", eol)
     following = HEADER.search(text, table.end())
     end = following.start() if following else len(text)
     key = re.compile(
-        rf"^[ \t]*[\"']?{re.escape(kind)}[\"']?[ \t]*=[ \t]*(\"[^\"\n]*\"|'[^'\n]*')", re.M
+        rf"^[ \t]*[\"']?{re.escape(kind)}[\"']?[ \t]*=[ \t]*(\"[^\"\n]*\"|'[^'\n]*'|\[[^\]]*\])",
+        re.M,
     )
     if found := key.search(text, table.end(), end):
-        return text[: found.start(1)] + f'"{name}"' + text[found.end(1) :]
+        return text[: found.start(1)] + written + text[found.end(1) :]
     entries = list(ENTRY.finditer(text, table.end(), end))
     return _insert_lines(text, entries[-1].end() if entries else table.end(), line, eol)
 

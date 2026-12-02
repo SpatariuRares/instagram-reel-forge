@@ -18,15 +18,20 @@ the project files of its `[knowledge]` table, all paths absolute.
       "post_types": {"explainer": {"model": "explainer", "facts_command": null}},
       "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
                     "images": "codex", "renderer": "hyperframes"},
+      "image_providers": ["codex"],
       "provider_settings": {},
       "brand": {"name": "…", "file": "/abs/brand/brand.toml", "voice": "/abs/brand/voice.md",
                 "presenter": false},
       "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …}
     }
 
+`image_providers` lists the declared Image Providers in order of preference: `providers.images`
+is the first, the default; an image command can pick another of the list for one run.
+
 `provider_settings` has the settings of the Providers that have some, by kind: with
-`images = "openai-compatible"`, `{"images": {"url": …, "model": …, "key_env": …, "size": …}}`. It
-names the variable with the key, never the key.
+`images = "openai-compatible"`, `{"images": {"url": …, "model": …, "key_env": …, "size": …}}`. A
+declared Image Provider other than the default has its settings under its section,
+`"images.openai-compatible"`. It names the variable with the key, never the key.
 
 `page.preset` is the Page Type Preset of the page type, resolved when the configuration loads
 (reelforge/page_types/): the skills read what to run from it, never from a fixed list.
@@ -44,7 +49,7 @@ from importlib import metadata
 from pathlib import Path
 
 from . import brand, brand_texts
-from .config import FILE, IMAGE_SETTINGS, ConfigError, project
+from .config import FILE, IMAGE_SETTINGS, Config, ConfigError, project
 
 INFO_VERSION = 1
 
@@ -94,9 +99,8 @@ def describe() -> dict:
             for name, declared in config.post_types.items()
         },
         "providers": dict(config.providers),
-        "provider_settings": (
-            {"images": asdict(config.image_settings)} if config.image_settings else {}
-        ),
+        "image_providers": list(config.image_providers),
+        "provider_settings": _image_settings(config),
         "brand": {
             "name": pack.name,
             "file": str(pack.folder / brand.FILE),
@@ -133,7 +137,13 @@ def text(found: dict) -> str:
         ),
         *(f"provider {kind}: {name}" for kind, name in found["providers"].items()),
         *(
-            f"provider {kind} settings: {_settings(found['providers'][kind], settings)}"
+            [f"image providers: {', '.join(found['image_providers'])}"]
+            if len(found["image_providers"]) > 1
+            else []
+        ),
+        *(
+            f"provider {kind} settings: "
+            f"{_settings(kind.partition('.')[2] or found['providers'][kind], settings)}"
             for kind, settings in found["provider_settings"].items()
         ),
         f"brand pack: {found['brand']['name']}, {found['brand']['file']}"
@@ -141,6 +151,16 @@ def text(found: dict) -> str:
         *(f"knowledge {key}: {entry['path']}" for key, entry in found["knowledge"].items()),
     ]
     return "\n".join(lines)
+
+
+def _image_settings(config: Config) -> dict[str, dict]:
+    """The settings of every declared Image Provider that has some: the default's under
+    `images`, as with one name, each other one under `images.<name>`, its section."""
+    default = config.providers["images"]
+    return {
+        "images" if name == default else f"images.{name}": asdict(settings)
+        for name, settings in config.image_settings_of.items()
+    }
 
 
 def _settings(name: str, settings: dict) -> str:

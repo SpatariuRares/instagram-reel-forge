@@ -424,6 +424,27 @@ class ProvidersTest(Project):
         self.assertNotIn("images", written)
         self.assertIsNone(config.load(self.root).image_settings)
 
+    def test_init_offers_agy_as_the_image_provider(self) -> None:
+        done = self.reelforge("init", "--language", "en", "--name", "X", "--images", "agy")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = tomllib.loads((self.root / "reelforge.toml").read_text())
+        self.assertEqual(written["providers"]["images"], "agy")
+        self.assertNotIn("images", written)
+        self.assertEqual(config.load(self.root).image_providers, ("agy",))
+
+    def test_init_takes_one_image_provider_and_writes_nothing_with_a_list(self) -> None:
+        answers = self.write_answers(
+            {"language": "en", "name": "X", "providers": {"images": ["agy", "codex"]}}
+        )
+        done = self.reelforge("init", "--answers", str(answers))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(
+            done.stderr,
+            "reelforge init: providers.images takes one Image Provider here: add the others "
+            "later to providers.images of reelforge.toml, in order of preference\n",
+        )
+        self.assertEqual(files(self.root), {})
+
     def test_an_empty_or_non_string_image_setting_stops_in_init(self) -> None:
         cases = {
             "empty": ("", "url", "the address of the server, without /v1"),
@@ -601,6 +622,7 @@ class InfoTest(Project):
                     "images": "codex",
                     "renderer": "hyperframes",
                 },
+                "image_providers": ["codex"],
                 "provider_settings": {},
                 "brand": {
                     "name": "Plain Money",

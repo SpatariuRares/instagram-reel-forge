@@ -47,6 +47,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     image <kind> <name> <prompt.txt> [references…]  # any image with the project's Image
                             # Provider, among the drafts of the brand pack: sheets (of the
                             # presenter), memes or illustrations
+                            # illustration and image take --provider=<name>: another Image
+                            # Provider declared in providers.images, for this run only
     outfit <sheet> <name>   # (extra dependencies) from the 3×2 sheet the cut-out poses
     expressions <sheet> <outfit> <1-4>  # the six half-length expressions of sheet n
     mouths <sheet> <outfit> <pose>  # (extra dependencies) from the 4×2 mouth sheet the six
@@ -120,6 +122,10 @@ COMMANDS = set(re.findall(r"^ {4}(\w[\w-]*)", USAGE, re.MULTILINE))
 # The engine options: the trial post and the chosen folders; `--esempio` is the older spelling.
 EXAMPLE = ("--example", "--esempio")
 FOLDERS = ("--content=", "--out=")
+# The option of the image commands that picks the Image Provider of the run.
+PROVIDER = "--provider="
+# The commands that draw images, the only ones that take it.
+DRAWING = ("illustration", "image")
 # The older command names, mapped to the English ones.
 ALIASES = {
     "riferimento": "reference",
@@ -177,6 +183,18 @@ def run(args: list[str], content: Path, out: Path) -> bool:
     command."""
     if args:
         args = [ALIASES.get(args[0], args[0]), *args[1:]]
+    # The Image Provider of this run only, among those of providers.images. The commands of the
+    # project keep their own arguments.
+    provider = {}
+    if args and args[0] in COMMANDS and (given := [a for a in args if a.startswith(PROVIDER)]):
+        if args[0] not in DRAWING:
+            sys.exit(
+                f"{PROVIDER}<name> is only for the commands that draw images: {', '.join(DRAWING)}"
+            )
+        if len(given) > 1:
+            sys.exit(f"{PROVIDER}<name> is given twice: give it once")
+        provider = {"provider": given[0].removeprefix(PROVIDER)}
+        args = [arg for arg in args if arg != given[0]]
     match args:
         case ["info"] | ["info", "--json"]:
             info.main(as_json=args[1:] == ["--json"])
@@ -228,11 +246,11 @@ def run(args: list[str], content: Path, out: Path) -> bool:
         case ["loudness", reel]:
             print(loudness.report(loudness.measure(Path(reel))))
         case ["illustration", name, subject]:
-            print(images.illustration(name, subject))
+            print(images.illustration(name, subject, **provider))
         case ["image", kind, name, prompt, *references] if kind in images.KINDS:
             drawn = [Path(r) for r in references]
             target = images.drafts() / images.folder_of(kind)
-            print(images.generate(Path(prompt).read_text(), drawn, name, target))
+            print(images.generate(Path(prompt).read_text(), drawn, name, target, **provider))
         case ["outfit", sheet, name]:
             outfit.outfit(Path(sheet), name)
         case ["expressions", sheet, name, number] if number in ("1", "2", "3", "4"):

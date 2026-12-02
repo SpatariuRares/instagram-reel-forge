@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 import urllib.error
 from pathlib import Path
@@ -22,7 +23,8 @@ from .examples import work_in
 
 # The fake codex: answers `login status` with FAKE_LOGIN, and for `exec` records the arguments and
 # whether stdin is closed (/dev/null) in FAKE_LOG, then writes the requested image into the folder
-# of -C, except with FAKE_REFUSE, when it answers like Codex with its quota used up.
+# of -C, except with FAKE_REFUSE, when it answers like Codex with its quota used up, and with
+# FAKE_SYMLINK, when the image is a link to that file.
 FAKE_CODEX = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -42,6 +44,9 @@ calls.write_text(json.dumps(seen))
 if os.environ.get("FAKE_REFUSE"):
     print("You've hit your usage limit. Try again later.")
     sys.exit(1)
+if link := os.environ.get("FAKE_SYMLINK"):
+    Path(args[args.index("-C") + 1], "image.png").symlink_to(link)
+    sys.exit(0)
 Path(args[args.index("-C") + 1], "image.png").write_bytes(b"\\x89PNG fake")
 """
 
@@ -155,6 +160,14 @@ class GenerateTest(FakeCodexTest):
         with self.assertRaises(SystemExit) as stop:
             self.generate(PATH=str(self.tmp / "vuota"))
         self.assertIn("Codex", str(stop.exception.code))
+
+    def test_an_image_that_is_a_link_is_never_read(self) -> None:
+        secret = self.tmp / "secret.txt"
+        secret.write_text("not an image")
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_SYMLINK=str(secret))
+        self.assertTrue(str(stop.exception.code).startswith("Codex did not draw forbici:"))
+        self.assertFalse((self.out / "forbici.png").exists())
 
     def test_an_image_never_drawn_stops_with_the_answer_of_codex(self) -> None:
         with self.assertRaises(SystemExit) as stop:
@@ -361,3 +374,229 @@ class OpenAICompatibleTest(FakeCodexTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# The fake agy, the Antigravity CLI: records its arguments, its folder, whether stdin is closed,
+# which Google keys reach it and the files of its folder in FAKE_AGY_LOG, then answers like
+# `agy -p --output-format json`. It writes the image into its current folder, except: with
+# FAKE_AGY_LOGGED_OUT it asks for the browser login on stderr and waits, as a logged-out agy does;
+# with FAKE_AGY_ERROR it answers with that error; with FAKE_AGY_NOTHING it answers SUCCESS without
+# drawing; with FAKE_AGY_SYMLINK the image is a link to that file; FAKE_AGY_SLEEP waits that many
+# seconds before answering and FAKE_AGY_SAY is its answer.
+FAKE_AGY = """#!/usr/bin/env python3
+import json, os, sys, time
+from pathlib import Path
+
+args = sys.argv[1:]
+null = os.stat("/dev/null")
+stdin = os.fstat(0)
+calls = Path(os.environ["FAKE_AGY_LOG"])
+seen = json.loads(calls.read_text()) if calls.exists() else []
+closed = (stdin.st_rdev, stdin.st_ino) == (null.st_rdev, null.st_ino)
+keys = [key for key in ("GEMINI_API_KEY", "GOOGLE_API_KEY") if key in os.environ]
+copied = sorted(str(path) for path in Path.cwd().rglob("*") if path.is_file())
+seen.append(
+    {"args": args, "cwd": os.getcwd(), "stdin_closed": closed, "api_keys": keys, "files": copied}
+)
+calls.write_text(json.dumps(seen))
+if os.environ.get("FAKE_AGY_LOGGED_OUT"):
+    print("Authentication required. Please visit the URL to log in:", file=sys.stderr, flush=True)
+    print("  https://accounts.google.com/o/oauth2/auth?fake", file=sys.stderr, flush=True)
+    time.sleep(30)
+    sys.exit(1)
+time.sleep(float(os.environ.get("FAKE_AGY_SLEEP", "0")))
+if error := os.environ.get("FAKE_AGY_ERROR"):
+    print(json.dumps({"conversation_id": "", "status": "ERROR", "response": "", "error": error}))
+    sys.exit(1)
+if link := os.environ.get("FAKE_AGY_SYMLINK"):
+    Path("image.png").symlink_to(link)
+elif not os.environ.get("FAKE_AGY_NOTHING"):
+    Path("image.png").write_bytes(b"\\x89PNG agy")
+said = os.environ.get("FAKE_AGY_SAY", "Generated image.png")
+print(json.dumps({"conversation_id": "c", "status": "SUCCESS", "response": said}))
+"""
+
+
+class FakeAgyTest(FakeCodexTest):
+    """The fake `agy` on the PATH too, next to the fake `codex`."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        agy = Path(self.environment["PATH"].split(os.pathsep)[0]) / "agy"
+        agy.write_text(FAKE_AGY)
+        agy.chmod(0o755)
+        self.agy_log = self.tmp / "agy-calls.json"
+        self.environment["FAKE_AGY_LOG"] = str(self.agy_log)
+
+    def agy_calls(self) -> list[dict]:
+        return json.loads(self.agy_log.read_text()) if self.agy_log.exists() else []
+
+    def generate(self, provider: str | None = None, **environment: str) -> Path:
+        with mock.patch.dict(os.environ, self.environment | environment):
+            return images.generate(
+                "Una forbice", [self.reference], "forbici", self.out, provider=provider
+            )
+
+
+class AgyTest(FakeAgyTest):
+    """The agy Image Provider, the Antigravity CLI logged in with the user's Google AI
+    subscription."""
+
+    providers = '\n[providers]\nimages = "agy"\n'
+
+    def test_agy_draws_the_image_into_out_with_the_reference(self) -> None:
+        image = self.generate()
+        self.assertEqual(image, self.out / "forbici.png")
+        self.assertEqual(image.read_bytes(), b"\x89PNG agy")
+        [call] = self.agy_calls()
+        self.assertEqual(self.calls(), [])
+        # With stdin open agy may wait for an authorization code.
+        self.assertTrue(call["stdin_closed"])
+        args = call["args"]
+        self.assertEqual(args[args.index("--output-format") + 1], "json")
+        # agy runs in its sandbox, with its permission checks, like codex in workspace-write.
+        self.assertIn("--sandbox", args)
+        self.assertNotIn("--dangerously-skip-permissions", args)
+        self.assertNotIn("--add-dir", args)
+        prompt = args[args.index("-p") + 1]
+        self.assertIn("Una forbice", prompt)
+        self.assertIn("image.png", prompt)
+        # The reference is copied into the folder agy works in, the only one it is given: agy
+        # never writes next to the brand pack.
+        [copied] = call["files"]
+        folder = Path(call["cwd"]).resolve()
+        self.assertEqual(Path(copied).name, self.reference.name)
+        self.assertIn(Path(copied).resolve().relative_to(folder).as_posix(), prompt)
+        self.assertFalse((self.reference.parent / "image.png").exists())
+
+    def test_a_google_api_key_in_the_environment_never_reaches_agy(self) -> None:
+        self.generate(GEMINI_API_KEY="AIza-test", GOOGLE_API_KEY="AIza-test")
+        [call] = self.agy_calls()
+        self.assertEqual(call["api_keys"], [])
+
+    def test_without_agy_it_says_what_is_missing_in_one_line(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(PATH=str(self.tmp / "vuota"))
+        self.assertEqual(
+            stop.exception.code,
+            "agy is not installed: install the Antigravity CLI, then run agy and log in to the "
+            "Google account of your AI subscription",
+        )
+        self.assertFalse((self.out / "forbici.png").exists())
+
+    def test_a_logged_out_agy_stops_in_one_line_without_waiting(self) -> None:
+        started = time.monotonic()
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_LOGGED_OUT="1")
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual(
+            stop.exception.code,
+            "agy is not logged in: run agy and log in to the Google account of your AI "
+            "subscription",
+        )
+        self.assertFalse((self.out / "forbici.png").exists())
+        # Past its own wait for the login agy answers with this error.
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_ERROR="authentication failed or timed out")
+        self.assertEqual(
+            stop.exception.code,
+            "agy is not logged in: run agy and log in to the Google account of your AI "
+            "subscription",
+        )
+
+    def test_an_exhausted_quota_stops_in_one_line(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_ERROR="RESOURCE_EXHAUSTED: You have exhausted your quota")
+        self.assertEqual(
+            stop.exception.code,
+            "agy: the quota of the Google AI subscription is used up (RESOURCE_EXHAUSTED: You "
+            "have exhausted your quota): try again later",
+        )
+        self.assertFalse((self.out / "forbici.png").exists())
+
+    def test_any_other_error_stops_in_one_line_with_the_answer_of_agy(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_ERROR="model unavailable")
+        self.assertEqual(stop.exception.code, "agy did not draw forbici: model unavailable")
+
+    def test_an_image_never_drawn_stops_in_one_line(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_NOTHING="1")
+        self.assertEqual(stop.exception.code, "agy did not draw forbici: Generated image.png")
+        self.assertFalse((self.out / "forbici.png").exists())
+
+    def test_a_drawn_image_is_never_taken_for_a_logged_out_agy(self) -> None:
+        image = self.generate(FAKE_AGY_SAY="Done; earlier authentication failed once, retried")
+        self.assertEqual(image.read_bytes(), b"\x89PNG agy")
+
+    def test_an_image_that_is_a_link_is_never_read(self) -> None:
+        secret = self.tmp / "secret.txt"
+        secret.write_text("not an image")
+        with self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_SYMLINK=str(secret))
+        self.assertEqual(stop.exception.code, "agy did not draw forbici: Generated image.png")
+        self.assertFalse((self.out / "forbici.png").exists())
+
+    def test_past_its_print_timeout_agy_stops_with_the_timeout_line(self) -> None:
+        # agy stops at its own --print-timeout, before the wait of reelforge, which has headroom.
+        with mock.patch.object(images, "TIMEOUT", 1), self.assertRaises(SystemExit) as stop:
+            self.generate(FAKE_AGY_SLEEP="1.5", FAKE_AGY_ERROR="print timeout exceeded")
+        self.assertEqual(stop.exception.code, "agy did not finish in 0 minutes: run it again later")
+        [call] = self.agy_calls()
+        self.assertEqual(call["args"][call["args"].index("--print-timeout") + 1], "1s")
+
+    def test_an_agy_that_never_answers_is_stopped_past_the_headroom(self) -> None:
+        started = time.monotonic()
+        with (
+            mock.patch.object(images, "TIMEOUT", 1),
+            mock.patch.object(images, "AGY_HEADROOM", 1),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            self.generate(FAKE_AGY_SLEEP="30")
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual(stop.exception.code, "agy did not finish in 0 minutes: run it again later")
+
+
+class SeveralImageProvidersTest(FakeAgyTest):
+    """providers.images with a list: the first draws, another declared one only when chosen for
+    the run, an undeclared one never."""
+
+    providers = '\n[providers]\nimages = ["agy", "codex"]\n'
+
+    def test_the_first_declared_provider_draws_by_default(self) -> None:
+        self.assertEqual(self.generate().read_bytes(), b"\x89PNG agy")
+        self.assertEqual((len(self.agy_calls()), len(self.calls())), (1, 0))
+
+    def test_another_declared_provider_draws_when_chosen_for_the_run(self) -> None:
+        self.assertEqual(self.generate("codex").read_bytes(), b"\x89PNG fake")
+        self.assertEqual((len(self.agy_calls()), len(self.calls())), (0, 1))
+
+    def test_an_undeclared_provider_stops_in_one_line_before_spending(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.generate("openai-compatible")
+        self.assertEqual(
+            stop.exception.code,
+            "«openai-compatible» is not an Image Provider of this project: providers.images of "
+            "reelforge.toml declares agy, codex",
+        )
+        self.assertEqual((self.agy_calls(), self.calls()), ([], []))
+
+    def test_a_failing_provider_never_falls_through_to_the_next(self) -> None:
+        with self.assertRaises(SystemExit):
+            self.generate(FAKE_AGY_ERROR="RESOURCE_EXHAUSTED")
+        self.assertEqual(self.calls(), [])
+
+
+class OneImageProviderTest(FakeAgyTest):
+    """A project with one name: the same as before, and only that one may be chosen."""
+
+    def test_codex_draws_and_another_provider_is_undeclared(self) -> None:
+        self.assertEqual(self.generate().read_bytes(), b"\x89PNG fake")
+        with self.assertRaises(SystemExit) as stop:
+            self.generate("agy")
+        self.assertEqual(
+            stop.exception.code,
+            "«agy» is not an Image Provider of this project: providers.images of reelforge.toml "
+            "declares codex",
+        )
+        self.assertEqual(self.agy_calls(), [])
