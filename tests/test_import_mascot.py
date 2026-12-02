@@ -205,6 +205,29 @@ class ImportMascotTest(unittest.TestCase):
         self.assertEqual(values["presenter"]["poses"], ["explain", "point", "walk"])
         self.assertEqual(values["presenter"]["talking"], {"base": ["explain"]})
 
+    def test_without_faces_the_head_is_the_pose_size_times_the_scale(self) -> None:
+        write_mascot(self.mascot)
+        # A change of the blink frame right of the head, off the pose: not an eyelid.
+        closed = pose_pixels(blink=True)
+        closed[18:21, 50:56] = (*INK, 255)
+        write_png(self.mascot / "poses" / "explain-blink.png", closed)
+        self.assertFalse((self.mascot / "faces").exists())
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        fit = self.fit("explain")
+        # The pose (60×100) times the scale 0.5 of blink-fit.json, at its x, y.
+        self.assertEqual(fit["head"], {"x": 15, "y": 10, "w": 30, "h": 50})
+        eyelids = fit["eyelids"]
+        self.assertLessEqual(eyelids["x"] + eyelids["w"], 45)
+
+    def test_with_faces_the_head_is_the_face_size_times_the_scale(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        # The faces are 60×60, times the scale 0.5.
+        self.assertEqual(self.fit("explain")["head"], {"x": 15, "y": 10, "w": 30, "h": 30})
+
     def test_a_mouth_patch_the_size_of_the_pose_is_cut_to_its_box(self) -> None:
         import numpy as np
         from PIL import Image
@@ -233,6 +256,76 @@ class ImportMascotTest(unittest.TestCase):
         code, out = self.run_command("--force")
         self.assertEqual(code, 0, out)
         self.assertTrue((self.outfit / "mouth-fit-explain.json").is_file())
+
+    def test_a_stop_midway_writes_nothing_and_a_rerun_imports(self) -> None:
+        import numpy as np
+
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        # A blink frame of another size: the import stops at the eyelids of `explain`.
+        write_png(self.mascot / "poses" / "explain-blink.png", np.zeros((10, 10, 4), np.uint8))
+        code, out = self.run_command()
+        self.assertEqual(code, 1)
+        self.assertIn("not the size of its pose", out)
+        self.assertFalse((self.tmp / "brand").exists())
+        # With the presenter folder already there, it stays as it was: empty.
+        self.presenter.mkdir(parents=True)
+        code, out = self.run_command()
+        self.assertEqual(code, 1)
+        self.assertEqual(list(self.presenter.iterdir()), [])
+        self.assertEqual([path.name for path in (self.tmp / "brand").iterdir()], ["presenter"])
+        # Fixed, the same command imports: nothing of the stop is in the way.
+        write_png(self.mascot / "poses" / "explain-blink.png", pose_pixels(blink=True))
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.outfit / "mouth-fit-explain.json").is_file())
+
+    def test_a_forced_import_that_stops_keeps_the_earlier_one(self) -> None:
+        import numpy as np
+
+        write_mascot(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        before = {
+            path.relative_to(self.presenter): path.read_bytes()
+            for path in self.presenter.rglob("*")
+            if path.is_file()
+        }
+        # A redrawn `explain` (copied before the stop) and a blink frame of another size.
+        write_png(self.mascot / "poses" / "explain.png", pose_pixels(blink=True))
+        write_png(self.mascot / "poses" / "explain-blink.png", np.zeros((10, 10, 4), np.uint8))
+        code, out = self.run_command("--force")
+        self.assertEqual(code, 1)
+        after = {
+            path.relative_to(self.presenter): path.read_bytes()
+            for path in self.presenter.rglob("*")
+            if path.is_file()
+        }
+        self.assertEqual(after, before)
+
+    def test_a_forced_import_leaves_exactly_the_new_import(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        (self.outfit / "stale.png").write_bytes(b"left by hand")
+        # The new mascot: `explain` without its blink frame (plain), no faces, no review images.
+        newer = self.tmp / "newer"
+        write_mascot(newer)
+        (newer / "poses" / "explain-blink.png").unlink()
+        self.mascot = newer
+        code, out = self.run_command("--force")
+        self.assertEqual(code, 0, out)
+        self.assertIn("plain: explain (no blink frame)", out)
+        outfit = sorted(str(path.relative_to(self.outfit)) for path in self.outfit.rglob("*"))
+        self.assertEqual(
+            outfit, ["LICENSE-talking-explainer.txt", "explain.png", "point.png", "walk.png"]
+        )
+        sources = self.presenter / "base-source"
+        kept = sorted(str(path.relative_to(sources)) for path in sources.rglob("*"))
+        self.assertEqual(
+            kept, ["LICENSE-talking-explainer.txt", "blink-fit.json", "mouth-fit.json", "poses"]
+        )
 
     def test_a_missing_source_file_stops_with_one_line_naming_it(self) -> None:
         cases = {
@@ -354,14 +447,30 @@ class ImportMascotTest(unittest.TestCase):
         ]
         for name in kept:
             self.assertEqual((sources / name).read_bytes(), (self.mascot / name).read_bytes(), name)
+        # The `sheet` fields resolve from the fit file's own folder to the kept sources.
         fit = self.fit("explain")
-        self.assertTrue((sources / fit["sheet"]).is_file())
-        self.assertTrue((sources / fit["eyelids"]["sheet"]).is_file())
-        # The Talking Explainer MIT notice, the one the Engine ships.
-        engine = (ROOT / "docs" / "licenses" / "talking-explainer.txt").read_text()
-        notice = (sources / "LICENSE-talking-explainer.txt").read_text()
-        self.assertEqual(notice.strip(), engine.split("---")[0].strip())
+        self.assertEqual(
+            (self.outfit / fit["sheet"]).read_bytes(), (self.mascot / "mouth-fit.json").read_bytes()
+        )
+        self.assertEqual(
+            (self.outfit / fit["eyelids"]["sheet"]).read_bytes(),
+            (self.mascot / "poses" / "explain-blink.png").read_bytes(),
+        )
         self.assertIn(f"sources: {sources}", out)
+
+    def test_the_full_talking_explainer_notice_goes_with_every_imported_folder(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        # The whole license text the Engine ships, with its exceptions (the demo artwork is not
+        # MIT), beside the sources, in the outfit and with the effect stickers.
+        engine = (ROOT / "docs" / "licenses" / "talking-explainer.txt").read_text()
+        self.assertIn("Exceptions", engine)
+        for folder in (self.presenter / "base-source", self.outfit, self.tmp / "brand" / "fx"):
+            with self.subTest(folder.name):
+                notice = (folder / "LICENSE-talking-explainer.txt").read_text()
+                self.assertEqual(notice, engine)
 
     def test_a_mascot_without_faces_or_fx_still_imports_and_says_so(self) -> None:
         write_mascot(self.mascot)
