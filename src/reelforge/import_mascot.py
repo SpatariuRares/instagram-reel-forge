@@ -33,9 +33,11 @@ Derived from mouth-fit.py and blink-fit.py of Talking Explainer
 (docs/licenses/talking-explainer.txt): it reads their output.
 """
 
+import contextlib
 import json
 import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -71,31 +73,68 @@ class Pose:
 def import_mascot(folder: Path, outfit: str, force: bool = False) -> None:
     """The outfit `outfit` of the presenter from the Talking Explainer mascot in `folder`. Stops
     with one line, writing nothing, on an existing outfit folder (unless `force`) or on a mascot
-    missing a pose PNG, a mouth patch or a fit entry."""
+    missing a pose PNG, a mouth patch or a fit entry, or whose blink frame does not fit its pose.
+    Everything is built in a staging folder inside the presenter folder and moved into place only
+    once it is all there; with `force` the new outfit and sources replace the earlier ones."""
     presenter = required()
     target = presenter.folder / outfit
+    kept = presenter.folder / SOURCES.format(outfit=outfit)
+    fx = presenter.folder.parent / FX
     if target.exists() and not force:
         sys.exit(f"outfit «{outfit}» already exists ({target}): add --force to import over it")
     poses = read(folder)
-    target.mkdir(parents=True, exist_ok=True)
     mouth_fit, blink_fit = fits(folder)
-    for pose in poses:
-        shutil.copy(folder / "poses" / f"{pose.name}.png", target / f"{pose.name}.png")
-        fit_file = presenter.fit_file(outfit, pose.name)
-        if pose.plain:
-            fit_file.unlink(missing_ok=True)  # a pose that talked before an import with --force
-            continue
-        kept = f"../{SOURCES.format(outfit=outfit)}"
-        fit = talking(folder, target, pose.name, mouth_fit[pose.name], blink_fit[pose.name], kept)
-        fit_file.write_text(json.dumps(fit, indent=2) + "\n")
-    faces = expressions(folder, target)
-    notice(target)
-    kept = [
-        stickers(folder, presenter.folder.parent / FX),
-        sources(folder, presenter.folder / SOURCES.format(outfit=outfit)),
+    # The folders the staging needs that are not there yet, innermost first.
+    created = [path for path in (presenter.folder, *presenter.folder.parents) if not path.exists()]
+    presenter.folder.mkdir(parents=True, exist_ok=True)
+    try:
+        with tempfile.TemporaryDirectory(prefix=f".{outfit}-import-", dir=presenter.folder) as tmp:
+            staging = Path(tmp)
+            built, built_sources, built_fx = staging / "outfit", staging / "source", staging / FX
+            built.mkdir()
+            for pose in poses:
+                shutil.copy(folder / "poses" / f"{pose.name}.png", built / f"{pose.name}.png")
+                if pose.plain:
+                    continue
+                fit = talking(
+                    folder,
+                    built,
+                    pose.name,
+                    mouth_fit[pose.name],
+                    blink_fit[pose.name],
+                    f"../{kept.name}",
+                )
+                fit_file = built / presenter.fit_file(outfit, pose.name).name
+                fit_file.write_text(json.dumps(fit, indent=2) + "\n")
+            faces = expressions(folder, built)
+            notice(built)
+            sources(folder, built_sources)
+            stickers_found = stickers(folder, built_fx)
+            # All built: into place, the earlier outfit and sources (with --force) swapped out.
+            replace(built, target, staging / "earlier-outfit")
+            replace(built_sources, kept, staging / "earlier-source")
+            if stickers_found is not None:  # fx/ is shared by the outfits: added to, not replaced
+                shutil.copytree(built_fx, fx, dirs_exist_ok=True)
+    except BaseException:
+        for path in created:  # the folders made for the staging, left empty
+            with contextlib.suppress(OSError):
+                path.rmdir()
+        raise
+    lines = [
+        f"fx: {', '.join(stickers_found)} in {fx}"
+        if stickers_found is not None
+        else f"fx: none (the mascot has no {FX}/)",
+        f"sources: {kept}",
     ]
     print(target)
-    print(summary(poses, outfit, faces, kept))
+    print(summary(poses, outfit, faces, lines))
+
+
+def replace(built: Path, target: Path, earlier: Path) -> None:
+    """`built` moved to `target`, an earlier `target` first moved aside to `earlier`."""
+    if target.exists():
+        target.rename(earlier)
+    built.rename(target)
 
 
 def expressions(folder: Path, target: Path) -> list[str] | None:
@@ -110,29 +149,28 @@ def expressions(folder: Path, target: Path) -> list[str] | None:
     return names
 
 
-def stickers(folder: Path, target: Path) -> str:
-    """The effect stickers of the mascot copied into `target`, beside the presenter folder; the
-    summary line."""
+def stickers(folder: Path, target: Path) -> list[str] | None:
+    """The effect stickers of the mascot copied into `target`, with the Talking Explainer
+    license; their names (None without fx/)."""
     if not (folder / FX).is_dir():
-        return f"fx: none (the mascot has no {FX}/)"
+        return None
     names = sorted(png.stem for png in (folder / FX).glob("*.png"))
     target.mkdir(parents=True, exist_ok=True)
     for name in names:
         shutil.copy(folder / FX / f"{name}.png", target / f"{name}.png")
     notice(target)
-    return f"fx: {', '.join(names)} in {target}"
+    return names
 
 
-def sources(folder: Path, target: Path) -> str:
-    """The sources of the cut copied into `target`, beside the outfit folder, under the names the
-    fit files give (the original sheets, manifest.json, the fit files, the review images and the
-    blink frames), with the Talking Explainer MIT notice; the summary line."""
+def sources(folder: Path, target: Path) -> None:
+    """The sources of the cut copied into `target` under the names the fit files give (the
+    original sheets, manifest.json, the fit files, the review images and the blink frames), with
+    the Talking Explainer license."""
     (target / "poses").mkdir(parents=True, exist_ok=True)
     for file in [*folder.iterdir(), *(folder / "poses").glob(f"{BLINK.format(pose='*')}.png")]:
         if file.is_file():
             shutil.copy(file, target / file.relative_to(folder))
     notice(target)
-    return f"sources: {target}"
 
 
 def notice(target: Path) -> None:

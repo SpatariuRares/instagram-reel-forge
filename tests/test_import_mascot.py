@@ -257,6 +257,74 @@ class ImportMascotTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue((self.outfit / "mouth-fit-explain.json").is_file())
 
+    def test_a_stop_midway_writes_nothing_and_a_rerun_imports(self) -> None:
+        import numpy as np
+
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        # A blink frame of another size: the import stops at the eyelids of `explain`.
+        write_png(self.mascot / "poses" / "explain-blink.png", np.zeros((10, 10, 4), np.uint8))
+        self.presenter.mkdir(parents=True)
+        code, out = self.run_command()
+        self.assertEqual(code, 1)
+        self.assertIn("not the size of its pose", out)
+        self.assertEqual(list(self.presenter.iterdir()), [])
+        self.assertEqual(
+            sorted(path.name for path in (self.tmp / "brand").iterdir()), ["presenter"]
+        )
+        # Fixed, the same command imports: nothing of the stop is in the way.
+        write_png(self.mascot / "poses" / "explain-blink.png", pose_pixels(blink=True))
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.outfit / "mouth-fit-explain.json").is_file())
+
+    def test_a_forced_import_that_stops_keeps_the_earlier_one(self) -> None:
+        import numpy as np
+
+        write_mascot(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        before = {
+            path.relative_to(self.presenter): path.read_bytes()
+            for path in self.presenter.rglob("*")
+            if path.is_file()
+        }
+        # A redrawn `explain` (copied before the stop) and a blink frame of another size.
+        write_png(self.mascot / "poses" / "explain.png", pose_pixels(blink=True))
+        write_png(self.mascot / "poses" / "explain-blink.png", np.zeros((10, 10, 4), np.uint8))
+        code, out = self.run_command("--force")
+        self.assertEqual(code, 1)
+        after = {
+            path.relative_to(self.presenter): path.read_bytes()
+            for path in self.presenter.rglob("*")
+            if path.is_file()
+        }
+        self.assertEqual(after, before)
+
+    def test_a_forced_import_leaves_exactly_the_new_import(self) -> None:
+        write_mascot(self.mascot)
+        write_extras(self.mascot)
+        code, out = self.run_command()
+        self.assertEqual(code, 0, out)
+        (self.outfit / "stale.png").write_bytes(b"left by hand")
+        # The new mascot: `explain` without its blink frame (plain), no faces, no review images.
+        newer = self.tmp / "newer"
+        write_mascot(newer)
+        (newer / "poses" / "explain-blink.png").unlink()
+        self.mascot = newer
+        code, out = self.run_command("--force")
+        self.assertEqual(code, 0, out)
+        self.assertIn("plain: explain (no blink frame)", out)
+        outfit = sorted(str(path.relative_to(self.outfit)) for path in self.outfit.rglob("*"))
+        self.assertEqual(
+            outfit, ["LICENSE-talking-explainer.txt", "explain.png", "point.png", "walk.png"]
+        )
+        sources = self.presenter / "base-source"
+        kept = sorted(str(path.relative_to(sources)) for path in sources.rglob("*"))
+        self.assertEqual(
+            kept, ["LICENSE-talking-explainer.txt", "blink-fit.json", "mouth-fit.json", "poses"]
+        )
+
     def test_a_missing_source_file_stops_with_one_line_naming_it(self) -> None:
         cases = {
             "pose PNG": (
