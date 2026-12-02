@@ -55,6 +55,14 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # mouth patches of a talking pose and its fit file
     eyelids <sheet> <outfit> <pose>  # (extra dependencies) from the 2×1 eyelid sheet the
                             # eyelid patch of a talking pose, into its fit file: she blinks
+    import-mascot <mascot folder> <outfit> [--force]  # (extra dependencies) a Talking
+                            # Explainer mascot as an outfit: its poses, the mouths and the
+                            # eyelids of its talking poses with their fit files, its faces
+                            # as expressions, its fx stickers in fx/ beside the presenter,
+                            # its sources in <outfit>-source/, the Talking Explainer license
+                            # with each; prints the [presenter] values to paste; stops,
+                            # writing nothing, on an existing outfit folder unless --force
+                            # (which replaces it); no Image Provider
     hook-check              # (the Claude Code plugin hook) `check` on the post of the file in
                             # the PostToolUse payload on stdin; exit 2 with broken rules or
                             # failing checks, exit 0 with stderr if extra checks could not run
@@ -84,6 +92,7 @@ from . import (
     handoff,
     hook,
     images,
+    import_mascot,
     info,
     init,
     loudness,
@@ -242,6 +251,10 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             mouths.mouths(Path(sheet), name, pose)
         case ["eyelids", sheet, name, pose]:
             eyelids.eyelids(Path(sheet), name, pose)
+        case ["import-mascot", folder, name]:
+            import_mascot.import_mascot(Path(folder), name)
+        case ["import-mascot", folder, name, "--force"]:
+            import_mascot.import_mascot(Path(folder), name, force=True)
         case _:
             return False
     return True
