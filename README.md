@@ -23,10 +23,8 @@ Node.js/npm (`npx`), and FFmpeg (`ffmpeg` and `ffprobe`) on PATH. Use a POSIX sh
 commands below. The first render needs network access to obtain the pinned HyperFrames npm
 package and its browser/runtime dependencies; it is not an offline installation.
 
-**Release preparation:** `v0.3.0` below is the intended, not yet verified/published release.
-The final tag pin and tagged CLI/plugin smoke tests are pending private preflight (#63).
-Until that passes, this is a release-candidate walkthrough, not a claim that the tag exists.
-Keep `REELFORGE_REF` identical for the CLI, example checkout, and optional plugin.
+The commands below use the `v0.3.0` release. Keep `REELFORGE_REF` identical for the CLI,
+example checkout, and optional plugin.
 
 ### 1. Install and obtain matching examples
 
