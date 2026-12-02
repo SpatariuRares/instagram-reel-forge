@@ -10,7 +10,8 @@ person, a skill and a test.
     formats         the formats usually produced, among reel, carousel and image; without,
                     those of the preset
     name            the brand name, required unless brand_from gives it
-    mark            an SVG with its viewBox; without, a placeholder to replace
+    mark            the logo, an SVG with its viewBox; optional: without, the brand slot shows
+                    the name only
     tokens          a CSS file of the tokens; without, a skeleton from `colors`
     colors          {background, text, accent, brand}: the colours of the skeleton tokens
     fonts           {display: {family, file, weight}, body: {…}}: the two woff2 fonts
@@ -109,13 +110,6 @@ BRAND_ANSWERS = (
     "voice",
 )
 
-MARK = """\
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- A placeholder: replace it with the logo, an SVG with its viewBox. -->
-  <rect x="4" y="4" width="24" height="24" rx="6" fill="var(--mark-fill)"
-        stroke="var(--mark-outline)" stroke-width="2" />
-</svg>
-"""
 TOKENS = """\
 /* The tokens of the brand pack: the roles the engine blocks and formats read. */
 :root {{
@@ -556,10 +550,6 @@ def _skeleton(
         return _relative(root, root / value)
 
     mark = given("mark", "the logo, an SVG with its viewBox")
-    if mark is None:
-        mark = f"{folder}/mark.svg"
-        files[mark] = MARK
-        todo.append(f"replace the placeholder logo {mark} with yours, an SVG with its viewBox")
     fonts = _fonts(root, answers.get("fonts", {}), folder, todo)
     tokens = given("tokens", "the CSS file of the tokens")
     if tokens is None:
@@ -596,7 +586,7 @@ def _skeleton(
         "",
         "[identity]",
         f"name = {_q(name)}",
-        f"mark = {_q(mark)}",
+        *([f"mark = {_q(mark)}"] if mark else []),
         "",
         "[style]",
         f"tokens = {_q(tokens)}",

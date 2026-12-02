@@ -96,7 +96,7 @@ below explains each layer. For code changes, see [Contributing](CONTRIBUTING.md)
 | Level | Where | What it says |
 | --- | --- | --- |
 | **Engine** | this repo, the `reelforge` package | generic blocks, formats (reel, carousel and single image), the explainer model («explainer»), the meme model («meme»), the promotional one («promo») and the news-recap one («news-recap»), the text rules, composition, render and checks, the fixed texts of each content language |
-| **Brand pack** | a project folder, with `brand.toml` | name and logo, CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
+| **Brand pack** | a project folder, with `brand.toml` | name and logo (optional), CSS tokens and fonts, effects and music, the presenter, the texts (hashtags, closing, phrases to avoid, voice), the project's blocks and models with their examples, the cover art, the extra fields of the facts, the project files the skills read (`[knowledge]`) |
 | **Configuration** | `reelforge.toml`, at the project root | where content, renders, examples, brand pack and reference live; the names of the state folders; page type, content language and formats; the post types, each with its model and its source of facts |
 
 The page type sits between the Engine and the brand pack: the Engine ships one **Page Type
@@ -284,6 +284,11 @@ the two fonts, `display` and `body`) and `[texts]`; the others are optional: `[p
 `[blocks]`, `[models]` (with `examples`, one example post per brand pack model), `[cover]`,
 `[facts]`, `[knowledge]` (see [For skills](#for-skills)), `[preset]`. A brand pack without
 `[cover]` gets an empty cover art.
+
+`[identity]` needs the `name`; the `mark` (the logo, an SVG with its viewBox) is optional. Without
+it the brand slot of every block shows the name only and no logo is drawn, for example on a
+faceless page whose identity is its presenter. A declared mark that is missing or is not an SVG
+with its viewBox stops the render with one line.
 
 `[preset]` tunes the Page Type Preset to the account without forking the Engine. It can set
 `model`, `formats`, `critiques`, `copy_rules` and `metric` (see
@@ -496,12 +501,13 @@ error and the folders searched, the `python_path` ones first.
 
 `reelforge init` writes `reelforge.toml` and a brand pack skeleton in the current folder from
 answers given as flags or as a JSON file (`--answers <file>`): content language, page type
-(its preset gives the default formats and post type), formats, name and mark, tokens and fonts, presenter yes or no, post types and their source of
+(its preset gives the default formats and post type), formats, name and mark (optional), tokens and fonts, presenter yes or no, post types and their source of
 facts, voice, and the Provider of each kind of work (`providers`, or `--speech`,
 `--transcription`, `--images`, `--renderer`). The `init` skill of the plugin asks these questions
 one at a time and calls it. On a project that already has a `reelforge.toml` (here or above)
 init prints it and changes no file; if a file it would write exists, or an answer is wrong, it
-stops with the reason and writes nothing. What the answers did not give (fonts, logo, presenter
+stops with the reason and writes nothing. Without a mark, init writes no `mark` key and no
+placeholder logo. What the answers did not give (fonts, presenter
 poses, the section of the voice file for the chosen Speech Provider) comes back as a to-do list.
 
 init always writes the whole `[providers]` table, every kind with its default unless answered. An

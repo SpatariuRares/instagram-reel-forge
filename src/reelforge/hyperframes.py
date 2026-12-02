@@ -496,8 +496,9 @@ def part(slide: dict, format: str) -> str:
 def assemble(format: str, used: list[Block], parts: list[str], page: str | None = None) -> str:
     """The page of the format with the fragments of the slides in their place and, once per
     block, its CSS inside :where([data-block="…"]) (its rules hold only in its slides, with their
-    specificity) and its script; then the fonts and the logo of the brand pack and, in every
-    block, the brand slot. The fixed texts of the page (its `lang`) in the content language."""
+    specificity) and its script; then the fonts and the logo of the brand pack (without a mark,
+    not even its hidden <svg>) and, in every block, the brand slot. The fixed texts of the page
+    (its `lang`) in the content language."""
     page = localized(page or (pages(format) / "index.html").read_text())
     styles = "".join(
         textwrap.indent(
@@ -512,6 +513,7 @@ def assemble(format: str, used: list[Block], parts: list[str], page: str | None 
     scripts = "".join(textwrap.indent(template(block, format, "js"), "      ") for block in used)
     shown = "".join(textwrap.indent(source, "      ") for source in parts)
     pack = brand.current()
+    page = pack.unmarked(page)
     source = (
         page.replace(STYLES, STYLES + styles, 1)
         .replace(PARTS, PARTS + shown, 1)

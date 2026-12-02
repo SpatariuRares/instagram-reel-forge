@@ -23,7 +23,8 @@ Sound), never tags of its fragments: the Scene Plan times them and the Renderer 
 
 What belongs to the brand comes from the brand pack (reelforge/brand.py), never from the
 fragments: the brand slot at the top is `<!-- brand -->` (or the older `<!-- marchio -->`), which
-the engine fills with logo and name; the logo elsewhere is `<use href="#mark" />`; the presenter
+the engine fills with logo and name; the logo elsewhere is `<use href="#mark" />` alone in its
+`<svg>`, which the engine removes when the brand pack has no mark; the presenter
 is `assets/presenter/<role>.png`, with the pose the brand pack gives that role, and without a
 presenter in the brand pack the element that shows her is removed.
 """
@@ -258,7 +259,9 @@ class Block:
         if not path.exists():
             return ""
         source = path.read_text()
-        return localized(source) if suffix == "html" else source
+        if suffix != "html":
+            return source
+        return localized(brand.current().unmarked(source))
 
     def problems_of(self, slide: dict, check: Check) -> list[str]:
         """The rules a slide of this block breaks."""
