@@ -30,7 +30,7 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     [providers]                    # optional: the Provider of each kind of work
     speech = "elevenlabs"          # or "openai-compatible"
     transcription = "openai-compatible"
-    images = "codex"               # or "openai-compatible"
+    images = "codex"               # or "openai-compatible", "agy", or a list like ["agy", "codex"]
     renderer = "hyperframes"
 
     [images.openai-compatible]     # only with images = "openai-compatible"
@@ -52,8 +52,10 @@ The post types, the Providers and `[checks]` are the optional tables. Without po
 declared and `reelforge facts` says so. Without [providers], or without one of its kinds, the
 kind takes its default, the values above; an unknown kind or name stops with the accepted ones.
 `reelforge provider set <kind> <name>` changes one without editing the file by hand (provider.py).
-The settings of the Image Provider are required only when the project chooses openai-compatible:
-codex has none.
+`providers.images` alone takes one name or a list of names in order of preference: the first is
+the default, and an image command can pick another declared one for a single run (images.py).
+The settings of an Image Provider are required only when the project declares openai-compatible:
+codex and agy have none.
 Among the folders only `reference` is optional, the reference of the example projects
 (reference.py): without it, `reelforge reference` says it is missing.
 
@@ -101,7 +103,7 @@ STATES = {
 PROVIDERS = {
     "speech": ("elevenlabs", "openai-compatible"),
     "transcription": ("openai-compatible",),
-    "images": ("codex", "openai-compatible"),
+    "images": ("codex", "openai-compatible", "agy"),
     "renderer": ("hyperframes",),
 }
 # How each kind of work is named to a person: the Provider of the kind, as GLOSSARY.md calls it.
@@ -161,7 +163,7 @@ class ImageSettings:
 
 
 # The Image Providers that have settings, by name: the dataclass of their section
-# [images.<name>]. The others (codex) have none.
+# [images.<name>]. The others (codex, agy) have none.
 IMAGE_SETTINGS = {"openai-compatible": ImageSettings}
 # The Providers that have settings in reelforge.toml, by kind and then by name: the dataclass of
 # their section [<kind>.<name>]. A kind not here has none.
@@ -237,8 +239,13 @@ class Config:
     reference: Path | None = None
     # The Provider of each kind of work, by kind: every kind of PROVIDERS, in that order.
     providers: dict[str, str] = field(default_factory=lambda: provider_table({}))
-    # The settings of the Image Provider, only when it is openai-compatible.
+    # The settings of the default Image Provider, only when it is openai-compatible.
     image_settings: ImageSettings | None = None
+    # The declared Image Providers, providers.images, in order of preference: the first is the
+    # default, providers["images"].
+    image_providers: tuple[str, ...] = (PROVIDERS["images"][0],)
+    # The settings of each declared Image Provider that has some, by name.
+    image_settings_of: dict[str, ImageSettings] = field(default_factory=dict)
     # The folders of the brand pack modules, in front of sys.path in this order (python_path).
     python_path: tuple[Path, ...] = ()
     # The Page Type Preset of page_type, resolved (page_types/).
@@ -332,6 +339,13 @@ def parse(file: Path, content: str) -> Config:
             f"repeats among {', '.join(FORMATS)}"
         )
     providers = _providers(file, data.get("providers", {}))
+    image_providers = _image_providers(data["providers"]) if "providers" in data else None
+    image_providers = image_providers or (providers["images"],)
+    image_settings_of = {
+        name: settings
+        for name in image_providers
+        if (settings := _image_settings(file, data.get("images"), name)) is not None
+    }
     return Config(
         root=file.parent,
         **folders,
@@ -342,7 +356,9 @@ def parse(file: Path, content: str) -> Config:
         post_types=_post_types(file, data.get("post_types", {})),
         reference=file.parent / reference if reference is not None else None,
         providers=providers,
-        image_settings=_image_settings(file, data.get("images"), providers["images"]),
+        image_settings=image_settings_of.get(providers["images"]),
+        image_providers=image_providers,
+        image_settings_of=image_settings_of,
         python_path=_python_path(file, data.get("python_path")),
         preset=preset,
         checks=_checks(file, data.get("checks")),
@@ -431,14 +447,42 @@ def provider_problem(kind: str, name: str) -> str | None:
     return None
 
 
-def provider_table(chosen: dict) -> dict[str, str]:
-    """The Provider of every kind of work, in the order of PROVIDERS: the one `chosen` gives,
-    else the default, the first name the engine knows. A wrong kind or name raises ConfigError
+def provider_names(kind: str, value: object) -> tuple[str, ...]:
+    """The Providers `value` declares for `kind`: one name, or for images a non-empty list of
+    names without repeats, in order of preference. A wrong kind, name or list raises ConfigError
     with the line of provider_problem."""
-    for kind, name in chosen.items():
+    names = [value]
+    if kind == "images" and isinstance(value, list):
+        if (
+            not value
+            or len(set(map(str, value))) != len(value)
+            or not all(isinstance(name, str) for name in value)
+        ):
+            raise ConfigError(
+                "providers.images is one name or a list of names without repeats, in order of "
+                f"preference, among {', '.join(PROVIDERS['images'])}"
+            )
+        names = value
+    for name in names:
         if problem := provider_problem(kind, name):
             raise ConfigError(problem)
-    return {kind: chosen.get(kind, names[0]) for kind, names in PROVIDERS.items()}
+    return tuple(names)
+
+
+def provider_table(chosen: dict) -> dict[str, str]:
+    """The Provider of every kind of work, in the order of PROVIDERS: the one `chosen` gives (the
+    first of a list of Image Providers), else the default, the first name the engine knows. A
+    wrong kind or name raises ConfigError with the line of provider_problem."""
+    declared = {kind: provider_names(kind, value)[0] for kind, value in chosen.items()}
+    return {kind: declared.get(kind, names[0]) for kind, names in PROVIDERS.items()}
+
+
+def _image_providers(table: dict) -> tuple[str, ...] | None:
+    """The Image Providers of [providers], in order of preference; None if it names none. The
+    table is already checked by _providers."""
+    if "images" not in table:
+        return None
+    return provider_names("images", table["images"])
 
 
 def _providers(file: Path, table: object) -> dict[str, str]:

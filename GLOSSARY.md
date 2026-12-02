@@ -95,7 +95,9 @@ standalone image.
 _Avoid_: video engine, engine, motore video
 
 **Image Provider**:
-The Provider that generates illustrations and images from a prompt and reference images.
+The Provider that generates illustrations and images from a prompt and reference images:
+`codex`, `agy` or `openai-compatible`. A project may declare several in order of preference; the
+first draws unless a command picks another declared one for its run.
 _Avoid_: image AI, image generator
 
 **Talking pose**:

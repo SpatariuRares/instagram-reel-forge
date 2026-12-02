@@ -18,11 +18,15 @@ the project files of its `[knowledge]` table, all paths absolute.
       "post_types": {"explainer": {"model": "explainer", "facts_command": null}},
       "providers": {"speech": "elevenlabs", "transcription": "openai-compatible",
                     "images": "codex", "renderer": "hyperframes"},
+      "image_providers": ["codex"],
       "provider_settings": {},
       "brand": {"name": "…", "file": "/abs/brand/brand.toml", "voice": "/abs/brand/voice.md",
                 "presenter": false},
       "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …}
     }
+
+`image_providers` lists the declared Image Providers in order of preference: `providers.images`
+is the first, the default; an image command can pick another of the list for one run.
 
 `provider_settings` has the settings of the Providers that have some, by kind: with
 `images = "openai-compatible"`, `{"images": {"url": …, "model": …, "key_env": …, "size": …}}`. It
@@ -94,6 +98,7 @@ def describe() -> dict:
             for name, declared in config.post_types.items()
         },
         "providers": dict(config.providers),
+        "image_providers": list(config.image_providers),
         "provider_settings": (
             {"images": asdict(config.image_settings)} if config.image_settings else {}
         ),
@@ -132,6 +137,11 @@ def text(found: dict) -> str:
             for name, declared in found["post_types"].items()
         ),
         *(f"provider {kind}: {name}" for kind, name in found["providers"].items()),
+        *(
+            [f"image providers: {', '.join(found['image_providers'])}"]
+            if len(found["image_providers"]) > 1
+            else []
+        ),
         *(
             f"provider {kind} settings: {_settings(found['providers'][kind], settings)}"
             for kind, settings in found["provider_settings"].items()

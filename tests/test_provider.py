@@ -95,7 +95,7 @@ class ListTest(ProviderTest):
             self.provider(),
             "speech         openai-compatible  (known: elevenlabs, openai-compatible)\n"
             "transcription  openai-compatible  (known: openai-compatible)\n"
-            "images         codex              (known: codex, openai-compatible)\n"
+            "images         codex              (known: codex, openai-compatible, agy)\n"
             "renderer       hyperframes        (known: hyperframes)\n",
         )
 

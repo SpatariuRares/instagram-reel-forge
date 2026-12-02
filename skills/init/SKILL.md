@@ -58,8 +58,10 @@ Offer the default in brackets; an empty answer takes it. Keep each answer as giv
 11. **Voice**: a few sentences on voice and tone, who the page talks to and how.
 12. **Speech Provider**, the service that speaks the reels: `elevenlabs` or `openai-compatible`
     [elevenlabs].
-13. **Image Provider**, the service that draws the illustrations: `codex` or `openai-compatible`
-    [codex]. With `openai-compatible`, ask its settings too: the server address without `/v1`
+13. **Image Provider**, the service that draws the illustrations: `codex` (Codex with a ChatGPT
+    subscription), `agy` (the Antigravity CLI with a Google AI subscription) or
+    `openai-compatible` [codex]. One only: more can be added later to `providers.images` of
+    `reelforge.toml`, as a list in order of preference. With `openai-compatible`, ask its settings too: the server address without `/v1`
     (`url`), the image model (`model`), the name of the variable that holds the key (`key_env`,
     never the key itself), and the image size (`size`, optional) [the server picks].
 

@@ -157,6 +157,21 @@ class AliasTest(unittest.TestCase):
                     drawn.assert_called_once_with("a meme", [], "piano", drafts / target)
             self.assertFalse(engine.run(["image", "posters", "x", str(prompt)], CONTENT, OUT))
 
+    def test_image_commands_take_the_image_provider_of_the_run(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            prompt = Path(folder) / "prompt.txt"
+            prompt.write_text("a meme")
+            drafts = Path(folder) / "drafts"
+            with (
+                mock.patch.object(images, "drafts", return_value=drafts),
+                mock.patch.object(images, "generate") as drawn,
+            ):
+                self.run_quietly(["image", "memes", "piano", str(prompt), "--provider=codex"])
+            drawn.assert_called_once_with("a meme", [], "piano", drafts / "meme", provider="codex")
+        with mock.patch.object(images, "illustration") as drawn:
+            self.run_quietly(["illustration", "scissors", "a pair of scissors", "--provider=agy"])
+        drawn.assert_called_once_with("scissors", "a pair of scissors", provider="agy")
+
     def test_expressions_and_its_alias_cut_the_sheet(self) -> None:
         for name in ("expressions", "espressioni"):
             with self.subTest(name=name):

@@ -1,10 +1,13 @@
 """The images of the page (the presenter sheets, the illustrations of the explainers, the memes)
 generated with the project's Image Provider, `providers.images` of reelforge.toml, through its
 adapter in ADAPTERS: `codex` (the default), logged in with the user's ChatGPT account, no paid
-API; or `openai-compatible`, a server with the OpenAI images API and the settings of
+API; `agy`, the Antigravity CLI logged in with the user's Google AI subscription, no paid API
+either; or `openai-compatible`, a server with the OpenAI images API and the settings of
 [images.openai-compatible]. Its key is read from the environment or from the .env files of the
 project root and of the main checkout of its git repository (so it works from a worktree), and
-is never printed. The only module that runs `codex` or calls an image API."""
+is never printed. `providers.images` may declare several, in order of preference: the first
+draws, another declared one only when a command chooses it for its run, and none falls through
+to another. The only module that runs `codex` or `agy` or calls an image API."""
 
 import base64
 import http.client
@@ -15,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 import uuid
@@ -45,6 +49,14 @@ NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 # The keys `codex exec` would use instead of the ChatGPT login, paying for each image.
 API_KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY")
 LOGGED_IN = "Logged in using ChatGPT"
+# The keys agy could use instead of the Google login, paying for each image.
+GOOGLE_API_KEYS = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+# What a logged-out agy writes on stderr before it waits for a login in the browser.
+AGY_LOGIN = "Authentication required"
+# The error of agy -p --output-format json when it has no login.
+AGY_LOGGED_OUT = "authentication failed"
+# The words of an agy error about a used-up quota.
+QUOTA = re.compile(r"quota|RESOURCE_EXHAUSTED|rate.?limit|usage limit|\b429\b", re.IGNORECASE)
 # The style of the illustrations: the line of the presenter (her sheet is attached only for
 # that), no people, no lettering or brands, and the white background of the card that holds
 # them. A drawing is an asset of the library, not of a single post: it shows the idea, and the
@@ -74,10 +86,13 @@ def drafts() -> Path:
     return (pack.presenter.folder if pack.presenter else pack.folder) / DRAFTS
 
 
-def illustration(name: str, subject: str, out: Path | None = None) -> Path:
+def illustration(
+    name: str, subject: str, out: Path | None = None, provider: str | None = None
+) -> Path:
     """The illustration of a slide of the explainer, in the style of the presenter (her sheet),
-    among the illustration drafts without `out`. The background comes out almost white
-    (#FDFDFD): brought to the white of the card, its frame does not show."""
+    among the illustration drafts without `out`, drawn by `provider` (generate). The background
+    comes out almost white (#FDFDFD): brought to the white of the card, its frame does not
+    show."""
     presenter = brand.current().presenter
     if presenter is None:
         sys.exit(
@@ -86,7 +101,7 @@ def illustration(name: str, subject: str, out: Path | None = None) -> Path:
         )
     style = [presenter.folder / presenter.base_outfit / SHEET]
     out = drafts() / ILLUSTRATIONS if out is None else out
-    image = generate(ILLUSTRATION_STYLE + subject, style, name, out)
+    image = generate(ILLUSTRATION_STYLE + subject, style, name, out, provider=provider)
     try:
         subprocess.run(
             ["magick", str(image), "-fuzz", "2%", "-fill", "white", "-opaque", "white", str(image)],
@@ -97,14 +112,23 @@ def illustration(name: str, subject: str, out: Path | None = None) -> Path:
     return image
 
 
-def generate(prompt: str, references: Sequence[Path], name: str, out: Path) -> Path:
+def generate(
+    prompt: str, references: Sequence[Path], name: str, out: Path, provider: str | None = None
+) -> Path:
     """An image from the `prompt` with the reference images, in `out/<name>.png`, drawn by the
-    project's Image Provider. Stops with one line, writing nothing, if the provider cannot draw
-    it."""
+    project's Image Provider: `provider` if given, one declared in providers.images, else the
+    first declared. Stops with one line, writing nothing, if the provider is not declared or
+    cannot draw it: never another provider in its place."""
     if not NAME.fullmatch(name):
         sys.exit(f"«{name}»: the name is lowercase, with digits and dashes (scissors, eu-inc-1)")
     project = config.project()
-    adapter, settings = ADAPTERS[project.providers["images"]], project.image_settings
+    chosen = project.providers["images"] if provider is None else provider
+    if chosen not in project.image_providers:
+        sys.exit(
+            f"«{chosen}» is not an Image Provider of this project: providers.images of "
+            f"{config.FILE} declares {', '.join(project.image_providers)}"
+        )
+    adapter, settings = ADAPTERS[chosen], project.image_settings_of.get(chosen)
     drawer = adapter() if settings is None else adapter(settings, project.root)
     image = drawer.draw(prompt, references, name)
     out.mkdir(parents=True, exist_ok=True)
@@ -163,6 +187,103 @@ class Codex(Adapter):
                 answer = "\n".join((done.stdout + done.stderr).strip().splitlines()[-5:])
                 sys.exit(f"Codex did not draw {name}:\n{answer}")
             return drawn.read_bytes()
+
+
+class Agy(Adapter):
+    """agy, the Antigravity CLI, logged in with the user's Google AI subscription: no paid API.
+    It runs `agy -p` (print mode, JSON answer) in an empty folder with copies of the reference
+    images, the only folder it is given, and asks its built-in image generator to save the image
+    there."""
+
+    name = "agy"
+
+    def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
+        """Stops if agy is missing, if it is not logged in (it would wait for a login in the
+        browser), if the quota of the subscription is used up or if it draws nothing."""
+        # Without the API keys in the environment agy can only use the Google login.
+        environment = {k: v for k, v in os.environ.items() if k not in GOOGLE_API_KEYS}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            copies = []
+            for number, reference in enumerate(references, 1):
+                copy = folder / "references" / str(number) / reference.name
+                copy.parent.mkdir(parents=True)
+                copy.write_bytes(reference.read_bytes())
+                copies.append(copy.relative_to(folder).as_posix())
+            given = f"Use these reference images: {', '.join(copies)}.\n\n" if copies else ""
+            request = (
+                "Use your built-in image generation tool to create ONE image. Do not write code "
+                f"and do not call any API.\n\n{given}{prompt}\n\nWhen the image is generated, "
+                f"save it as a PNG into the current directory as {DRAWN}."
+            )
+            command = ["agy", "-p", request, "--output-format", "json"]
+            command += ["--dangerously-skip-permissions", "--print-timeout", f"{TIMEOUT}s"]
+            answer, logged_out = _run_agy(command, folder, environment)
+            if logged_out or AGY_LOGGED_OUT in answer:
+                sys.exit(
+                    "agy is not logged in: run agy and log in to the Google account of your AI "
+                    "subscription"
+                )
+            drawn = folder / DRAWN
+            if drawn.is_file():
+                return drawn.read_bytes()
+        try:
+            said = json.loads(answer)
+            error = said.get("error") or said.get("response") or ""
+        except ValueError, AttributeError:
+            error = answer
+        error = " ".join(str(error).split())
+        if QUOTA.search(error):
+            sys.exit(
+                f"agy: the quota of the Google AI subscription is used up ({error}): try again "
+                "later"
+            )
+        sys.exit(f"agy did not draw {name}: {error}")
+
+
+def _run_agy(command: list[str], folder: Path, environment: dict[str, str]) -> tuple[str, bool]:
+    """The answer of `command` run in `folder`, and whether agy asked for a login: then it is
+    stopped at once, instead of waiting for a browser no one opens. Stops with one line if agy
+    is missing or does not finish in TIMEOUT seconds."""
+    try:
+        # With stdin open agy waits for an authorization code to be pasted.
+        running = subprocess.Popen(
+            command,
+            cwd=folder,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=environment,
+        )
+    except FileNotFoundError:
+        sys.exit(
+            "agy is not installed: install the Antigravity CLI, then run agy and log in to the "
+            "Google account of your AI subscription"
+        )
+    logged_out = threading.Event()
+    answer: list[str] = []
+
+    def watch() -> None:
+        for line in running.stderr:
+            if AGY_LOGIN in line:
+                logged_out.set()
+                running.kill()
+
+    readers = [
+        threading.Thread(target=watch, daemon=True),
+        threading.Thread(target=lambda: answer.append(running.stdout.read()), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    try:
+        running.wait(timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        running.kill()
+        sys.exit(f"agy did not finish in {TIMEOUT // 60} minutes: run it again later")
+    for reader in readers:
+        reader.join(timeout=5)
+    return "".join(answer), logged_out.is_set()
 
 
 @dataclass(frozen=True)
@@ -224,7 +345,7 @@ class OpenAICompatible(Adapter):
 
 
 # The adapter of each Image Provider, by its name in `providers.images`.
-ADAPTERS = {adapter.name: adapter for adapter in (Codex, OpenAICompatible)}
+ADAPTERS = {adapter.name: adapter for adapter in (Codex, OpenAICompatible, Agy)}
 
 
 def secret(name: str, root: Path) -> str | None:
