@@ -71,5 +71,4 @@ private audit evidence in a public issue, commit or pull request.
 `main` is for releases, not ordinary development. A contribution does not authorize publishing
 a tag, package, marketplace update, GitHub release or repository visibility change. Maintainers
 coordinate the package/plugin version, annotated `v*` tag, release notes and clean tagged CLI
-and plugin smoke tests separately. The intended `v0.3.0` README pin is pending final preflight;
-do not claim it exists or change older release tags to make an example pass.
+and plugin smoke tests separately. Do not change older release tags to make an example pass.
