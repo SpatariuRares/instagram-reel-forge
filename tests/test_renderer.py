@@ -9,7 +9,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from reelforge import compose, config, models, render, renderer
+from reelforge import compose, config, models, plans, render, renderer
 from reelforge.loudness import Loudness
 from reelforge.media_probe import MemoryProbe
 
@@ -85,20 +85,17 @@ class FakeRendererTest(unittest.TestCase):
     def test_fill_hands_the_renderer_the_scene_plans_for_the_configured_formats(self) -> None:
         self.fill()
         post = render.composed(EXAMPLE, self.content)
-        model = models.model_of(post)
+        planned = plans.of(EXAMPLE, post, self.content, config.project().formats)
         folder = self.out / EXAMPLE
         self.assertEqual(
             FakeRenderer.calls,
             [
-                ("carousel", folder / "carousel", compose.carousel_plan(model.carousel(post))),
-                ("reel", folder / "reel", compose.reel_plan(post, model.reel(post))),
-                (
-                    "image",
-                    folder / "image",
-                    compose.ImagePlan({"kind": "cover"}, "cover", 1),
-                ),
+                ("carousel", folder / "carousel", planned.carousel),
+                ("reel", folder / "reel", planned.reel),
+                ("image", folder / "image", planned.image),
             ],
         )
+        self.assertEqual(planned.image, compose.ImagePlan({"kind": "cover"}, "cover", 1))
         # The projects hold what the Renderer wrote, and nothing of HyperFrames.
         self.assertEqual((folder / "carousel/fake.txt").read_text(), "7 slides\n")
         self.assertEqual((folder / "reel/fake.txt").read_text(), "26 seconds\n")
@@ -109,6 +106,7 @@ class FakeRendererTest(unittest.TestCase):
 
     def test_render_checks_configured_projects_and_gets_the_media_back(self) -> None:
         self.fill()
+        handed = {call[0]: call[2] for call in FakeRenderer.calls}
         folder = self.out / EXAMPLE
         # A slide of a previous, longer render.
         (folder / "post-9.jpg").write_text("old")
@@ -130,6 +128,9 @@ class FakeRendererTest(unittest.TestCase):
         # The level is checked on the video the Renderer made, where the Engine asked for it.
         self.assertEqual(FakeRenderer.calls[3][2], folder / "reel.mp4")
         self.assertEqual(probe.measured, [folder / "reel.mp4"])
+        # The slides and the image come from the plans `fill` handed the Renderer.
+        self.assertEqual(FakeRenderer.calls[4][2], handed["carousel"])
+        self.assertEqual(FakeRenderer.calls[5][2], handed["image"])
         # The slides the Renderer took, in order, become post-N.jpg; the old ones go.
         slides = sorted(folder.glob("post-*.jpg"), key=lambda p: int(p.stem.split("-")[1]))
         self.assertEqual([p.read_text() for p in slides], [f"slide {n}" for n in range(1, 8)])

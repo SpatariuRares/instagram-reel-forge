@@ -9,7 +9,6 @@ import math
 import shutil
 import sys
 from collections.abc import Collection
-from dataclasses import replace
 from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
@@ -29,7 +28,7 @@ from . import (
 from .assets import music, sync
 from .content import composed
 from .media_probe import MediaProbe
-from .models import Model, all_models, model_of
+from .models import Model, all_models
 from .paths import PREVIEW
 from .presenter import dress, outfit_of, pose
 from .reel_checks import ReelFacts
@@ -74,8 +73,15 @@ def prepare(
     if formats is None:
         formats = config.project().formats
     post = composed(cf, content)
+
+    def scored(seconds: float) -> str | None:
+        """The music of the reel, found in its project (assets.music)."""
+        project = out / cf / REEL
+        (project / "assets").mkdir(parents=True, exist_ok=True)
+        return music(project, cf, math.ceil(seconds))
+
     # Before anything is written: a voiceover that does not fit the reel stops here.
-    planned = plans.of(cf, post, content, formats)
+    planned = plans.of(cf, post, content, formats, music=scored)
     spoken = planned.voiceover
     selected = []
     if planned.carousel:
@@ -122,15 +128,7 @@ def prepare(
             project_renderer.image(project, post, planned.image)
         else:
             voiceover.place(project, spoken)
-            plan = planned.reel
-            source = music(project, cf, math.ceil(plan.seconds))
-            if source:
-                volume = compose.UNDER_VOICEOVER if spoken else compose.MUSIC.volume
-                plan = replace(
-                    plan,
-                    music=replace(compose.MUSIC, src=source, seconds=plan.seconds, volume=volume),
-                )
-            project_renderer.reel(project, post, plan)
+            project_renderer.reel(project, post, planned.reel)
         print(project)
 
 
@@ -181,15 +179,16 @@ def render(
         parts = (*config.project().formats, CAPTION)
     folder = out / cf
     post = composed(cf, content)
+    # The slides and the image from the plans `prepare` handed the Renderer.
+    planned = plans.of(cf, post, content, [f for f in (CAROUSEL, IMAGE) if f in parts])
     for format in (f for f in (CAROUSEL, REEL, IMAGE) if f in parts):
         check(folder / format, f"{cf}/{format}")
     if REEL in parts:
         render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel", probe)
     if CAROUSEL in parts:
-        slides(folder, compose.carousel_plan(model_of(post).carousel(post)))
+        slides(folder, planned.carousel)
     if IMAGE in parts:
-        plan = compose.image_plan(model_of(post).image_slide(post))
-        image = renderer.current().snapshot(folder / IMAGE, plan)
+        image = renderer.current().snapshot(folder / IMAGE, planned.image)
         shutil.move(image, folder / "image.jpg")
     if CAPTION in parts:
         folder.mkdir(parents=True, exist_ok=True)
