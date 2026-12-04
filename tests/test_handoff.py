@@ -431,19 +431,6 @@ class HandedReelPlanTest(HandoffProjectTest):
             (data["reel"]["first_scene_seconds"], data["reel"]["cover_ms"]), (7.5, 7200)
         )
 
-    def test_a_voiceover_that_cannot_be_planned_stops_handoff_instead_of_null_timings(
-        self,
-    ) -> None:
-        folder = self.write_explainer("post-01")
-        out_folder = self.root / "out/post-01"
-        out_folder.mkdir(parents=True)
-        (out_folder / "reel.mp4").write_bytes(b"mp4")
-        (folder / "voices").mkdir()
-        (folder / "voices/voice.wav").write_bytes(b"no timings")
-        with self.assertRaises(SystemExit) as stop:
-            render.render("post-01", self.root / "content", self.root / "out", [render.CAPTION])
-        self.assertIn("the voiceover needs both", str(stop.exception))
-
 
 class PreparedReelMusicTest(ReelPlanCoverTimingTest):
     """The music of the reel plan the Renderer gets: lower under a Voiceover."""

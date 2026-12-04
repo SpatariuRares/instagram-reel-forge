@@ -37,12 +37,13 @@ def _first_scene_seconds(
 ) -> float | None:
     """How long the first scene of the reel Scene Plan lasts, in seconds (with the Voiceover, as
     the Renderer got it): the plan `render` built, or one built here when none is handed (a
-    partial render without the reel, `handoff`). None for a minimal stubbed `post` dict; a
-    Voiceover or presenter track that would stop `prepare` stops here too."""
+    render of other pieces, `handoff`). None when the plan built here cannot be: a minimal
+    stubbed `post` dict, or a Voiceover or presenter track that would stop `prepare` (a render
+    of other pieces does not stop on the reel)."""
     if reel is None:
         try:
             reel = plans.of(cf, post, content, [plans.REEL]).reel
-        except KeyError, IndexError:
+        except KeyError, IndexError, SystemExit:
             return None
     return float(reel.scenes[0].seconds) if reel and reel.scenes else None
 
