@@ -3,10 +3,11 @@ Renderer makes, the slides of the previous render."""
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from reelforge import hyperframes, render, renderer
+from reelforge import compose, hyperframes, render, renderer
 from reelforge.loudness import Loudness
 from reelforge.media_probe import MemoryProbe
 
@@ -73,6 +74,27 @@ class ReelLevelTest(unittest.TestCase):
             self.render_reel(probe, project)
             self.assertEqual(probe.measured, [])
             self.assertEqual(probe.normalized, [Path("reel.mp4")])
+
+    def test_with_its_plan_the_facts_come_from_the_plan_not_the_project(self) -> None:
+        """A silent plan is checked as silent even if the project holds a music copy, and the
+        music source of the plan is what is measured."""
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "reel"
+            (project / "assets").mkdir(parents=True)
+            (project / "assets/music.mp3").write_bytes(b"")
+            (project / "assets/voice.wav").write_bytes(b"")
+            silent = compose.ReelPlan((), (), None, None, 4)
+            probe = MemoryProbe(levels={Path("reel.mp4"): Loudness(-30.0, -3.0)})
+            with mock.patch.dict(renderer.ADAPTERS, {"hyperframes": NoVideo}):
+                render.render_reel(project, Path("reel.mp4"), "post/reel", probe, plan=silent)
+            self.assertEqual((probe.measured, probe.normalized), ([Path("reel.mp4")], []))
+            track = Path(tmp) / "track.mp3"
+            scored = replace(silent, music=replace(compose.MUSIC, src=str(track), seconds=4))
+            probe = MemoryProbe(levels={track: Loudness(-14.0, -1.5)})
+            probe.corrected = Loudness(-15.0, -2.0)
+            with mock.patch.dict(renderer.ADAPTERS, {"hyperframes": NoVideo}):
+                render.render_reel(project, Path("reel.mp4"), "post/reel", probe, plan=scored)
+            self.assertEqual((probe.measured, probe.normalized), ([track], [Path("reel.mp4")]))
 
 
 class ClearSlidesTest(unittest.TestCase):

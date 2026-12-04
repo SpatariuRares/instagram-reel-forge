@@ -114,7 +114,10 @@ class FakeRendererTest(unittest.TestCase):
                 ("image", folder / "image", planned.image),
             ],
         )
-        self.assertEqual(planned.image, compose.ImagePlan({"kind": "cover"}, "cover", 1))
+        self.assertEqual(
+            (planned.image.slide, planned.image.block, planned.image.seconds),
+            ({"kind": "cover"}, "cover", 1),
+        )
         # The projects hold what the Renderer wrote, and nothing of HyperFrames.
         self.assertEqual((folder / "carousel/fake.txt").read_text(), "7 slides\n")
         self.assertEqual((folder / "reel/fake.txt").read_text(), "26 seconds\n")
@@ -155,6 +158,41 @@ class FakeRendererTest(unittest.TestCase):
         self.assertEqual([p.read_text() for p in slides], [f"slide {n}" for n in range(1, 8)])
         self.assertEqual((folder / "image.jpg").read_bytes(), b"single frame")
         self.assertEqual((folder / "caption.txt").read_text()[-1], "\n")
+
+
+class StagedSourcesTest(unittest.TestCase):
+    """Every plan carries where its presenter poses, illustrations and cover art come from; the
+    Engine writes nothing into the Renderer's projects, the Renderer stages them (ADR-0001)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name)
+        self.content = render.examples_of(models.EXPLAINER_MODEL)
+        FakeRenderer.calls = []
+        for patch in (
+            mock.patch.dict(renderer.ADAPTERS, {"hyperframes": FakeRenderer}),
+            mock.patch("subprocess.run", lambda *a, **k: self.fail(f"ran {a}")),
+            mock.patch.object(render, "music", lambda *a: None),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_the_plans_carry_the_sources_and_the_projects_hold_only_what_the_renderer_wrote(
+        self,
+    ) -> None:
+        with redirect_stdout(io.StringIO()):
+            render.prepare(EXAMPLE, self.content, self.out)
+        pack = brand.current()
+        figure = (post_folder(EXAMPLE, self.content) / "figura.png").absolute()
+        for format, project, plan in FakeRenderer.calls:
+            sources = plan.sources
+            self.assertEqual(sources.presenter.folder, (pack.presenter.folder / "base").absolute())
+            self.assertIn(pack.presenter.roles["greet"], sources.presenter.poses, format)
+            self.assertEqual(sources.illustrations, (figure,), format)
+            self.assertEqual(sources.cover.art, pack.art, format)
+            self.assertIn(sources.cover.hook_size, (88, 100), format)
+            self.assertEqual(sorted(p.name for p in project.iterdir()), ["fake.txt"], format)
 
 
 class SoundSourcesTest(unittest.TestCase):

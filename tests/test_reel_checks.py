@@ -1,9 +1,12 @@
 """The checks on a rendered reel (reelforge/reel_checks.py), driven by an in-memory media probe."""
 
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from reelforge import reel_checks
+from reelforge.compose import MUSIC as MUSIC_CUE
+from reelforge.compose import VOICEOVER, ReelPlan
 from reelforge.loudness import Loudness
 from reelforge.media_probe import MemoryProbe
 from reelforge.motion import Motion
@@ -96,3 +99,26 @@ class MotionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FactsOfThePlanTest(unittest.TestCase):
+    """Whether the audio of a reel is checked comes from its Scene Plan alone: its music source
+    and its Voiceover, with no Renderer project to look into."""
+
+    def plan(self, music: str | None, voiced: bool) -> ReelPlan:
+        bgm = replace(MUSIC_CUE, src=music, seconds=4) if music else None
+        spoken = replace(VOICEOVER, src="/voices/voice.wav", seconds=4) if voiced else None
+        return ReelPlan((), (), bgm, spoken, 4)
+
+    def test_the_music_source_and_the_voiceover_of_the_plan_are_the_facts(self) -> None:
+        self.assertEqual(
+            reel_checks.facts(self.plan("/brand/music/track.mp3", True)),
+            ReelFacts(Path("/brand/music/track.mp3"), True),
+        )
+
+    def test_a_plan_without_music_or_voiceover_is_a_silent_reel(self) -> None:
+        self.assertEqual(reel_checks.facts(self.plan(None, False)), ReelFacts(None, False))
+        probe = MemoryProbe(levels={REEL: Loudness(-30.0, -3.0)})
+        found = reel_checks.problems(REEL, reel_checks.facts(self.plan(None, False)), probe)
+        self.assertEqual(found, [])
+        self.assertEqual(probe.normalized, [])

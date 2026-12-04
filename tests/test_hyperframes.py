@@ -155,8 +155,8 @@ class ReelSoundsTest(unittest.TestCase):
         """The page of the reel project written from the plan with `music` and `voiceover`."""
         plan = compose.reel_plan(self.post, self.scenes, voiceover, music=music)
         self.project.mkdir(exist_ok=True)
-        # assets.sync copied the brand pack's effects folder (render.prepare).
-        render.sync(self.project, self.post, models.EXPLAINER_MODEL.name, Path())
+        # The brand pack's effects folder, as the staging of a post's plan copies it.
+        hyperframes.base(self.project)
         hyperframes.HyperFrames().reel(self.project, self.post, plan)
         return (self.project / "index.html").read_text()
 

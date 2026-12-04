@@ -198,7 +198,10 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                                 command, post, f"--content={self.root / 'content'}", f"--out={out}"
                             )
                             self.assertEqual(code, 0, code)
-                            self.assertEqual(music.call_count, int("reel" in expected))
+                            # The reel plan finds its music when filled and again when
+                            # rendered, for the audio check (render.render_reel).
+                            calls = 2 if command == "render" else 1
+                            self.assertEqual(music.call_count, calls * ("reel" in expected))
                         lines = [str(output / f) for f in expected]
                         contents = expected.copy()
                         if command == "render":
@@ -270,7 +273,8 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                     self.assertEqual(code, 0, code)
                     expected_lines = [str(example / format)] if format else []
                     self.assertEqual(printed.splitlines(), [*expected_lines, str(example)])
-                    self.assertEqual(music.call_count, int(format == "reel"))
+                    # Filled and rendered: the reel plan finds its music both times.
+                    self.assertEqual(music.call_count, 2 * (format == "reel"))
 
                 expected_folders = {"voices"} if format != "reel" else set()
                 if format:

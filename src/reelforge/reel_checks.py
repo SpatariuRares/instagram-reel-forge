@@ -1,5 +1,5 @@
 """The checks on a rendered reel: its audio level, then its motion. They read the reel through a
-media probe (media_probe.py) and the facts of its project, and return the problems; `render`
+media probe (media_probe.py) and the facts of its Scene Plan, and return the problems; `render`
 stops on them.
 
 A silent reel (no music in the brand pack and no Voiceover) keeps the level of its project
@@ -10,13 +10,20 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import loudness, motion
+from .compose import ReelPlan
 from .media_probe import MediaProbe
 
 
 @dataclass(frozen=True)
 class ReelFacts:
-    music: Path | None  # the music track of the project, None without one
-    voiced: bool  # the project has its Voiceover
+    music: Path | None  # the source of the music track of the reel, None without one
+    voiced: bool  # the reel has its Voiceover
+
+
+def facts(plan: ReelPlan) -> ReelFacts:
+    """The facts of the reel from its Scene Plan alone: its music source and whether it has a
+    Voiceover."""
+    return ReelFacts(Path(plan.music.src) if plan.music else None, plan.voiceover is not None)
 
 
 def silent(track: Path | None, probe: MediaProbe) -> bool:

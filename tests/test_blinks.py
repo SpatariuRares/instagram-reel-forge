@@ -115,7 +115,7 @@ class BlinkTest(unittest.TestCase):
         self.assertEqual(blink.duration, DURATION)
         [(pose, eyelids)] = blink.eyelids
         self.assertEqual(pose, "spiega")
-        self.assertEqual(eyelids.src, "assets/presenter/eyelids/spiega.png")
+        self.assertEqual(eyelids.src, "eyelids/spiega.png")
         self.assertEqual((eyelids.x, eyelids.y), (1, 0))
         # The HyperFrames project: the eyelid patch over the pose and the blinks in its data.
         found = re.findall(r'<div [^>]*class="presenter[^"]*"[^>]*data-talking[^>]*>', source)

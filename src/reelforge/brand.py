@@ -76,8 +76,9 @@ fixed path. The engine does not read them: a declared file that does not exist i
 The blocks and the models of the brand pack have the same contract as the engine ones: a block is
 a folder with its name, with `BLOCK` in __init__.py (blocks.Block) and its parts; a model is a
 Python file with `MODEL` (models.Model). The catalog loads them from here (blocks.catalog_of,
-models.all_models). The module of `cover.art` writes the cover art into assets/ (art.svg, the
-shape, and cover.css, its measures): without it, the covers have no art.
+models.all_models). The module of `cover.art` writes the cover art into the project the Renderer
+stages (for HyperFrames art.svg, the shape, and cover.css, its measures, as
+hyperframes.staged_sources says): without it, the covers have no art.
 """
 
 import html
@@ -158,17 +159,6 @@ class Font:
     weight: str
     stretch: str | None = None
 
-    @property
-    def face(self) -> str:
-        """The @font-face rule of the font, in the <style> of a page: hyperframes render embeds
-        only the fonts declared there. A range of weights is a variable font."""
-        lines = [f"font-family: '{self.family}';", f"font-weight: {self.weight};"]
-        if self.stretch:
-            lines.append(f"font-stretch: {self.stretch};")
-        kind = "woff2-variations" if " " in self.weight.strip() else "woff2"
-        lines.append(f"src: url('assets/fonts/{self.file.name}') format('{kind}');")
-        return "@font-face {\n" + textwrap.indent("\n".join(lines), "  ") + "\n}\n"
-
 
 @dataclass(frozen=True)
 class Presenter:
@@ -210,7 +200,8 @@ class Brand:
     closing: str | None = None
     # One example post per brand pack model, in <examples>/<model>/ (render.preview).
     examples: Path | None = None
-    # The background art of the covers: art(project, post, cf, content) writes it into assets/.
+    # The background art of the covers: art(project, post, cf, content) writes it into the
+    # project (hyperframes.staged_sources).
     art: Callable[[Path, dict, str, Path], None] | None = None
     # The extra fields of the facts its blocks and models read, with their type (facts.py).
     facts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
@@ -249,10 +240,6 @@ class Brand:
         return (
             f'<symbol id="mark" viewBox="{found[1]}">\n{textwrap.indent(inner, "  ")}\n</symbol>\n'
         )
-
-    @property
-    def font_faces(self) -> str:
-        return "".join(font.face for font in self.fonts)
 
     @property
     def font_stacks(self) -> str:

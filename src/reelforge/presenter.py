@@ -1,12 +1,10 @@
 """The presenter of the explainers, if the brand pack has one ([presenter] in brand.toml): one
 folder per outfit, one PNG per pose or expression. Folder, base outfit, names of poses and
 expressions come from the brand pack; the blocks ask for a pose by role (`greet`, `celebrate`,
-…), and in their fragments the image is `assets/presenter/<role>.png`. A brand pack without a
-presenter works: the blocks remove her."""
+…), and the Renderer stages the poses a project shows from their outfit folder (Wardrobe). A
+brand pack without a presenter works: the blocks remove her."""
 
 import json
-import re
-import shutil
 import struct
 import sys
 from dataclasses import dataclass
@@ -16,13 +14,6 @@ from .brand import Presenter
 
 # The roles of the cover and closing poses, always those: a point cannot use them.
 FIXED_ROLES = ("greet", "celebrate")
-# The image of the presenter in the block fragments, by role or by pose.
-IMAGE = re.compile(r"assets/presenter/([\w-]+)\.png")
-# The elements that show her: a <div> with only the <img> inside, or the <img> alone.
-SHOWN = (
-    re.compile(r'\n?[ \t]*<div [^>]*><img [^>]*src="assets/presenter/[^"]*"[^>]*></div>'),
-    re.compile(r'\n?[ \t]*<img [^>]*src="assets/presenter/[^"]*"[^>]*>'),
-)
 # The files of an outfit folder that are not poses: the character sheet, the expression sheets
 # and the mouth and eyelid sheets, kept to redo the cut-outs (outfit.py, mouths.py, eyelids.py),
 # and the fit files of the talking poses. The patches themselves (mouths/<pose>/, eyelids/) are
@@ -49,32 +40,29 @@ def fixed_poses(presenter: Presenter) -> tuple[str, ...]:
     return tuple(presenter.roles[role] for role in FIXED_ROLES if role in presenter.roles)
 
 
-def staged(source: str, presenter: Presenter | None) -> str:
-    """The fragment of a block with the poses in place of the roles; without a presenter, without
-    the elements that show her."""
-    if presenter is None:
-        for shown in SHOWN:
-            source = shown.sub("", source)
-        return source
-    return IMAGE.sub(lambda m: f"assets/presenter/{pose(presenter, m[1])}.png", source)
+@dataclass(frozen=True)
+class Wardrobe:
+    """The presenter poses a project shows: the outfit folder they come from, as an absolute
+    source, and their names. The Renderer stages the folder without its SHEETS."""
+
+    folder: Path
+    poses: tuple[str, ...]
 
 
-def dress(project: Path, presenter: Presenter, outfit: str, poses: tuple[str, ...]) -> None:
-    """The presenter poses in the outfit of the post, in assets/presenter/: all from the same
-    outfit, so it stops if one is missing instead of taking it from another."""
+def wardrobe(presenter: Presenter, outfit: str, poses: tuple[str, ...]) -> Wardrobe:
+    """The poses in the outfit of the post: all from the same outfit, so it stops if one is
+    missing instead of taking it from another."""
     source = presenter.folder / outfit
     missing = [pose for pose in poses if not (source / f"{pose}.png").exists()]
     if missing:
         sys.exit(f"outfit «{outfit}» without the poses {', '.join(missing)} ({source})")
-    target = project / "assets/presenter"
-    shutil.rmtree(target, ignore_errors=True)
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns(*SHEETS))
+    return Wardrobe(source.absolute(), poses)
 
 
 @dataclass(frozen=True)
 class Patch:
-    """A patch over a pose, a mouth or the closed eyelids: its image in the reel project and its
-    box on the pose PNG as it is on disk (not mirrored), in pose pixels."""
+    """A patch over a pose, a mouth or the closed eyelids: its image, as a path inside the outfit
+    folder, and its box on the pose PNG as it is on disk (not mirrored), in pose pixels."""
 
     src: str
     x: float
@@ -87,7 +75,7 @@ def patch(box: dict) -> Patch:
     """The patch of a box of a fit file ({"file", "x", "y", "w", "h"}, the file in the outfit
     folder). Raises KeyError, TypeError or ValueError on a malformed box."""
     return Patch(
-        f"assets/presenter/{box['file']}",
+        str(box["file"]),
         float(box["x"]),
         float(box["y"]),
         float(box["w"]),

@@ -10,10 +10,20 @@ that already has her inside (`image_has_presenter`) wants `"presenter": false`."
 import re
 
 from reelforge import brand
-from reelforge.presenter import IMAGE, fixed_poses
+from reelforge.presenter import fixed_poses
 from reelforge.texts import MAX_WORDS, too_long, unknown_numbers
 
-from .. import IMAGE_HAS_PRESENTER, SLOT, Block, Check, Fill, image_problems, slot_html, with_theme
+from .. import (
+    IMAGE_HAS_PRESENTER,
+    PRESENTER_IMAGE,
+    SLOT,
+    Block,
+    Check,
+    Fill,
+    image_problems,
+    slot_html,
+    with_theme,
+)
 
 # A single content per slide: the illustration is a file of the post folder, generated and
 # approved.
@@ -125,7 +135,7 @@ def fill(source: str, slide: dict, fill: Fill) -> str:
     source = with_theme(source, slide)
     if not has_presenter(slide):
         return PRESENTER[fill.format].sub("", source, count=1)
-    source = IMAGE.sub(f"assets/presenter/{slide['pose']}.png", source, count=1)
+    source = PRESENTER_IMAGE.sub(f"assets/presenter/{slide['pose']}.png", source, count=1)
     left, bust = slide.get("side") == LEFT, slide["pose"] in brand.current().presenter.expressions
     if fill.format == "carousel":
         stage = f"stage{' stage--left' if left else ''}{' stage--bust' if bust else ''}"

@@ -18,10 +18,10 @@ from .hyperframes import HyperFrames
 class Renderer(Protocol):
     """A Renderer: its name, the one of `providers.renderer`, its `schema`, the dataclass of its
     settings in [renderer.<name>] (None without), and what it does with the Scene
-    Plans of a post. Each project is a folder the Engine has made, with the assets of the post
-    (assets/, the presenter, the illustrations) already in it. The sounds, the music and the
-    Voiceover of a reel plan point to their absolute source files: the Renderer stages them in
-    its own layout."""
+    Plans of a post. Each project is a folder the Engine has made and left to the Renderer. A
+    plan points to the absolute source files of what the project shows (the sounds, the music
+    and the Voiceover of a reel, and in its `sources` the presenter poses, the illustrations and
+    the cover art): the Renderer stages them in its own layout."""
 
     name: ClassVar[str]
     schema: ClassVar[type | None]
@@ -46,6 +46,10 @@ class Renderer(Protocol):
 
     def snapshot(self, project: Path, plan: ImagePlan) -> Path:
         """The standalone image as one JPEG, captured from its Scene Plan."""
+
+    def audio(self, project: Path) -> tuple[Path | None, bool]:
+        """The music track the project holds (None without) and whether it holds a Voiceover:
+        the audio facts of a reel made without a Scene Plan (render.render_reel)."""
 
     def block_problem(self, block: Block) -> str | None:
         """What a brand pack block must change for this Renderer, in one line; None if nothing.
