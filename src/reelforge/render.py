@@ -14,7 +14,18 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
 
-from . import brand, compose, config, handoff, loudness, motion, paths, renderer, voiceover
+from . import (
+    brand,
+    compose,
+    config,
+    handoff,
+    loudness,
+    motion,
+    paths,
+    presenter_track,
+    renderer,
+    voiceover,
+)
 from .assets import music, sync
 from .content import composed
 from .models import Model, all_models, model_of
@@ -65,6 +76,7 @@ def prepare(
     scenes = model.reel(post) if REEL in formats else []
     # Before anything is written: a voiceover that does not fit the reel stops here.
     spoken = voiceover.found(cf, content, len(scenes)) if REEL in formats else None
+    spoken = presenter_track.attached(cf, content, spoken)
     selected = []
     if CAROUSEL in formats:
         selected.append((CAROUSEL, model.carousel(post)))

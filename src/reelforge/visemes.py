@@ -1,14 +1,10 @@
 """The presenter track step: after the final audio, voice.wav analysed once into the presenter
-track, which `render` reads (voiceover.found) to lip sync the talking poses. Like outfit.py it
-needs numpy (the `outfit` extra), which the rest of the engine does not use: render only reads
-the track. `reelforge presenter-track <name>` writes, in the voices folder of the post, next to
-voice.wav:
+track, which `render` reads (presenter_track.attached) to lip sync the talking poses. Like
+outfit.py it needs numpy (the `outfit` extra), which the rest of the engine does not use: render
+only reads the track. `reelforge presenter-track <name>` writes, in the voices folder of the
+post, next to voice.wav:
 
-    presenter-track.json
-    {"version": 1,
-     "mouth": {"rate": 15, "lead": 0.03, "visemes": ["rest", "rest", "closed", "open", …]},
-     "bob": {"rate": 15, "envelope": [0, 0, 0.42, 0.61, …]},
-     "poses": [[3.5, "point"], …]}
+    presenter-track.json (its format: presenter_track.py, which writes and reads it)
 
 One viseme per frame of the mouth (`rate` per second, frame i shown from i/rate - lead): `rest`
 (the pose's own mouth) in silence, `closed` on short dips, `fv` on fricatives, `small` when
@@ -16,10 +12,8 @@ quiet, `round` / `open` / `wide` when louder, by the brightness of the voice (sp
 so it works in any language. The bob envelope, one level from 0 to 1 per frame at i/rate, is the
 talking bob of the presenter. `poses` are the pose changes inside the scenes (pose_track.py);
 the blinks (blinks.py) go under `blink`, away from the scene starts and pose changes. Same
-voice.wav, timings and post, same track, byte for byte. Each later feature of the
-track (blinks, pose changes) gets its own top-level key; `version` changes only for a format
-render can no longer read. If the audio is redone, the step is run again: render stops on a track
-older than voice.wav or timings.json.
+voice.wav, timings and post, same track, byte for byte. If the audio is redone, the step is run
+again: render stops on a track older than voice.wav or timings.json.
 
 Derived from build-presenter.py of Talking Explainer
 (https://github.com/brewed-ops/talking-explainer), MIT License, Copyright (c) 2026 Kenneth Villar
@@ -28,14 +22,14 @@ slow release, and the visemes from the loudness and the spectral centroid of eac
 their thresholds and the de-flicker. Reads the WAV with the standard library in place of ffmpeg.
 """
 
-import json
 import sys
 import wave
 from pathlib import Path
 
 from . import blinks, pose_track
 from .paths import post_folder
-from .voiceover import FOLDER, TRACK, TRACK_VERSION, file_names, starts_of
+from .presenter_track import Track, write
+from .voiceover import FOLDER, file_names, starts_of
 
 # The rate of the analysis, as Talking Explainer: the voice at 16 kHz, 15 frames per second, the
 # mouth shown 30 ms before its sound, a window of 1024 samples for the spectrum.
@@ -63,12 +57,19 @@ def presenter_track(cf: str, content: Path) -> Path:
     if not wav.is_file():
         sys.exit(f"{cf}: no {wav}, the presenter track needs the Voiceover (the `voice` skill)")
     x = samples(wav)
-    track = analysed(x)
-    track["poses"] = pose_track.poses(cf, content)
-    track[blinks.KEY] = blinked(cf, folder, len(x) / SAMPLE_RATE, track["poses"])
-    target = folder / TRACK
-    target.write_text(json.dumps(track, separators=(",", ":")) + "\n")
-    return target
+    poses = pose_track.poses(cf, content)
+    blink = blinked(cf, folder, len(x) / SAMPLE_RATE, poses)
+    track = Track(
+        RATE,
+        LEAD,
+        tuple(visemes(x)),
+        RATE,
+        tuple(envelope(x)),
+        blink["duration"],
+        tuple(blink["times"]),
+        tuple((at, pose) for at, pose in poses),
+    )
+    return write(folder, track)
 
 
 def blinked(cf: str, folder: Path, seconds: float, poses: list) -> dict:
@@ -98,15 +99,6 @@ def samples(wav: Path):
         times = np.arange(round(len(x) * SAMPLE_RATE / rate)) / SAMPLE_RATE
         x = np.interp(times, np.arange(len(x)) / rate, x)
     return x
-
-
-def analysed(x) -> dict:
-    """The track of the samples `x`: the visemes of the mouth and the bob envelope."""
-    return {
-        "version": TRACK_VERSION,
-        "mouth": {"rate": RATE, "lead": LEAD, "visemes": visemes(x)},
-        "bob": {"rate": RATE, "envelope": envelope(x)},
-    }
 
 
 def envelope(x) -> list[float]:
