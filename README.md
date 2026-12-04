@@ -359,9 +359,14 @@ Prompt guidance for the Image Provider (keep it in the `presenter_prompts` file)
 the same character's head, identical size and position in every cell, wide white gutters, pure
 white #FFFFFF background, no text, no shadows. Draw the head exactly as in the attached pose: same
 angle, same tilt, same direction of the eyes (not front-facing). Cell 1: the neutral face of the
-pose exactly as drawn. Cells 2-7 keep the neutral face and change ONLY the mouth: 2 closed (M, B,
-P), 3 slightly open, 4 open (A), 5 wide with the teeth (E), 6 round (O, U), 7 top teeth on the
-lower lip (F, V). Cell 8 empty." Attach the pose PNG as the reference.
+pose exactly as drawn. Keep exactly the same colors as the attached pose: same skin tone, same
+hair color, same clothes colors; do not recolor or relight anything. Cells 2-7 keep the neutral
+face and change ONLY the mouth: 2 closed (M, B, P), 3 slightly open, 4 open (A), 5 wide with the
+teeth (E), 6 round (O, U), 7 top teeth on the lower lip (F, V). Cell 8 empty." Attach the pose PNG
+as the reference. A recolored face is carried into the patches, so keep that colors line.
+
+The head of the pose must show open eyes and a free mouth: a pose with the eyes closed or a hand
+on the face does not fit (match stays around 0.5), so it is not a talking pose.
 
 The command aligns the heads, takes the window where the mouths differ from the neutral one, finds
 the neutral head on the pose, and writes into the outfit folder the six patches
@@ -384,8 +389,11 @@ Prompt guidance for the Image Provider (keep it in the `presenter_prompts` file 
 of the same character's head, identical size and position in both cells, wide white gutters, pure
 white #FFFFFF background, no text, no shadows. Draw the head exactly as in the attached pose: same
 angle, same tilt, same direction of the eyes (not front-facing). Cell 1: the neutral face of the
-pose exactly as drawn, eyes open. Cell 2: the same face with ONLY the
-eyes closed, relaxed, nothing else changed." Attach the pose PNG as the reference.
+pose exactly as drawn, eyes open. Cell 2: the same face with ONLY the eyes closed, relaxed,
+nothing else changed. Keep exactly the same colors as the attached pose: same skin tone, same hair
+color, same clothes colors; do not recolor or relight anything. Draw the head small, centered in
+its cell, at the same scale as in a 4×2 grid, with plenty of white around it." Attach the pose PNG
+as the reference. Without the scale line the two wide cells get a huge head and the fit fails.
 
 The command takes the window where the closed eyes differ from the neutral head, finds the neutral
 head on the pose the way `mouths` does, writes the patch `eyelids/<pose>.png` (RGBA, feathered,
