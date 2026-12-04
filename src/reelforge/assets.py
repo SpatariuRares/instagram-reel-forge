@@ -2,12 +2,11 @@
 the Renderer stages, and the size of the hook of the cover. The Renderer stages the tokens, fonts,
 effects and cover art itself (hyperframes.base)."""
 
-import subprocess
 import sys
 import zlib
 from pathlib import Path
 
-from . import brand
+from . import brand, media_probe
 
 # Beyond this, at 100 px the hook of the cover goes over four lines: it drops to 88 px.
 HOOK_CHARS = 58
@@ -33,10 +32,5 @@ def music(cf: str, seconds: int) -> Path | None:
 
 
 def track_seconds(track: Path) -> float:
-    found = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", track],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return float(found.stdout)
+    """How long the music track lasts, in seconds, read through the media probe."""
+    return media_probe.duration(track)

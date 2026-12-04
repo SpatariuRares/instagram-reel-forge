@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from reelforge import assets, hyperframes
 from reelforge.media_probe import FFmpeg
 
 
@@ -64,6 +65,24 @@ class MissingBinaryTest(unittest.TestCase):
             for call, binary in ((FFmpeg().has_audio, "ffprobe"), (FFmpeg().loudness, "ffmpeg")):
                 with self.subTest(binary=binary), self.assertRaises(SystemExit) as stop:
                     call(Path("reel.mp4"))
+                self.assertEqual(
+                    str(stop.exception.code),
+                    f"{binary} not found: install FFmpeg (ffmpeg and ffprobe) and put it on PATH",
+                )
+
+    def test_the_music_track_and_the_stills_stop_with_the_same_message(self) -> None:
+        # The length of a music track (assets.py) and the JPEG of a still (the HyperFrames
+        # adapter) go through the media probe too: one place fails, with one message.
+        with tempfile.TemporaryDirectory() as empty, mock.patch.dict(os.environ, {"PATH": empty}):
+            (Path(empty) / "frame-1.png").write_bytes(b"png")
+            stills = lambda _: hyperframes.capture_stills(Path(empty), Path(empty), "0")  # noqa: E731
+            for call, binary in ((assets.track_seconds, "ffprobe"), (stills, "ffmpeg")):
+                with (
+                    self.subTest(binary=binary),
+                    mock.patch.object(hyperframes, "hyperframes", lambda *a: None),
+                    self.assertRaises(SystemExit) as stop,
+                ):
+                    call(Path("track.mp3"))
                 self.assertEqual(
                     str(stop.exception.code),
                     f"{binary} not found: install FFmpeg (ffmpeg and ffprobe) and put it on PATH",

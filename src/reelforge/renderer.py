@@ -13,6 +13,7 @@ from reelforge.blocks import Block
 from . import config
 from .compose import CarouselPlan, ImagePlan, ReelPlan
 from .hyperframes import HyperFrames
+from .reel_checks import ReelFacts
 
 
 class Renderer(Protocol):
@@ -47,7 +48,7 @@ class Renderer(Protocol):
     def snapshot(self, project: Path, plan: ImagePlan) -> Path:
         """The standalone image as one JPEG, captured from its Scene Plan."""
 
-    def audio(self, project: Path) -> tuple[Path | None, bool]:
+    def audio(self, project: Path) -> ReelFacts:
         """The music track the project holds (None without) and whether it holds a Voiceover:
         the audio facts of a reel made without a Scene Plan (render.render_reel)."""
 

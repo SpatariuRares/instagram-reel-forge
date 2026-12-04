@@ -1,7 +1,8 @@
 """The media probe: what the Engine reads from a rendered video or an audio track (its audio
 stream, its loudness, its motion) and the loudness correction of a reel. Two adapters: `FFmpeg`
-runs ffprobe and ffmpeg, the only place that calls them; `MemoryProbe` answers from values set
-in advance, for tests. The analysis and its thresholds stay in loudness.py and motion.py."""
+runs ffprobe and ffmpeg through `run`, the only place that calls them (the length of a music track
+and the JPEG of a still go through it too); `MemoryProbe` answers from values set in advance, for
+tests. The analysis and its thresholds stay in loudness.py and motion.py."""
 
 import subprocess
 import sys
@@ -34,15 +35,33 @@ class MediaProbe(Protocol):
         ...
 
 
+def run(args: list, text: bool = True) -> subprocess.CompletedProcess:
+    """Runs ffprobe or ffmpeg (the first of `args`); stops with one message when it is not on
+    PATH."""
+    try:
+        return subprocess.run(args, capture_output=True, text=text, check=True)
+    except FileNotFoundError:
+        sys.exit(MISSING.format(args[0]))
+
+
+def duration(media: Path) -> float:
+    """How long the file lasts, in seconds."""
+    return float(
+        run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", media]
+        ).stdout
+    )
+
+
+def jpeg(png: Path, image: Path) -> None:
+    """The PNG `png` as the JPEG `image`."""
+    run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)])
+
+
 class FFmpeg:
     """The probe on the ffprobe and ffmpeg binaries on PATH."""
 
-    @staticmethod
-    def _run(args: list, text: bool = True) -> subprocess.CompletedProcess:
-        try:
-            return subprocess.run(args, capture_output=True, text=text, check=True)
-        except FileNotFoundError:
-            sys.exit(MISSING.format(args[0]))
+    _run = staticmethod(run)
 
     def has_audio(self, media: Path) -> bool:
         done = self._run(
@@ -78,18 +97,13 @@ class FFmpeg:
         return self.loudness(reel)
 
     def motion(self, reel: Path) -> Motion:
-        duration = float(
-            self._run(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration"]
-                + ["-of", "csv=p=0", reel]
-            ).stdout
-        )
+        seconds = duration(reel)
         scale = f"fps={motion.FPS},scale={motion.WIDTH}:{motion.HEIGHT},format=gray"
         gray = self._run(
             ["ffmpeg", "-v", "error", "-i", reel, "-vf", scale, "-f", "rawvideo", "-"],
             text=False,
         ).stdout
-        return motion.measure(motion.changes(gray), duration)
+        return motion.measure(motion.changes(gray), seconds)
 
 
 @dataclass

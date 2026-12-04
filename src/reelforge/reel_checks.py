@@ -32,11 +32,12 @@ def silent(track: Path | None, probe: MediaProbe) -> bool:
     return track is None or probe.loudness(track).peak == float("-inf")
 
 
-def problems(reel: Path, facts: ReelFacts, probe: MediaProbe) -> list[str]:
-    """What fails: a heading naming the check, then one line per problem; empty if it passes."""
+def problems(reel: Path, audio: ReelFacts, probe: MediaProbe) -> list[str]:
+    """What fails, given the `audio` facts of the reel: a heading naming the check, then one line
+    per problem; empty if it passes."""
     if not probe.has_audio(reel):
         level = []
-    elif not facts.voiced and silent(facts.music, probe):
+    elif not audio.voiced and silent(audio.music, probe):
         level = loudness.problems(probe.loudness(reel), music=False)
     else:
         level = loudness.problems(probe.normalize(reel))

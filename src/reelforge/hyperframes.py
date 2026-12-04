@@ -22,12 +22,13 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS, PRESENTER_IMAGE, Block, Fill, Sound
 
-from . import brand
+from . import brand, media_probe
 from .brand import Presenter
 from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan, Sources, TalkingScene
 from .language import localized
 from .paths import ASSETS, FORMATS
 from .presenter import SHEETS, Patch, Talking, pose
+from .reel_checks import ReelFacts
 
 # The HyperFrames files of a format, copied into the project; the writer makes the page.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
@@ -146,9 +147,9 @@ class HyperFrames:
             sys.exit(f"{project}: expected one image snapshot, found {len(images)}")
         return images[0]
 
-    def audio(self, project: Path) -> tuple[Path | None, bool]:
+    def audio(self, project: Path) -> ReelFacts:
         music = project / MUSIC_ASSET
-        return (music if music.is_file() else None, (project / VOICE_ASSET).is_file())
+        return ReelFacts(music if music.is_file() else None, (project / VOICE_ASSET).is_file())
 
     def block_problem(self, block: Block) -> str | None:
         """An <audio> in a template of the block, the layout before the sounds were data of
@@ -180,10 +181,7 @@ def capture_stills(project: Path, output: Path, times: str) -> list[Path]:
     images = []
     for png in sorted(output.glob("frame-*.png")):
         image = png.with_suffix(".jpg")
-        subprocess.run(
-            ["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)],
-            check=True,
-        )
+        media_probe.jpeg(png, image)
         images.append(image)
     return images
 
