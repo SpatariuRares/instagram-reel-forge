@@ -14,7 +14,18 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
 
-from . import brand, compose, config, handoff, loudness, motion, paths, renderer, voiceover
+from . import (
+    brand,
+    compose,
+    config,
+    handoff,
+    loudness,
+    motion,
+    paths,
+    plans,
+    renderer,
+    voiceover,
+)
 from .assets import music, sync
 from .content import composed
 from .models import Model, all_models, model_of
@@ -22,7 +33,7 @@ from .paths import PREVIEW
 from .presenter import dress, outfit_of, pose
 
 # The formats of a post, one project each.
-CAROUSEL, REEL, IMAGE = "carousel", "reel", "image"
+CAROUSEL, REEL, IMAGE = plans.CAROUSEL, plans.REEL, plans.IMAGE
 # `render <cf> <piece>` redoes one format or the caption; the legacy aliases still work.
 CAPTION = "caption"
 PARTS = {
@@ -61,17 +72,16 @@ def prepare(
     if formats is None:
         formats = config.project().formats
     post = composed(cf, content)
-    model = model_of(post)
-    scenes = model.reel(post) if REEL in formats else []
     # Before anything is written: a voiceover that does not fit the reel stops here.
-    spoken = voiceover.found(cf, content, len(scenes)) if REEL in formats else None
+    planned = plans.of(cf, post, content, formats)
+    spoken = planned.voiceover
     selected = []
-    if CAROUSEL in formats:
-        selected.append((CAROUSEL, model.carousel(post)))
-    if REEL in formats:
-        selected.append((REEL, scenes))
-    if IMAGE in formats:
-        selected.append((IMAGE, [model.image_slide(post)]))
+    if planned.carousel:
+        selected.append((CAROUSEL, [slide.slide for slide in planned.carousel.slides]))
+    if planned.reel:
+        selected.append((REEL, [scene.slide for scene in planned.reel.scenes]))
+    if planned.image:
+        selected.append((IMAGE, [planned.image.slide]))
     # Without a presenter in the brand pack the blocks remove her (presenter.staged).
     presenter = brand.current().presenter
     project_renderer = renderer.current()
@@ -105,12 +115,12 @@ def prepare(
             for image in post["images"]:
                 shutil.copy(image, illustrations / image.name)
         if format == CAROUSEL:
-            project_renderer.carousel(project, post, compose.carousel_plan(slides))
+            project_renderer.carousel(project, post, planned.carousel)
         elif format == IMAGE:
-            project_renderer.image(project, post, compose.image_plan(slides[0]))
+            project_renderer.image(project, post, planned.image)
         else:
             voiceover.place(project, spoken)
-            plan = compose.reel_plan(post, slides, spoken)
+            plan = planned.reel
             source = music(project, cf, math.ceil(plan.seconds))
             if source:
                 volume = compose.UNDER_VOICEOVER if spoken else compose.MUSIC.volume
@@ -180,7 +190,7 @@ def render(
     if CAPTION in parts:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "caption.txt").write_text(post["caption"] + "\n")
-    handoff.write(cf, post, folder, formats=parts)
+    handoff.write(cf, post, content, folder, formats=parts)
 
 
 def check(project: Path, label: str) -> None:

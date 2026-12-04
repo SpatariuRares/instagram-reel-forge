@@ -124,7 +124,11 @@ def talking(presenter: Presenter, outfit: str, pose: str) -> Talking | None:
         mouths = tuple((viseme, patch(box)) for viseme, box in fit["mouths"].items())
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"{file}: not a mouth fit file ({error}): cut it again with `reelforge mouths`")
-    width, height = png_size(presenter.folder / outfit / f"{pose}.png")
+    png = presenter.folder / outfit / f"{pose}.png"
+    if not png.exists():
+        # The same stop as dress: the Scene Plan reads the pose before the reel is dressed.
+        sys.exit(f"outfit «{outfit}» without the poses {pose} ({png.parent})")
+    width, height = png_size(png)
     return Talking(pose, width, height, mouths)
 
 

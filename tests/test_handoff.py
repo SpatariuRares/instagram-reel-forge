@@ -24,6 +24,7 @@ from reelforge.loudness import Loudness
 from .examples import run_cli, work_in, write_post
 from .test_meme import COPY as MEME_COPY
 from .test_meme import write_meme
+from .test_voiceover import LENGTH, STARTS, write_timings, write_wav
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_BRAND = ROOT / "tests" / "fixture" / "brand"
@@ -352,6 +353,50 @@ class FullRenderHandoffTest(HandoffProjectTest):
             data["carousel"],
             {"files": [str((trial_dir / f"post-{n}.jpg").resolve()) for n in range(1, 4)]},
         )
+
+
+class RecordingRenderer(FakeRenderer):
+    """The fake Renderer remembering the reel plans the Engine handed it."""
+
+    reels: list[compose.ReelPlan] = []
+
+    def reel(self, project: Path, post: dict, plan: compose.ReelPlan) -> None:
+        self.reels.append(plan)
+
+
+class ReelPlanCoverTimingTest(HandoffProjectTest):
+    """Handoff takes the cover timing from the first scene of the reel plan the Renderer got."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        RecordingRenderer.reels = []
+        patch = mock.patch.dict(renderer.ADAPTERS, {"hyperframes": RecordingRenderer})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def render(self, post: str) -> dict:
+        """`render` (which fills first) of `post`; the reel of its handoff.json."""
+        _, code = run_cli("render", post)
+        self.assertEqual(code, 0, code)
+        return json.loads((self.root / "out" / post / "handoff.json").read_text())["reel"]
+
+    def test_voiced_reel_cover_timing_follows_the_first_voiced_scene(self) -> None:
+        folder = self.write_explainer("post-01")
+        # The second script block starts at 2.5 s: the cover lasts 2.5 s, not its 3 s of reading.
+        write_wav(folder / "voices/voice.wav", LENGTH)
+        write_timings(folder / "voices/timings.json", STARTS)
+        reel = self.render("post-01")
+        (plan,) = RecordingRenderer.reels
+        self.assertEqual(plan.scenes[0].seconds, 2.5)
+        self.assertEqual(reel["first_scene_seconds"], plan.scenes[0].seconds)
+        self.assertEqual(reel["cover_ms"], 2200)
+
+    def test_unvoiced_reel_cover_timing_stays_the_first_block_reading_time(self) -> None:
+        self.write_explainer("post-01")
+        reel = self.render("post-01")
+        (plan,) = RecordingRenderer.reels
+        self.assertEqual(plan.scenes[0].seconds, 3.0)
+        self.assertEqual((reel["first_scene_seconds"], reel["cover_ms"]), (3.0, 2700))
 
 
 class PartialRenderHandoffTest(HandoffProjectTest):
