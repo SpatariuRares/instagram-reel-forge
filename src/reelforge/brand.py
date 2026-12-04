@@ -88,6 +88,7 @@ import re
 import sys
 import textwrap
 import tomllib
+import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
@@ -158,6 +159,36 @@ class Font:
     file: Path
     weight: str
     stretch: str | None = None
+
+    @property
+    def face(self) -> str:
+        """Deprecated: the @font-face rule of the font, now written by the Renderer
+        (hyperframes.font_faces). Removed in REMOVED_IN."""
+        from .hyperframes import font_faces
+
+        deprecated("Font.face", "the Renderer's own font faces (hyperframes.font_faces)")
+        return "".join(font_faces(_Fonts((self,))))
+
+
+@dataclass(frozen=True)
+class _Fonts:
+    """A brand pack seen only through its fonts, for the deprecated Font.face."""
+
+    fonts: tuple[Font, ...]
+
+
+# The old names of brand pack blocks, aliases that stay for one minor version (as ADR-0001 kept
+# the old API names), and the version that removes them.
+REMOVED_IN = "0.4.0"
+
+
+def deprecated(name: str, replacement: str) -> None:
+    """Warns that the old name `name` is deprecated, naming its `replacement`."""
+    warnings.warn(
+        f"reelforge {name} is deprecated and will be removed in {REMOVED_IN}: use {replacement}",
+        DeprecationWarning,
+        stacklevel=3,
+    )
 
 
 @dataclass(frozen=True)
@@ -240,6 +271,15 @@ class Brand:
         return (
             f'<symbol id="mark" viewBox="{found[1]}">\n{textwrap.indent(inner, "  ")}\n</symbol>\n'
         )
+
+    @property
+    def font_faces(self) -> str:
+        """Deprecated: the @font-face rules of the fonts, now written by the Renderer
+        (hyperframes.font_faces). Removed in REMOVED_IN."""
+        from .hyperframes import font_faces
+
+        deprecated("Brand.font_faces", "the Renderer's own font faces (hyperframes.font_faces)")
+        return font_faces(self)
 
     @property
     def font_stacks(self) -> str:

@@ -130,3 +130,16 @@ def png_size(file: Path) -> tuple[int, int]:
     if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
         sys.exit(f"{file}: not a PNG")
     return struct.unpack(">II", head[16:24])
+
+
+def __getattr__(name: str) -> object:
+    """IMAGE, the old name of the image of the presenter in block fragments: deprecated, now
+    reelforge.blocks.PRESENTER_IMAGE (brand.REMOVED_IN removes it)."""
+    if name != "IMAGE":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from reelforge.blocks import PRESENTER_IMAGE
+
+    from .brand import deprecated
+
+    deprecated("presenter.IMAGE", "reelforge.blocks.PRESENTER_IMAGE")
+    return PRESENTER_IMAGE
