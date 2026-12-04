@@ -8,6 +8,7 @@ from unittest import mock
 
 from reelforge import hyperframes, render, renderer
 from reelforge.loudness import Loudness
+from reelforge.media_probe import MemoryProbe
 
 
 class PartsTest(unittest.TestCase):
@@ -28,60 +29,50 @@ class PartsTest(unittest.TestCase):
 
 
 class NoVideo(hyperframes.HyperFrames):
-    """HyperFrames without its video: the MP4 is measured by the stubs."""
+    """HyperFrames without its video: the MP4 is read by an in-memory probe."""
 
     def video(self, project: Path, target: Path) -> None:
         pass
 
 
 class ReelLevelTest(unittest.TestCase):
-    """The level after the render: with music the reel goes to the social level, without music
-    (the silent track of assets.music) only the peak of its sound effects is checked."""
+    """render_reel acts on the reel checks: a Renderer that makes no video and an in-memory
+    probe; the problems stop the render under the label of the reel."""
 
-    def render_reel(
-        self, silent: bool, measured: Loudness, project: Path = Path("reel")
-    ) -> list[str]:
-        """render_reel with a Renderer that makes no video, ffmpeg and the motion check stubbed;
-        the normalizations."""
-        normalized = []
+    def render_reel(self, probe: MemoryProbe, project: Path = Path("reel")) -> None:
+        with mock.patch.dict(renderer.ADAPTERS, {"hyperframes": NoVideo}):
+            render.render_reel(project, Path("reel.mp4"), "post/reel", probe)
 
-        def normalize(target: Path) -> Loudness:
-            normalized.append(target)
-            return measured
+    def test_a_reel_that_passes_does_not_stop(self) -> None:
+        probe = MemoryProbe(corrected=Loudness(-15.0, -2.0))
+        self.render_reel(probe)
+        self.assertEqual(probe.measured, [Path("reel.mp4")])
 
-        with (
-            mock.patch.dict(renderer.ADAPTERS, {"hyperframes": NoVideo}),
-            mock.patch.object(render, "has_audio", lambda _: True),
-            mock.patch.object(render.loudness, "silent", lambda _: silent),
-            mock.patch.object(render.loudness, "measure", lambda _: measured),
-            mock.patch.object(render.loudness, "normalize", normalize),
-            mock.patch.object(render.motion, "motion", lambda _: None),
-            mock.patch.object(render.motion, "problems", lambda _: []),
-        ):
-            render.render_reel(project, Path("reel.mp4"), "post/reel")
-        return normalized
+    def test_a_reel_off_level_stops_with_the_heading_and_its_problems(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.render_reel(MemoryProbe(levels={Path("reel.mp4"): Loudness(-16.4, 2.0)}))
+        self.assertEqual(
+            stop.exception.code,
+            "post/reel: audio off level (reelforge/loudness.py)\npeak at 2.0 dBTP, at most -1.0",
+        )
 
-    def test_a_silent_reel_is_not_normalized_and_passes_under_the_peak(self) -> None:
-        self.assertEqual(self.render_reel(True, Loudness(-16.4, -3.0)), [])
-
-    def test_a_silent_reel_over_the_peak_stops(self) -> None:
-        with self.assertRaisesRegex(SystemExit, "peak at 2.0 dBTP"):
-            self.render_reel(True, Loudness(-16.4, 2.0))
-
-    def test_a_reel_with_music_is_normalized_and_stops_off_level(self) -> None:
-        self.assertEqual(self.render_reel(False, Loudness(-15.0, -2.0)), [Path("reel.mp4")])
-        with self.assertRaisesRegex(SystemExit, "audio at -16.4 LUFS"):
-            self.render_reel(False, Loudness(-16.4, -3.0))
-
-    def test_a_reel_with_a_voiceover_is_normalized_even_with_the_silent_music(self) -> None:
+    def test_the_music_track_and_the_voiceover_of_the_project_are_the_facts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             (project / "assets").mkdir()
+            music = project / "assets/music.mp3"
+            music.write_bytes(b"")
+            probe = MemoryProbe(levels={music: Loudness(-14.0, -1.5)})
+            probe.corrected = Loudness(-15.0, -2.0)
+            self.render_reel(probe, project)
+            self.assertEqual(probe.measured, [music])
+            self.assertEqual(probe.normalized, [Path("reel.mp4")])
+            music.unlink()
             (project / "assets/voice.wav").write_bytes(b"")
-            normalized = self.render_reel(True, Loudness(-15.0, -2.0), project)
-            self.assertEqual(normalized, [Path("reel.mp4")])
-            with self.assertRaisesRegex(SystemExit, "audio at -18.0 LUFS"):
-                self.render_reel(True, Loudness(-18.0, -3.0), project)
+            probe = MemoryProbe(corrected=Loudness(-15.0, -2.0))
+            self.render_reel(probe, project)
+            self.assertEqual(probe.measured, [])
+            self.assertEqual(probe.normalized, [Path("reel.mp4")])
 
 
 class ClearSlidesTest(unittest.TestCase):

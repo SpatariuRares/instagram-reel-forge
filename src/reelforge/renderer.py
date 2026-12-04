@@ -3,7 +3,7 @@ ADAPTERS: `hyperframes` (the default and, for now, the only one). The Engine han
 Plans of a post (compose.py) and gets back its files: the projects of its formats, the reel as
 MP4, and the carousel slides and standalone image as JPEG. How a Scene Plan becomes a page, a
 check, a video or an image is the Renderer's; the level and motion checks on the finished MP4
-stay in the Engine (render.py)."""
+stay in the Engine (reel_checks.py)."""
 
 from pathlib import Path
 from typing import ClassVar, Protocol

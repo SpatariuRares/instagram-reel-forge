@@ -96,6 +96,7 @@ from . import (
     info,
     init,
     loudness,
+    media_probe,
     motion,
     mouths,
     outfit,
@@ -242,9 +243,9 @@ def run(args: list[str], content: Path, out: Path) -> bool:
         ):
             _report(day, as_json=args[2:] == ["--json"], content=content)
         case ["motion", reel]:
-            print(motion.report(motion.motion(Path(reel))))
+            print(motion.report(media_probe.FFMPEG.motion(Path(reel))))
         case ["loudness", reel]:
-            print(loudness.report(loudness.measure(Path(reel))))
+            print(loudness.report(media_probe.FFMPEG.loudness(Path(reel))))
         case ["illustration", name, subject]:
             print(images.illustration(name, subject, **provider))
         case ["image", kind, name, prompt, *references] if kind in images.KINDS:

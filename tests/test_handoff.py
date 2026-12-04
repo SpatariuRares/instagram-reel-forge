@@ -14,12 +14,14 @@ from reelforge import (
     compose,
     config,
     hyperframes,
+    media_probe,
     models,
     reference,
     render,
     renderer,
 )
 from reelforge.loudness import Loudness
+from reelforge.media_probe import MemoryProbe
 
 from .examples import run_cli, work_in, write_post
 from .test_meme import COPY as MEME_COPY
@@ -89,13 +91,9 @@ class HandoffProjectTest(unittest.TestCase):
             self.addCleanup(cached.cache_clear)
         for patch in (
             mock.patch.dict(renderer.ADAPTERS, {"hyperframes": FakeRenderer}),
-            mock.patch.object(render, "has_audio", lambda _: True),
             mock.patch("subprocess.run", lambda *a, **k: self.fail(f"ran {a}")),
+            mock.patch.object(media_probe, "FFMPEG", MemoryProbe()),
             mock.patch.object(render, "music", lambda *a: None),
-            mock.patch.object(render.loudness, "silent", lambda _: False),
-            mock.patch.object(render.loudness, "normalize", lambda _: Loudness(-15.0, -2.0)),
-            mock.patch.object(render.motion, "motion", lambda _: None),
-            mock.patch.object(render.motion, "problems", lambda _: []),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -370,9 +368,13 @@ class ReelPlanCoverTimingTest(HandoffProjectTest):
     def setUp(self) -> None:
         super().setUp()
         RecordingRenderer.reels = []
-        patch = mock.patch.dict(renderer.ADAPTERS, {"hyperframes": RecordingRenderer})
-        patch.start()
-        self.addCleanup(patch.stop)
+        for patch in (
+            mock.patch.dict(renderer.ADAPTERS, {"hyperframes": RecordingRenderer}),
+            # A voiced reel is normalized: the correction brings it to the social level.
+            mock.patch.object(media_probe, "FFMPEG", MemoryProbe(corrected=Loudness(-15.0, -2.0))),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def render(self, post: str) -> dict:
         """`render` (which fills first) of `post`; the reel of its handoff.json."""
