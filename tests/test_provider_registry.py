@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 
-from reelforge import config, images, renderer
+from reelforge import config, images, registry, renderer
 from reelforge.config import PROVIDERS, ConfigError, load
 from reelforge.hyperframes import HyperFrames
 
@@ -261,6 +261,132 @@ class NewRendererTest(RegistryTest):
         printed, code = self.init({}, "--renderer", "plotter")
         self.assertEqual(code, 0, printed)
         self.assertEqual(self.written()["providers"]["renderer"], "plotter")
+
+
+class NewVoiceProviderTest(RegistryTest):
+    """A Speech or Transcription Provider added to the voice sections the engine declares for the
+    adapters of the voice skill: accepted by reelforge.toml loading, init and provider set."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(
+            mock.patch.dict(config.VOICE_SECTIONS, {"piper": {"model": "the voice model"}})
+        )
+        self.enterContext(mock.patch.dict(registry.TRANSCRIPTION_SECTIONS, {"whisper": {}}))
+
+    def test_reelforge_toml_accepts_them(self) -> None:
+        project = self.load('[providers]\nspeech = "piper"\ntranscription = "whisper"\n')
+        self.assertEqual(
+            (project.providers["speech"], project.providers["transcription"]),
+            ("piper", "whisper"),
+        )
+        self.assertEqual(
+            self.load_problem('[providers]\nspeech = "nope"\n'),
+            "providers.speech is «nope», but the engine knows only elevenlabs, "
+            "openai-compatible, piper",
+        )
+
+    def test_provider_set_accepts_them(self) -> None:
+        self.assertEqual(
+            self.set_provider("speech", "piper"),
+            (
+                f"{self.file}: providers.speech is now «piper»\nthe brand pack voice file, the "
+                "speech_voice key of [knowledge] in brand.toml, needs the section [piper] with "
+                "model (the voice model)\n",
+                0,
+            ),
+        )
+        self.assertEqual(
+            self.set_provider("transcription", "whisper"),
+            (f"{self.file}: providers.transcription is now «whisper»\n", 0),
+        )
+
+    def test_init_accepts_them(self) -> None:
+        printed, code = self.init({}, "--speech", "piper", "--transcription", "whisper")
+        self.assertEqual(code, 0, printed)
+        providers = self.written()["providers"]
+        self.assertEqual((providers["speech"], providers["transcription"]), ("piper", "whisper"))
+
+
+class SpeechAndTranscriptionOfBeforeTest(RegistryTest):
+    """The Speech and Transcription Providers reelforge.toml loading, init and provider set
+    accept and refuse, with the lines of before."""
+
+    def test_reelforge_toml(self) -> None:
+        project = self.load('[providers]\nspeech = "openai-compatible"\n')
+        self.assertEqual(project.providers["speech"], "openai-compatible")
+        project = self.load('[providers]\ntranscription = "openai-compatible"\n')
+        self.assertEqual(project.providers["transcription"], "openai-compatible")
+        cases = {
+            '[providers]\ntranscription = "elevenlabs"\n': "providers.transcription is "
+            "«elevenlabs», but the engine knows only openai-compatible",
+            '[providers]\nspeech = ["elevenlabs"]\n': "providers.speech is «['elevenlabs']», "
+            "but the engine knows only elevenlabs, openai-compatible",
+            '[providers]\nspeech = ""\n': "providers.speech is «», but the engine knows only "
+            "elevenlabs, openai-compatible",
+        }
+        for providers, problem in cases.items():
+            with self.subTest(providers=providers):
+                self.assertEqual(self.load_problem(providers), problem)
+
+    def test_provider_set(self) -> None:
+        self.assertEqual(
+            self.set_provider("speech", "openai-compatible"),
+            (
+                f"{self.file}: providers.speech is now «openai-compatible»\n"
+                "the brand pack voice file, the speech_voice key of [knowledge] in brand.toml, "
+                "needs the section [openai-compatible] with url (the address of the server, "
+                "without /v1), voice (the name of the voice on the server) and model (the Speech "
+                "Model of the server)\n",
+                0,
+            ),
+        )
+        self.assertEqual(
+            self.set_provider("transcription", "openai-compatible"),
+            (f"{self.file}: providers.transcription is now «openai-compatible»\n", 0),
+        )
+        cases = {
+            ("speech", "codex"): "providers.speech is «codex», but the engine knows only "
+            "elevenlabs, openai-compatible",
+            ("transcription", "elevenlabs"): "providers.transcription is «elevenlabs», but the "
+            "engine knows only openai-compatible",
+        }
+        for (kind, name), problem in cases.items():
+            with self.subTest(kind=kind, name=name):
+                self.assertEqual(self.set_provider(kind, name), ("", f"{self.file}: {problem}"))
+                self.assertEqual(self.file.read_text(), PROJECT)
+
+    def test_init(self) -> None:
+        printed, code = self.init(
+            {"providers": {"speech": "openai-compatible"}}, "--transcription", "openai-compatible"
+        )
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(
+            self.written()["providers"],
+            {
+                "speech": "openai-compatible",
+                "transcription": "openai-compatible",
+                "images": "codex",
+                "renderer": "hyperframes",
+            },
+        )
+        cases = {
+            "unknown speech provider": (
+                ({}, "--speech", "codex"),
+                "providers.speech is «codex», but the engine knows only elevenlabs, "
+                "openai-compatible",
+            ),
+            "unknown transcription provider": (
+                ({"providers": {"transcription": "elevenlabs"}},),
+                "providers.transcription is «elevenlabs», but the engine knows only "
+                "openai-compatible",
+            ),
+        }
+        for case, ((answers, *flags), problem) in cases.items():
+            with self.subTest(case=case):
+                self.file.unlink(missing_ok=True)
+                self.assertEqual(self.init(answers, *flags), ("", f"reelforge init: {problem}"))
+                self.assertFalse(self.file.exists())
 
 
 class MessagesOfBeforeTest(RegistryTest):
