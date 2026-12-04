@@ -20,8 +20,9 @@ from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
 
-from reelforge import brand, cli, compose, pose_track, render
+from reelforge import brand, cli, compose, pose_track, render, renderer
 
+from .test_renderer import FakeRenderer
 from .test_voiceover import EXPLAINER, write_wav
 
 VISEMES = ("closed", "small", "open", "wide", "round", "fv")
@@ -168,6 +169,25 @@ class PoseTrackTest(unittest.TestCase):
         self.assertIn('<div class="pose" data-pose="spiega">', source)
         # The script of the switch, with its pop.
         self.assertIn("querySelectorAll('.presenter[data-poses]')", source)
+
+    def test_fill_hands_the_renderer_a_reel_plan_with_the_talking_scenes(self) -> None:
+        # The fake Renderer gets the reel plan: the Presenter track rides on the Voiceover.
+        self.talking()
+        self.speak()
+        write_track(self.voices / TRACK, [[3.5, "indica"], [6.1, "pensa"]])
+        FakeRenderer.calls = []
+        with (
+            mock.patch.dict(renderer.ADAPTERS, {"hyperframes": FakeRenderer}),
+            mock.patch.object(render, "music", lambda *a: None),
+            redirect_stdout(io.StringIO()),
+        ):
+            render.prepare("faro", self.content, self.out, formats=("reel",))
+        ((format, _, plan),) = FakeRenderer.calls
+        self.assertEqual(format, "reel")
+        talking = [scene.presenter is not None for scene in plan.scenes]
+        self.assertEqual(talking, [False, True, True, False])
+        changes = [[at, pose.pose] for at, pose in plan.scenes[1].presenter.poses]
+        self.assertEqual(changes, [[3.5, "indica"], [6.1, "pensa"]])
 
     @unittest.skipUnless(HAS_NUMPY, "the presenter track step needs numpy (the outfit extra)")
     def test_with_word_timings_the_pose_changes_land_on_word_starts_2_to_4_seconds_apart(
