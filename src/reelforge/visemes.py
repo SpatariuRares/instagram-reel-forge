@@ -1,6 +1,6 @@
 """The presenter track step: after the final audio, voice.wav analysed once into the presenter
 track, which `render` reads (presenter_track.attached) to lip sync the talking poses. Like
-outfit.py it needs numpy (the `outfit` extra), which the rest of the engine does not use: render
+outfit.py it needs numpy (the `outfit` extra), which the rest of the Engine does not use: render
 only reads the track. `reelforge presenter-track <name>` writes, in the voices folder of the
 post, next to voice.wav:
 

@@ -1,5 +1,5 @@
 """One registry per kind of Provider, the kinds of `[providers]` of reelforge.toml: the adapters
-the engine knows for that kind, by name, in order (the first is the default). Each adapter
+the Engine knows for that kind, by name, in order (the first is the default). Each adapter
 declares its name and `schema`, the dataclass of its settings section [<kind>.<name>], None if it
 has none. reelforge.toml loading, `reelforge init` and `reelforge provider set` accept the names
 and require the settings through here (config.py), so an adapter added to a registry is accepted
@@ -7,7 +7,7 @@ by all three.
 
 The Image Providers are images.ADAPTERS and the Renderers renderer.ADAPTERS, read when first
 asked for: those modules import the configuration, which must load without them. The Speech and
-Transcription Providers live in the voice skill, which the engine does not import: their
+Transcription Providers live in the voice skill, which the Engine does not import: their
 registries read the sections declared here for its adapters (VOICE_SECTIONS,
 TRANSCRIPTION_SECTIONS), which tests pin to the adapters of the skill."""
 
@@ -26,7 +26,7 @@ class Registry:
 
     @property
     def names(self) -> tuple[str, ...]:
-        """The names the engine knows for this kind, the default first."""
+        """The names the Engine knows for this kind, the default first."""
         return tuple(self.adapters())
 
     def schema(self, name: str) -> type | None:
@@ -34,7 +34,7 @@ class Registry:
         return getattr(self.adapters().get(name), "schema", None)
 
     def setting_problems(self, name: str, section: dict) -> tuple[list[Field], list[Field]]:
-        """What the engine refuses in `section`, the settings given for the Provider `name`
+        """What the Engine refuses in `section`, the settings given for the Provider `name`
         (setting_problems); nothing for a Provider without settings."""
         schema = self.schema(name)
         return ([], []) if schema is None else setting_problems(schema, section)
@@ -50,7 +50,7 @@ def required_settings(settings: type) -> list[Field]:
 
 
 def setting_problems(settings: type, section: dict) -> tuple[list[Field], list[Field]]:
-    """What the engine refuses in `section`, the values of the settings of the dataclass
+    """What the Engine refuses in `section`, the values of the settings of the dataclass
     `settings`, in its order: the required settings absent, and the settings present whose value
     is not a non-empty string. The same check for reelforge.toml, `reelforge init` and
     `reelforge provider set`."""
@@ -64,12 +64,12 @@ def setting_problems(settings: type, section: dict) -> tuple[list[Field], list[F
 
 
 def filled(value: object) -> bool:
-    """A setting the engine accepts: a non-empty string."""
+    """A setting the Engine accepts: a non-empty string."""
     return isinstance(value, str) and bool(value.strip())
 
 
 def _adapters_of(module: str) -> Callable[[], Mapping[str, object]]:
-    """The ADAPTERS of the engine module `module`, imported when first asked for."""
+    """The ADAPTERS of the Engine module `module`, imported when first asked for."""
     return lambda: import_module(f"{__package__}.{module}").ADAPTERS
 
 
@@ -91,7 +91,7 @@ TRANSCRIPTION_SECTIONS: dict[str, dict[str, str]] = {"openai-compatible": {}}
 
 
 def _declared(sections: Mapping[str, object]) -> Callable[[], Mapping[str, object]]:
-    """The Providers whose adapters live outside the engine, by the sections declared for them,
+    """The Providers whose adapters live outside the Engine, by the sections declared for them,
     read each time: no settings in reelforge.toml."""
     return lambda: dict.fromkeys(sections)
 
@@ -105,7 +105,7 @@ REGISTRIES = {
 
 
 class Names(Mapping[str, tuple[str, ...]]):
-    """The names the engine knows, by kind, read from the registries each time."""
+    """The names the Engine knows, by kind, read from the registries each time."""
 
     def __getitem__(self, kind: str) -> tuple[str, ...]:
         return REGISTRIES[kind].names

@@ -202,7 +202,7 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                                 command, post, f"--content={self.root / 'content'}", f"--out={out}"
                             )
                             self.assertEqual(code, 0, code)
-                            # The reel plan finds its music when filled and again when
+                            # The reel Scene Plan finds its music when filled and again when
                             # rendered, for the audio check (render.render_reel).
                             calls = 2 if command == "render" else 1
                             self.assertEqual(music.call_count, calls * ("reel" in expected))
@@ -277,7 +277,7 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                     self.assertEqual(code, 0, code)
                     expected_lines = [str(example / format)] if format else []
                     self.assertEqual(printed.splitlines(), [*expected_lines, str(example)])
-                    # Filled and rendered: the reel plan finds its music both times.
+                    # Filled and rendered: the reel Scene Plan finds its music both times.
                     self.assertEqual(music.call_count, 2 * (format == "reel"))
 
                 expected_folders = {"voices"} if format != "reel" else set()
@@ -364,7 +364,7 @@ class FullRenderHandoffTest(HandoffProjectTest):
 
 
 class RecordingRenderer(FakeRenderer):
-    """The fake Renderer remembering the reel plans the Engine handed it."""
+    """The fake Renderer remembering the reel Scene Plans the Engine handed it."""
 
     reels: list[compose.ReelPlan] = []
 
@@ -373,7 +373,8 @@ class RecordingRenderer(FakeRenderer):
 
 
 class ReelPlanCoverTimingTest(HandoffProjectTest):
-    """Handoff takes the cover timing from the first scene of the reel plan the Renderer got."""
+    """Handoff takes the cover timing from the first scene of the reel Scene Plan the Renderer
+    got."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -433,10 +434,10 @@ class HandedReelPlanTest(HandoffProjectTest):
 
 
 class PreparedReelMusicTest(ReelPlanCoverTimingTest):
-    """The music of the reel plan the Renderer gets: lower under a Voiceover."""
+    """The music of the reel Scene Plan the Renderer gets: lower under a Voiceover."""
 
     def prepare(self, source: str | None = "assets/music.mp3") -> compose.ReelPlan:
-        """`fill` of the reel of post-01 with the music `source`; the reel plan the Renderer
+        """`fill` of the reel of post-01 with the music `source`; the reel Scene Plan the Renderer
         got."""
         with (
             mock.patch.object(render, "music", lambda *a: source),

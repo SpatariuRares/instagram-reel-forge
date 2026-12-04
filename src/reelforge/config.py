@@ -101,7 +101,7 @@ STATES = {
     "approved": "the approved posts folder",
     "published": "the published posts folder",
 }
-# The Providers by kind of work: the names the engine knows, the default first, those of the
+# The Providers by kind of work: the names the Engine knows, the default first, those of the
 # adapters of its registry (registry.py).
 PROVIDERS = Names()
 # How each kind of work is named to a person: the Provider of the kind, as GLOSSARY.md calls it.

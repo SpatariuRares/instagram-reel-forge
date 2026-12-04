@@ -1,5 +1,5 @@
 """`reelforge provider`: the Provider of each kind of work of the project, from reelforge.toml,
-and the ones the engine knows (config.PROVIDERS, the names of the registries of registry.py).
+and the ones the Engine knows (config.PROVIDERS, the names of the registries of registry.py).
 
 `reelforge provider set <kind> <name>` changes the Provider of a kind in [providers]: it changes
 the line of that kind or adds it (and adds the [providers] table when the file has none), and

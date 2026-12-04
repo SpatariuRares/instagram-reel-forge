@@ -123,8 +123,8 @@ class PinnedVersionTest(unittest.TestCase):
 
 
 class ReelSoundsTest(unittest.TestCase):
-    """The reel plan points to the sources of its sounds; the reel project keeps them in assets/,
-    as its page has always named them."""
+    """The reel Scene Plan points to the sources of its sounds; the reel project keeps them in
+    assets/, as its page has always named them."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

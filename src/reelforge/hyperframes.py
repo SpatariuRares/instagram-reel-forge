@@ -235,7 +235,7 @@ def base(project: Path) -> None:
 
 
 def _effects(project: Path, source: Path | None) -> None:
-    """Retire only unchanged engine copies; project clips and replacements are not ours."""
+    """Retire only unchanged Engine copies; project clips and replacements are not ours."""
     effects = project / EFFECTS
     manifest = project / "assets/.reelforge-sfx.json"
     if any(path.is_symlink() for path in (effects.parent, effects, manifest)):
@@ -425,8 +425,8 @@ def write_image(project: Path, post: dict, plan: ImagePlan) -> None:
 
 
 def staged_sounds(project: Path, plan: ReelPlan) -> ReelPlan:
-    """The reel plan with its sounds in the project's assets/: the music in MUSIC_ASSET and the
-    Voiceover in VOICE_ASSET, copied from their sources, and without them not even the copy of a
+    """The reel Scene Plan with its sounds in the project's assets/: the music in MUSIC_ASSET and
+    the Voiceover in VOICE_ASSET, copied from their sources, and without them not even the copy of a
     previous fill, which would make the render take the reel as scored or voiced; the effects in
     EFFECTS, where base copied the brand pack's effects folder. A relative source, the
     literal `src` of a block, is already a path in the project and stays as it is."""

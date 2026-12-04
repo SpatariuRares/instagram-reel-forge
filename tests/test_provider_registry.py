@@ -264,7 +264,7 @@ class NewRendererTest(RegistryTest):
 
 
 class NewVoiceProviderTest(RegistryTest):
-    """A Speech or Transcription Provider added to the voice sections the engine declares for the
+    """A Speech or Transcription Provider added to the voice sections the Engine declares for the
     adapters of the voice skill: accepted by reelforge.toml loading, init and provider set."""
 
     def setUp(self) -> None:

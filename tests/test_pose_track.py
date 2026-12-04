@@ -171,7 +171,7 @@ class PoseTrackTest(unittest.TestCase):
         self.assertIn("querySelectorAll('.presenter[data-poses]')", source)
 
     def test_fill_hands_the_renderer_a_reel_plan_with_the_talking_scenes(self) -> None:
-        # The fake Renderer gets the reel plan: the Presenter track rides on the Voiceover.
+        # The fake Renderer gets the reel Scene Plan: the Presenter track rides on the Voiceover.
         self.talking()
         self.speak()
         write_track(self.voices / TRACK, [[3.5, "indica"], [6.1, "pensa"]])
