@@ -27,7 +27,6 @@ from .content import composed
 from .media_probe import MediaProbe
 from .models import Model, all_models
 from .paths import PREVIEW
-from .reel_checks import ReelFacts
 
 # The formats of a post, one project each.
 CAROUSEL, REEL, IMAGE = plans.CAROUSEL, plans.REEL, plans.IMAGE
@@ -60,18 +59,20 @@ def prepare(
     out: Path | None = None,
     *,
     formats: Collection[str] | None = None,
+    music: Callable[[float], str | None] | None = None,
 ) -> None:
     """Prepare the selected formats in out/<cf>/<format>/, defaulting to page.formats.
     A trial post reads and writes everything in examples/<name>/. Without folders, use the
     project's (reelforge.toml). The Renderer writes each project from its Scene Plan, after
-    the assets of the post are in it."""
+    the assets of the post are in it. `music` finds the source of the music of the reel for its
+    length (plans.of); without it, the brand pack's (scored)."""
     content, out = _folders(content, out)
     if formats is None:
         formats = config.project().formats
     post = composed(cf, content)
 
     # Before anything is written: a voiceover or a pose that does not fit stops here.
-    planned = plans.of(cf, post, content, formats, music=scored(cf))
+    planned = plans.of(cf, post, content, formats, music=music or scored(cf))
     project_renderer = renderer.current()
     for format, plan in (
         (CAROUSEL, planned.carousel),
@@ -158,7 +159,7 @@ def render(
     if CAPTION in parts:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "caption.txt").write_text(post["caption"] + "\n")
-    handoff.write(cf, post, content, folder, formats=parts)
+    handoff.write(cf, post, content, folder, formats=parts, reel=planned.reel)
 
 
 def check(project: Path, label: str) -> None:
@@ -181,8 +182,8 @@ def render_reel(
     default."""
     made = renderer.current()
     made.video(project, target)
-    facts = reel_checks.facts(plan) if plan else ReelFacts(*made.audio(project))
-    found = reel_checks.problems(target, facts, probe or media_probe.FFMPEG)
+    audio = reel_checks.facts(plan) if plan else made.audio(project)
+    found = reel_checks.problems(target, audio, probe or media_probe.FFMPEG)
     if found:
         sys.exit(f"{label}: " + "\n".join(found))
 

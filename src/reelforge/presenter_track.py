@@ -246,10 +246,13 @@ def scene_blinks(
     patches = {name: patch for name, patch in found.items() if patch is not None}
     duration = track.blink_duration
     times = tuple(
-        t
-        for t in track.blinks
-        if all(
-            abs(t - at) > blinks.AWAY and abs(t + duration - at) > blinks.AWAY for at, _ in changes
-        )
+        t for t in track.blinks if not any(on_change(t, duration, at) for at, _ in changes)
     )
     return blinks.in_scene(patches, duration, times, start, seconds, poses)
+
+
+def on_change(at: float, duration: float, change: float) -> bool:
+    """Whether a blink from `at` lasting `duration` falls on the moment `change` where the
+    presenter changes (a scene start or a pose change): it starts or ends within blinks.AWAY of
+    it. The one rule the track step (blinks.track) and each scene (scene_blinks) follow."""
+    return abs(at - change) <= blinks.AWAY or abs(at + duration - change) <= blinks.AWAY

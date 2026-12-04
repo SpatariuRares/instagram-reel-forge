@@ -71,7 +71,7 @@ class FakeRenderer:
 
 
 def sounds_of(plan: compose.ReelPlan) -> list:
-    """Every sound of the reel plan: the music, the Voiceover, the cuts and the scenes."""
+    """Every sound of the reel Scene Plan: the music, the Voiceover, the cuts and the scenes."""
     return [
         *filter(None, (plan.music, plan.voiceover)),
         *filter(None, (cut.whoosh for cut in plan.cuts)),
@@ -196,7 +196,7 @@ class StagedSourcesTest(unittest.TestCase):
 
 
 class SoundSourcesTest(unittest.TestCase):
-    """The reel plan carries where its sounds, music and Voiceover come from, not where a
+    """The reel Scene Plan carries where its sounds, music and Voiceover come from, not where a
     Renderer keeps them."""
 
     def setUp(self) -> None:

@@ -1,5 +1,5 @@
 """`reelforge provider`: the Provider of each kind of work of the project, from reelforge.toml,
-and the ones the engine knows (config.PROVIDERS, the names of the registries of registry.py).
+and the ones the Engine knows (config.PROVIDERS, the names of the registries of registry.py).
 
 `reelforge provider set <kind> <name>` changes the Provider of a kind in [providers]: it changes
 the line of that kind or adds it (and adds the [providers] table when the file has none), and
@@ -25,7 +25,6 @@ from .config import (
     parsed_tables,
     provider_problem,
     required_settings,
-    setting_problems,
     voice_file_section,
 )
 from .registry import REGISTRIES
@@ -116,7 +115,9 @@ def missing_settings(data: dict, kind: str, name: str) -> str | None:
         return None
     table = data.get(kind)
     section = table.get(name) if isinstance(table, dict) else None
-    absent, wrong = setting_problems(settings, section if isinstance(section, dict) else {})
+    absent, wrong = REGISTRIES[kind].setting_problems(
+        name, section if isinstance(section, dict) else {}
+    )
     lacking = [key for key in required_settings(settings) if key in absent or key in wrong]
     if not lacking:
         return None

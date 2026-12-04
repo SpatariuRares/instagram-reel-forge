@@ -54,12 +54,16 @@ class Blink:
 
 def track(seed: str, seconds: float, starts: tuple[float, ...]) -> dict:
     """The blinks of the presenter track of a Voiceover of `seconds` whose scenes start or whose
-    presenter changes pose at `starts`, drawn from `seed` (the post)."""
+    presenter changes pose at `starts`, drawn from `seed` (the post). A blink that falls on one of
+    them (presenter_track.on_change) moves to just after it."""
+    # presenter_track imports this module for Blink: imported here, when the track is drawn.
+    from .presenter_track import on_change
+
     draw = random.Random(seed)
     times = []
     at = round(draw.uniform(*FIRST), 2)
     while at < seconds - LAST:
-        near = [s for s in starts if abs(at - s) <= AWAY or abs(at + DURATION - s) <= AWAY]
+        near = [s for s in starts if on_change(at, DURATION, s)]
         if near:  # moved just after the start of the scene, not dropped
             at = round(max(near) + AWAY + 0.01, 2)
             continue
@@ -76,7 +80,7 @@ def eyelids(presenter: Presenter, outfit: str, pose: str) -> Patch | None:
         box = json.loads(file.read_text()).get("eyelids")
         if box is None:
             return None
-        return patch(box)
+        return patch(box, presenter.folder / outfit)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"{file}: not an eyelid fit ({error}): cut it again with `reelforge eyelids`")
 

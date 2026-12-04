@@ -1,4 +1,4 @@
-"""The rules the engine checks before composing that are not about one model: those of each
+"""The rules the Engine checks before composing that are not about one model: those of each
 slide come from its block (reelforge/blocks/), those of a model from its module (models/, such as
 the explainer's slides and reel length, or the meme's image) or from the brand pack; here the
 neighbouring backgrounds, the caption, the slide limit and the reel cover. Each one stops with

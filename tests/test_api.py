@@ -4,11 +4,12 @@ replacement."""
 
 import unittest
 import warnings
+from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 
-from reelforge import api, hyperframes, renderer
+from reelforge import api, blocks, brand, hyperframes, presenter, renderer
 
 
 class Checked(hyperframes.HyperFrames):
@@ -87,3 +88,26 @@ class RendererNamesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OldBrandPackNamesTest(unittest.TestCase):
+    """The names brand pack blocks used before the Renderer took over the fonts and the image of
+    the presenter: they still resolve for one minor version, with a DeprecationWarning."""
+
+    def test_the_font_faces_still_resolve_with_a_warning(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        pack = brand.load(root / "tests/fixture/brand", root)
+        self.assertTrue(pack.fonts)
+        with self.assertWarns(DeprecationWarning) as warned:
+            faces = pack.font_faces
+        self.assertEqual(faces, hyperframes.font_faces(pack))
+        self.assertIn("removed in 0.4.0", str(warned.warning))
+        with self.assertWarns(DeprecationWarning):
+            face = pack.fonts[0].face
+        self.assertEqual(face, hyperframes.font_faces(replace(pack, fonts=pack.fonts[:1])))
+
+    def test_the_image_of_the_presenter_still_resolves_with_a_warning(self) -> None:
+        with self.assertWarns(DeprecationWarning) as warned:
+            image = presenter.IMAGE
+        self.assertIs(image, blocks.PRESENTER_IMAGE)
+        self.assertIn("reelforge.blocks.PRESENTER_IMAGE", str(warned.warning))

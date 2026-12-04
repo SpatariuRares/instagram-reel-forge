@@ -123,8 +123,8 @@ class PinnedVersionTest(unittest.TestCase):
 
 
 class ReelSoundsTest(unittest.TestCase):
-    """The reel plan points to the sources of its sounds; the reel project keeps them in assets/,
-    as its page has always named them."""
+    """The reel Scene Plan points to the sources of its sounds; the reel project keeps them in
+    assets/, as its page has always named them."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -187,3 +187,21 @@ class ReelSoundsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AudioFactsTest(unittest.TestCase):
+    """The audio facts of a reel made without a Scene Plan, from what its project holds."""
+
+    def test_the_adapter_returns_the_facts_of_the_reel(self) -> None:
+        from reelforge.reel_checks import ReelFacts
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            self.assertEqual(hyperframes.HyperFrames().audio(project), ReelFacts(None, False))
+            (project / "assets").mkdir()
+            (project / hyperframes.MUSIC_ASSET).write_bytes(b"mp3")
+            (project / hyperframes.VOICE_ASSET).write_bytes(b"wav")
+            self.assertEqual(
+                hyperframes.HyperFrames().audio(project),
+                ReelFacts(project / hyperframes.MUSIC_ASSET, True),
+            )

@@ -22,12 +22,13 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS, PRESENTER_IMAGE, Block, Fill, Sound
 
-from . import brand
+from . import brand, media_probe
 from .brand import Presenter
 from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan, Sources, TalkingScene
 from .language import localized
 from .paths import ASSETS, FORMATS
 from .presenter import SHEETS, Patch, Talking, pose
+from .reel_checks import ReelFacts
 
 # The HyperFrames files of a format, copied into the project; the writer makes the page.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
@@ -110,7 +111,7 @@ class HyperFrames:
     def reel(self, project: Path, post: dict, plan: ReelPlan) -> None:
         staged_sources(project, post, plan.sources)
         copy_project_files(project, "reel")
-        write_reel(project, post, staged_sounds(project, plan))
+        write_reel(project, post, staged_patches(project, staged_sounds(project, plan)))
 
     def check(self, project: Path, label: str) -> None:
         """The HyperFrames check, and the cut texts it reports only as warnings."""
@@ -146,9 +147,9 @@ class HyperFrames:
             sys.exit(f"{project}: expected one image snapshot, found {len(images)}")
         return images[0]
 
-    def audio(self, project: Path) -> tuple[Path | None, bool]:
+    def audio(self, project: Path) -> ReelFacts:
         music = project / MUSIC_ASSET
-        return (music if music.is_file() else None, (project / VOICE_ASSET).is_file())
+        return ReelFacts(music if music.is_file() else None, (project / VOICE_ASSET).is_file())
 
     def block_problem(self, block: Block) -> str | None:
         """An <audio> in a template of the block, the layout before the sounds were data of
@@ -180,10 +181,7 @@ def capture_stills(project: Path, output: Path, times: str) -> list[Path]:
     images = []
     for png in sorted(output.glob("frame-*.png")):
         image = png.with_suffix(".jpg")
-        subprocess.run(
-            ["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)],
-            check=True,
-        )
+        media_probe.jpeg(png, image)
         images.append(image)
     return images
 
@@ -237,7 +235,7 @@ def base(project: Path) -> None:
 
 
 def _effects(project: Path, source: Path | None) -> None:
-    """Retire only unchanged engine copies; project clips and replacements are not ours."""
+    """Retire only unchanged Engine copies; project clips and replacements are not ours."""
     effects = project / EFFECTS
     manifest = project / "assets/.reelforge-sfx.json"
     if any(path.is_symlink() for path in (effects.parent, effects, manifest)):
@@ -427,8 +425,8 @@ def write_image(project: Path, post: dict, plan: ImagePlan) -> None:
 
 
 def staged_sounds(project: Path, plan: ReelPlan) -> ReelPlan:
-    """The reel plan with its sounds in the project's assets/: the music in MUSIC_ASSET and the
-    Voiceover in VOICE_ASSET, copied from their sources, and without them not even the copy of a
+    """The reel Scene Plan with its sounds in the project's assets/: the music in MUSIC_ASSET and
+    the Voiceover in VOICE_ASSET, copied from their sources, and without them not even the copy of a
     previous fill, which would make the render take the reel as scored or voiced; the effects in
     EFFECTS, where base copied the brand pack's effects folder. A relative source, the
     literal `src` of a block, is already a path in the project and stays as it is."""
@@ -443,6 +441,41 @@ def staged_sounds(project: Path, plan: ReelPlan) -> ReelPlan:
     music = _copied(project, plan.music, MUSIC_ASSET)
     voiceover = _copied(project, plan.voiceover, VOICE_ASSET)
     return replace(plan, scenes=scenes, cuts=cuts, music=music, voiceover=voiceover)
+
+
+def staged_patches(project: Path, plan: ReelPlan) -> ReelPlan:
+    """The reel Scene Plan with the mouth and eyelid patches of its talking presenter in PRESENTER
+    of the project, each at its path inside the outfit folder staged_sources copied there; a
+    source elsewhere is copied there by its name. Their sources become paths inside PRESENTER,
+    where the page finds them."""
+    wardrobe = plan.sources.presenter if plan.sources else None
+    folder = wardrobe.folder.absolute() if wardrobe else None
+
+    def staged(patch: Patch) -> Patch:
+        source = Path(patch.src)
+        if not source.is_absolute():
+            return patch
+        if folder is not None and source.is_relative_to(folder):
+            return replace(patch, src=source.relative_to(folder).as_posix())
+        target = project / PRESENTER / source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, target)
+        return replace(patch, src=source.name)
+
+    def mouths(pose: Talking) -> Talking:
+        return replace(pose, mouths=tuple((viseme, staged(p)) for viseme, p in pose.mouths))
+
+    def presenter(scene: TalkingScene | None) -> TalkingScene | None:
+        if scene is None:
+            return None
+        blink = scene.blink and replace(
+            scene.blink, eyelids=tuple((name, staged(p)) for name, p in scene.blink.eyelids)
+        )
+        poses = tuple((at, mouths(pose)) for at, pose in scene.poses)
+        return replace(scene, pose=mouths(scene.pose), poses=poses, blink=blink)
+
+    scenes = tuple(replace(scene, presenter=presenter(scene.presenter)) for scene in plan.scenes)
+    return replace(plan, scenes=scenes)
 
 
 def _copied(project: Path, sound: Sound | None, asset: str) -> Sound | None:

@@ -5,14 +5,14 @@ its own reading time, like any point.
 
 Its rules live here: its fields in copy.json (FIELDS, ITEM_FIELDS), how many news items it has
 (ITEMS, next to the checks that enforce it) and how it composes (compose), with the rules of the
-explainer's slides (explainer.with_slides)."""
+explainer's slides (model.with_slides)."""
 
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import explainer
-from .model import Model, explained
+from .model import Model, explained, require, with_slides
 
 FORMAT = "news-recap"
 # How many news items a recap has, at least and at most: a week's best.
@@ -46,7 +46,7 @@ def recapped(post: dict) -> list[dict]:
 def compose(cf: str, saved: Path, copy: dict) -> dict:
     """A news recap, from its folder `saved`: ITEMS news items, each with its ITEM_FIELDS, whose
     slides follow the rules of the explainer's."""
-    explainer.require(cf, copy, FIELDS)
+    require(cf, copy, FIELDS)
     low, high = ITEMS
     news = copy["news"]
     if not isinstance(news, list):
@@ -57,7 +57,7 @@ def compose(cf: str, saved: Path, copy: dict) -> dict:
         )
     if found := problems(news):
         sys.exit("\n".join(f"copy.json of {cf}: {problem}" for problem in found))
-    return explainer.with_slides(saved, copy, [news_slide(item) for item in news], None)
+    return with_slides(MODEL, saved, copy, [news_slide(item) for item in news], None)
 
 
 def problems(news: list) -> list[str]:

@@ -92,6 +92,12 @@ class ReelPlanTest(unittest.TestCase):
         music = plan(VOICEOVER).music
         self.assertEqual((music.at, music.seconds, music.volume), (0, 12.8, 0.3))
 
+    def test_scoring_a_plan_gives_it_the_music_it_would_have_been_built_with(self) -> None:
+        # plans.of builds the reel Scene Plan once, then finds its music for its length.
+        for voiceover in (None, VOICEOVER):
+            silent = compose.reel_plan(POST, models.model_of(POST).reel(POST), voiceover)
+            self.assertEqual(compose.scored(silent, "assets/my-music.mp3"), plan(voiceover))
+
     def test_the_model_says_whether_the_music_mixes_after_the_whooshes_of_the_cuts(self) -> None:
         # The explainer mixes its music after them; a model that says nothing, before them (the
         # card model of the test brand pack, the default of a post without `format`).

@@ -1,5 +1,6 @@
 """Outbound Handoff contract (`handoff.json`, `handoff_version: 1`) written by `render`."""
 
+import dataclasses
 import io
 import json
 import shutil
@@ -15,9 +16,12 @@ from reelforge import (
     brand_texts,
     compose,
     config,
+    content,
+    handoff,
     hyperframes,
     media_probe,
     models,
+    plans,
     reference,
     render,
     renderer,
@@ -198,7 +202,7 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                                 command, post, f"--content={self.root / 'content'}", f"--out={out}"
                             )
                             self.assertEqual(code, 0, code)
-                            # The reel plan finds its music when filled and again when
+                            # The reel Scene Plan finds its music when filled and again when
                             # rendered, for the audio check (render.render_reel).
                             calls = 2 if command == "render" else 1
                             self.assertEqual(music.call_count, calls * ("reel" in expected))
@@ -273,7 +277,7 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                     self.assertEqual(code, 0, code)
                     expected_lines = [str(example / format)] if format else []
                     self.assertEqual(printed.splitlines(), [*expected_lines, str(example)])
-                    # Filled and rendered: the reel plan finds its music both times.
+                    # Filled and rendered: the reel Scene Plan finds its music both times.
                     self.assertEqual(music.call_count, 2 * (format == "reel"))
 
                 expected_folders = {"voices"} if format != "reel" else set()
@@ -360,7 +364,7 @@ class FullRenderHandoffTest(HandoffProjectTest):
 
 
 class RecordingRenderer(FakeRenderer):
-    """The fake Renderer remembering the reel plans the Engine handed it."""
+    """The fake Renderer remembering the reel Scene Plans the Engine handed it."""
 
     reels: list[compose.ReelPlan] = []
 
@@ -369,7 +373,8 @@ class RecordingRenderer(FakeRenderer):
 
 
 class ReelPlanCoverTimingTest(HandoffProjectTest):
-    """Handoff takes the cover timing from the first scene of the reel plan the Renderer got."""
+    """Handoff takes the cover timing from the first scene of the reel Scene Plan the Renderer
+    got."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -407,17 +412,35 @@ class ReelPlanCoverTimingTest(HandoffProjectTest):
         self.assertEqual((reel["first_scene_seconds"], reel["cover_ms"]), (3.0, 2700))
 
 
+class HandedReelPlanTest(HandoffProjectTest):
+    """Handoff takes the cover timing from the reel Scene Plan `render` built and hands it."""
+
+    def test_handoff_reads_the_cover_timing_from_the_reel_scene_plan_it_is_handed(self) -> None:
+        folder = self.write_explainer("post-01")
+        post = content.composed("post-01", self.root / "content")
+        out_folder = self.root / "out/post-01"
+        out_folder.mkdir(parents=True)
+        (out_folder / "reel.mp4").write_bytes(b"mp4")
+        reel = plans.of("post-01", post, self.root / "content", [plans.REEL]).reel
+        first = dataclasses.replace(reel.scenes[0], seconds=7.5)
+        handed = dataclasses.replace(reel, scenes=(first, *reel.scenes[1:]))
+        # A Voiceover that would stop a rebuild: Handoff must not build the plan again.
+        (folder / "voices").mkdir()
+        (folder / "voices/voice.wav").write_bytes(b"no timings")
+        data = handoff.build("post-01", post, self.root / "content", out_folder, reel=handed)
+        self.assertEqual(
+            (data["reel"]["first_scene_seconds"], data["reel"]["cover_ms"]), (7.5, 7200)
+        )
+
+
 class PreparedReelMusicTest(ReelPlanCoverTimingTest):
-    """The music of the reel plan the Renderer gets: lower under a Voiceover."""
+    """The music of the reel Scene Plan the Renderer gets: lower under a Voiceover."""
 
     def prepare(self, source: str | None = "assets/music.mp3") -> compose.ReelPlan:
-        """`fill` of the reel of post-01 with the music `source`; the reel plan the Renderer
+        """`fill` of the reel of post-01 with the music `source`; the reel Scene Plan the Renderer
         got."""
-        with (
-            mock.patch.object(render, "music", lambda *a: source),
-            redirect_stdout(io.StringIO()),
-        ):
-            render.prepare("post-01", formats=("reel",))
+        with redirect_stdout(io.StringIO()):
+            render.prepare("post-01", formats=("reel",), music=lambda seconds: source)
         (plan,) = RecordingRenderer.reels
         return plan
 
