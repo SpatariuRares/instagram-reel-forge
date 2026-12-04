@@ -59,18 +59,20 @@ def prepare(
     out: Path | None = None,
     *,
     formats: Collection[str] | None = None,
+    music: Callable[[float], str | None] | None = None,
 ) -> None:
     """Prepare the selected formats in out/<cf>/<format>/, defaulting to page.formats.
     A trial post reads and writes everything in examples/<name>/. Without folders, use the
     project's (reelforge.toml). The Renderer writes each project from its Scene Plan, after
-    the assets of the post are in it."""
+    the assets of the post are in it. `music` finds the source of the music of the reel for its
+    length (plans.of); without it, the brand pack's (scored)."""
     content, out = _folders(content, out)
     if formats is None:
         formats = config.project().formats
     post = composed(cf, content)
 
     # Before anything is written: a voiceover or a pose that does not fit stops here.
-    planned = plans.of(cf, post, content, formats, music=scored(cf))
+    planned = plans.of(cf, post, content, formats, music=music or scored(cf))
     project_renderer = renderer.current()
     for format, plan in (
         (CAROUSEL, planned.carousel),

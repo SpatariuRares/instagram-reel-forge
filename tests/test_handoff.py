@@ -439,11 +439,8 @@ class PreparedReelMusicTest(ReelPlanCoverTimingTest):
     def prepare(self, source: str | None = "assets/music.mp3") -> compose.ReelPlan:
         """`fill` of the reel of post-01 with the music `source`; the reel Scene Plan the Renderer
         got."""
-        with (
-            mock.patch.object(render, "music", lambda *a: source),
-            redirect_stdout(io.StringIO()),
-        ):
-            render.prepare("post-01", formats=("reel",))
+        with redirect_stdout(io.StringIO()):
+            render.prepare("post-01", formats=("reel",), music=lambda seconds: source)
         (plan,) = RecordingRenderer.reels
         return plan
 
