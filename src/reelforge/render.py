@@ -1,12 +1,12 @@
 """From copy.json to one project per format in out/<cf>/ (fill), then the reel as MP4, the
 carousel slides and standalone image as JPEG, and the caption (render). The Engine hands Scene
 Plans to the Renderer, which writes the projects, checks them, renders the video and captures
-the stills. Level and motion checks on the MP4 stay here. Sync previews the models from examples.
+the stills. The level and motion checks on the MP4 are reel_checks.py, which reads it through
+the media probe. Sync previews the models from examples.
 """
 
 import math
 import shutil
-import subprocess
 import sys
 from collections.abc import Collection
 from dataclasses import replace
@@ -14,12 +14,14 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, ILLUSTRATIONS
 
-from . import brand, compose, config, handoff, loudness, motion, paths, renderer, voiceover
+from . import brand, compose, config, handoff, media_probe, paths, reel_checks, renderer, voiceover
 from .assets import music, sync
 from .content import composed
+from .media_probe import MediaProbe
 from .models import Model, all_models, model_of
 from .paths import PREVIEW
 from .presenter import dress, outfit_of, pose
+from .reel_checks import ReelFacts
 
 # The formats of a post, one project each.
 CAROUSEL, REEL, IMAGE = "carousel", "reel", "image"
@@ -159,9 +161,11 @@ def render(
     content: Path | None = None,
     out: Path | None = None,
     parts: Collection[str] | None = None,
+    probe: MediaProbe | None = None,
 ) -> None:
     """Render the requested pieces, defaulting to page.formats plus the caption, and refresh
-    Handoff. Files from other pieces of the previous render stay."""
+    Handoff. Files from other pieces of the previous render stay. The probe reads the reel for
+    its checks, ffprobe and ffmpeg by default."""
     content, out = _folders(content, out)
     if parts is None:
         parts = (*config.project().formats, CAPTION)
@@ -170,7 +174,7 @@ def render(
     for format in (f for f in (CAROUSEL, REEL, IMAGE) if f in parts):
         check(folder / format, f"{cf}/{format}")
     if REEL in parts:
-        render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel")
+        render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel", probe)
     if CAROUSEL in parts:
         slides(folder, compose.carousel_plan(model_of(post).carousel(post)))
     if IMAGE in parts:
@@ -188,45 +192,16 @@ def check(project: Path, label: str) -> None:
     renderer.current().check(project, label)
 
 
-def render_reel(project: Path, target: Path, label: str) -> None:
+def render_reel(project: Path, target: Path, label: str, probe: MediaProbe | None = None) -> None:
     """The reel as MP4, made by the Renderer and brought to the social level; stops if it stays
-    off level or is slow. A silent reel (no music in the brand pack and no voiceover) keeps the
-    level of its project effects: only its peak is checked. Without an audio stream only the
-    motion check applies."""
+    off level or is slow (reel_checks.py). The probe reads the MP4, ffprobe and ffmpeg by
+    default."""
     renderer.current().video(project, target)
-    if not has_audio(target):
-        level = []
-    elif not voiceover.voiced(project) and loudness.silent(project / "assets/music.mp3"):
-        level = loudness.problems(loudness.measure(target), music=False)
-    else:
-        level = loudness.problems(loudness.normalize(target))
-    if level:
-        sys.exit(f"{label}: audio off level (reelforge/loudness.py)\n" + "\n".join(level))
-    slow = motion.problems(motion.motion(target))
-    if slow:
-        sys.exit(f"{label}: too slow (reelforge/motion.py)\n" + "\n".join(slow))
-
-
-def has_audio(target: Path) -> bool:
-    """A video without an audio stream needs no audio-level check; motion still applies."""
-    done = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "a",
-            "-show_entries",
-            "stream=index",
-            "-of",
-            "csv=p=0",
-            target,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return bool(done.stdout.strip())
+    music = project / "assets/music.mp3"
+    facts = ReelFacts(music if music.is_file() else None, voiceover.voiced(project))
+    found = reel_checks.problems(target, facts, probe or media_probe.FFMPEG)
+    if found:
+        sys.exit(f"{label}: " + "\n".join(found))
 
 
 def slides(folder: Path, plan: compose.CarouselPlan) -> None:

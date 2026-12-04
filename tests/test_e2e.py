@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from reelforge import loudness
+from reelforge import loudness, media_probe
 
 from . import test_audio
 
@@ -129,7 +129,7 @@ class ProjectAudioRenderTest(FirstPostRenderTest):
         test_audio.OptionalAudioTest.supply_effects(cls)
 
     def test_project_effects_keep_their_peak_under_the_limit(self) -> None:
-        measured = loudness.measure(self.out / "reel.mp4")
+        measured = media_probe.FFMPEG.loudness(self.out / "reel.mp4")
         self.assertLessEqual(measured.peak, loudness.PEAK_MAX)
 
 
