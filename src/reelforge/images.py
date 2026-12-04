@@ -141,11 +141,13 @@ def generate(
 
 
 class Adapter(ABC):
-    """An Image Provider: its name, the one of `providers.images`, and how it draws one image. A
-    provider with settings (config.IMAGE_SETTINGS) is made with them and the project root, where
-    the .env files of its key are; one without, with nothing."""
+    """An Image Provider: its name, the one of `providers.images`, its `schema`, the dataclass of
+    its settings in [images.<name>] (None without), and how it draws one image. A provider with
+    settings is made with them and the project root, where the .env files of its key are; one
+    without, with nothing."""
 
     name: ClassVar[str]
+    schema: ClassVar[type | None] = None
 
     @abstractmethod
     def draw(self, prompt: str, references: Sequence[Path], name: str) -> bytes:
@@ -328,6 +330,7 @@ class OpenAICompatible(Adapter):
     and its key from the .env files of the project `root`."""
 
     name: ClassVar[str] = "openai-compatible"
+    schema: ClassVar[type | None] = config.ImageSettings
     edits: ClassVar[str] = "/v1/images/edits"  # the path of the edits API
     generations: ClassVar[str] = "/v1/images/generations"  # the path of the generations API
     settings: config.ImageSettings
@@ -378,7 +381,8 @@ class OpenAICompatible(Adapter):
         return _answer(urllib.request.Request(link), where)
 
 
-# The adapter of each Image Provider, by its name in `providers.images`.
+# The registry of the Image Providers (registry.py): the adapter of each, by its name in
+# `providers.images`, the default first.
 ADAPTERS = {adapter.name: adapter for adapter in (Codex, OpenAICompatible, Agy)}
 
 

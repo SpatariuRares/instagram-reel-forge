@@ -62,9 +62,7 @@ from . import brand, brand_texts, config, page_types
 from .brand import FONT_ROLES, KNOWLEDGE
 from .config import (
     FILE,
-    IMAGE_SETTINGS,
     KIND_TERMS,
-    PROVIDER_SETTINGS,
     PROVIDERS,
     ConfigError,
     described,
@@ -74,6 +72,7 @@ from .config import (
 )
 from .language import LANGUAGES
 from .page_types import FORMATS
+from .registry import REGISTRIES
 from .texts import HASHTAG
 
 FOLDERS = {"content": "content", "renders": "out", "examples": "examples", "brand": "brand"}
@@ -95,8 +94,6 @@ ROLES = {
     "think": "think",
     "present": "present",
 }
-# The settings any Image Provider takes, the names of the images_settings answers.
-IMAGE_KEYS = tuple(dict.fromkeys(f.name for kind in IMAGE_SETTINGS.values() for f in fields(kind)))
 COLOR = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?")
 # The answers that belong to the brand pack: with brand_from, only the name may change.
 BRAND_ANSWERS = (
@@ -211,7 +208,8 @@ def parse(argv: list[str]) -> dict:
         parser.add_argument(f"--{key}")
     for kind in PROVIDERS:
         parser.add_argument(f"--{kind}", help=f"the {KIND_TERMS[kind]}")
-    for key in IMAGE_KEYS:
+    image_keys = _image_keys()
+    for key in image_keys:
         parser.add_argument(f"--images-{key.replace('_', '-')}")
     try:
         flags, rest = parser.parse_known_args(argv)
@@ -269,10 +267,10 @@ def parse(argv: list[str]) -> dict:
             chosen = answers.setdefault("providers", {})
             # The settings in the file belong to the Provider the file chose: a flag that
             # chooses another one drops them, as it wins over the file.
-            if kind in PROVIDER_SETTINGS and chosen.get(kind, value) != value:
+            if REGISTRIES[kind].with_settings() and chosen.get(kind, value) != value:
                 answers.pop(f"{kind}_settings", None)
             chosen[kind] = value
-    for key in IMAGE_KEYS:
+    for key in image_keys:
         if value := getattr(flags, f"images_{key}"):
             answers.setdefault("images_settings", {})[key] = value
     if flags.post_type or flags.facts_command:
@@ -289,6 +287,12 @@ def parse(argv: list[str]) -> dict:
                 raise InitError(f"--facts-command is name=command, not «{declared}»")
             types.setdefault(name, {})["facts_command"] = command
     return answers
+
+
+def _image_keys() -> tuple[str, ...]:
+    """The settings any Image Provider takes, the names of the images_settings answers."""
+    schemas = REGISTRIES["images"].with_settings().values()
+    return tuple(dict.fromkeys(key.name for schema in schemas for key in fields(schema)))
 
 
 def _answers_file(name: str) -> dict:
@@ -439,13 +443,14 @@ def _providers(chosen: dict) -> dict[str, str]:
 def _image_settings(name: str, given: object) -> dict[str, str]:
     """The settings of the Image Provider `name` for its section [images.<name>], each required
     one given and each given one a non-empty string, as reelforge.toml loading checks them; none
-    for a Provider without settings (IMAGE_SETTINGS)."""
-    settings = IMAGE_SETTINGS.get(name)
+    for a Provider whose adapter declares none."""
+    images = REGISTRIES["images"]
+    settings = images.schema(name)
     if settings is None:
         if given is not None:
             raise InitError(
-                f"images_settings are the settings of {', '.join(IMAGE_SETTINGS)}, but images is "
-                f"{name}, which has none"
+                f"images_settings are the settings of {', '.join(images.with_settings())}, but "
+                f"images is {name}, which has none"
             )
         return {}
     keys = [key.name for key in fields(settings)]

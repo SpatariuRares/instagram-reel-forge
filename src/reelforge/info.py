@@ -49,7 +49,8 @@ from importlib import metadata
 from pathlib import Path
 
 from . import brand, brand_texts
-from .config import FILE, IMAGE_SETTINGS, Config, ConfigError, project
+from .config import FILE, Config, ConfigError, project
+from .registry import REGISTRIES
 
 INFO_VERSION = 1
 
@@ -168,7 +169,7 @@ def _settings(name: str, settings: dict) -> str:
     by its label, the unset ones left out: the variable with the key by name, never its value."""
     return ", ".join(
         f"{key.metadata.get('label', key.name)} {settings[key.name]}"
-        for key in fields(IMAGE_SETTINGS[name])
+        for key in fields(REGISTRIES["images"].schema(name))
         if settings[key.name] is not None
     )
 

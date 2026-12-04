@@ -16,11 +16,13 @@ from .hyperframes import HyperFrames
 
 
 class Renderer(Protocol):
-    """A Renderer: its name, the one of `providers.renderer`, and what it does with the Scene
+    """A Renderer: its name, the one of `providers.renderer`, its `schema`, the dataclass of its
+    settings in [renderer.<name>] (None without), and what it does with the Scene
     Plans of a post. Each project is a folder the Engine has made, with the assets of the post
     (assets/, the presenter, the illustrations, the voiceover) already in it."""
 
     name: ClassVar[str]
+    schema: ClassVar[type | None]
 
     def carousel(self, project: Path, post: dict, plan: CarouselPlan) -> None:
         """Writes the project of the carousel of the composed `post` from its Scene Plan."""
@@ -48,6 +50,8 @@ class Renderer(Protocol):
         The Engine asks it of every brand pack block before any command (blocks.catalog_of)."""
 
 
+# The registry of the Renderers (registry.py): the adapter of each, by its name in
+# `providers.renderer`, the default first.
 ADAPTERS: dict[str, type[Renderer]] = {HyperFrames.name: HyperFrames}
 
 
