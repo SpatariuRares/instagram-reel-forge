@@ -3,7 +3,7 @@ ADAPTERS: `hyperframes` (the default and, for now, the only one). The Engine han
 Plans of a post (compose.py) and gets back its files: the projects of its formats, the reel as
 MP4, and the carousel slides and standalone image as JPEG. How a Scene Plan becomes a page, a
 check, a video or an image is the Renderer's; the level and motion checks on the finished MP4
-stay in the Engine (render.py)."""
+stay in the Engine (reel_checks.py)."""
 
 from pathlib import Path
 from typing import ClassVar, Protocol
@@ -13,14 +13,19 @@ from reelforge.blocks import Block
 from . import config
 from .compose import CarouselPlan, ImagePlan, ReelPlan
 from .hyperframes import HyperFrames
+from .reel_checks import ReelFacts
 
 
 class Renderer(Protocol):
-    """A Renderer: its name, the one of `providers.renderer`, and what it does with the Scene
-    Plans of a post. Each project is a folder the Engine has made, with the assets of the post
-    (assets/, the presenter, the illustrations, the voiceover) already in it."""
+    """A Renderer: its name, the one of `providers.renderer`, its `schema`, the dataclass of its
+    settings in [renderer.<name>] (None without), and what it does with the Scene
+    Plans of a post. Each project is a folder the Engine has made and left to the Renderer. A
+    plan points to the absolute source files of what the project shows (the sounds, the music
+    and the Voiceover of a reel, and in its `sources` the presenter poses, the illustrations and
+    the cover art): the Renderer stages them in its own layout."""
 
     name: ClassVar[str]
+    schema: ClassVar[type | None]
 
     def carousel(self, project: Path, post: dict, plan: CarouselPlan) -> None:
         """Writes the project of the carousel of the composed `post` from its Scene Plan."""
@@ -43,11 +48,17 @@ class Renderer(Protocol):
     def snapshot(self, project: Path, plan: ImagePlan) -> Path:
         """The standalone image as one JPEG, captured from its Scene Plan."""
 
+    def audio(self, project: Path) -> ReelFacts:
+        """The music track the project holds (None without) and whether it holds a Voiceover:
+        the audio facts of a reel made without a Scene Plan (render.render_reel)."""
+
     def block_problem(self, block: Block) -> str | None:
         """What a brand pack block must change for this Renderer, in one line; None if nothing.
         The Engine asks it of every brand pack block before any command (blocks.catalog_of)."""
 
 
+# The registry of the Renderers (registry.py): the adapter of each, by its name in
+# `providers.renderer`, the default first.
 ADAPTERS: dict[str, type[Renderer]] = {HyperFrames.name: HyperFrames}
 
 

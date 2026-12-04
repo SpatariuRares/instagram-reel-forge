@@ -3,14 +3,20 @@ through the registry (renderer.ADAPTERS). With a fake Renderer in place of Hyper
 hands it the Scene Plans and gets the files back, and nothing of HyperFrames runs."""
 
 import io
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from reelforge import compose, config, models, render, renderer
+from reelforge import brand, compose, config, models, plans, render, renderer
 from reelforge.loudness import Loudness
+from reelforge.media_probe import MemoryProbe
+from reelforge.paths import post_folder
+
+from .test_voiceover import write_timings, write_wav
 
 EXAMPLE = models.EXPLAINER_MODEL.name
 
@@ -27,6 +33,11 @@ class FakeRenderer:
 
     def reel(self, project: Path, post: dict, plan: compose.ReelPlan) -> None:
         self.calls.append(("reel", project, plan))
+        # The plan hands sources, not paths inside a Renderer folder (ADR-0001).
+        for sound in sounds_of(plan):
+            source = Path(sound.src)
+            assert source.is_absolute(), f"{sound.id}: {sound.src} is not absolute"
+            assert source.is_file(), f"{sound.id}: {sound.src} does not exist"
         (project / "fake.txt").write_text(f"{plan.seconds:g} seconds\n")
 
     def image(self, project: Path, post: dict, plan: compose.ImagePlan) -> None:
@@ -59,6 +70,15 @@ class FakeRenderer:
         return None
 
 
+def sounds_of(plan: compose.ReelPlan) -> list:
+    """Every sound of the reel Scene Plan: the music, the Voiceover, the cuts and the scenes."""
+    return [
+        *filter(None, (plan.music, plan.voiceover)),
+        *filter(None, (cut.whoosh for cut in plan.cuts)),
+        *(sound for scene in plan.scenes for sound in scene.sounds),
+    ]
+
+
 class FakeRendererTest(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -84,19 +104,19 @@ class FakeRendererTest(unittest.TestCase):
     def test_fill_hands_the_renderer_the_scene_plans_for_the_configured_formats(self) -> None:
         self.fill()
         post = render.composed(EXAMPLE, self.content)
-        model = models.model_of(post)
+        planned = plans.of(EXAMPLE, post, self.content, config.project().formats)
         folder = self.out / EXAMPLE
         self.assertEqual(
             FakeRenderer.calls,
             [
-                ("carousel", folder / "carousel", compose.carousel_plan(model.carousel(post))),
-                ("reel", folder / "reel", compose.reel_plan(post, model.reel(post))),
-                (
-                    "image",
-                    folder / "image",
-                    compose.ImagePlan({"kind": "cover"}, "cover", 1),
-                ),
+                ("carousel", folder / "carousel", planned.carousel),
+                ("reel", folder / "reel", planned.reel),
+                ("image", folder / "image", planned.image),
             ],
+        )
+        self.assertEqual(
+            (planned.image.slide, planned.image.block, planned.image.seconds),
+            ({"kind": "cover"}, "cover", 1),
         )
         # The projects hold what the Renderer wrote, and nothing of HyperFrames.
         self.assertEqual((folder / "carousel/fake.txt").read_text(), "7 slides\n")
@@ -108,24 +128,13 @@ class FakeRendererTest(unittest.TestCase):
 
     def test_render_checks_configured_projects_and_gets_the_media_back(self) -> None:
         self.fill()
+        handed = {call[0]: call[2] for call in FakeRenderer.calls}
         folder = self.out / EXAMPLE
         # A slide of a previous, longer render.
         (folder / "post-9.jpg").write_text("old")
-        normalized = []
-
-        def normalize(target: Path) -> Loudness:
-            normalized.append(target)
-            return Loudness(-15.0, -2.0)
-
+        probe = MemoryProbe(levels={folder / "reel.mp4": Loudness(-16.0, -3.0)})
         FakeRenderer.calls = []
-        with (
-            mock.patch.object(render, "has_audio", lambda _: True),
-            mock.patch.object(render.loudness, "silent", lambda _: False),
-            mock.patch.object(render.loudness, "normalize", normalize),
-            mock.patch.object(render.motion, "motion", lambda _: None),
-            mock.patch.object(render.motion, "problems", lambda _: []),
-        ):
-            render.render(EXAMPLE, self.content, self.out)
+        render.render(EXAMPLE, self.content, self.out, probe=probe)
         names = [call[:2] for call in FakeRenderer.calls]
         self.assertEqual(
             names,
@@ -140,12 +149,103 @@ class FakeRendererTest(unittest.TestCase):
         )
         # The level is checked on the video the Renderer made, where the Engine asked for it.
         self.assertEqual(FakeRenderer.calls[3][2], folder / "reel.mp4")
-        self.assertEqual(normalized, [folder / "reel.mp4"])
+        self.assertEqual(probe.measured, [folder / "reel.mp4"])
+        # The slides and the image come from the plans `fill` handed the Renderer.
+        self.assertEqual(FakeRenderer.calls[4][2], handed["carousel"])
+        self.assertEqual(FakeRenderer.calls[5][2], handed["image"])
         # The slides the Renderer took, in order, become post-N.jpg; the old ones go.
         slides = sorted(folder.glob("post-*.jpg"), key=lambda p: int(p.stem.split("-")[1]))
         self.assertEqual([p.read_text() for p in slides], [f"slide {n}" for n in range(1, 8)])
         self.assertEqual((folder / "image.jpg").read_bytes(), b"single frame")
         self.assertEqual((folder / "caption.txt").read_text()[-1], "\n")
+
+
+class StagedSourcesTest(unittest.TestCase):
+    """Every plan carries where its presenter poses, illustrations and cover art come from; the
+    Engine writes nothing into the Renderer's projects, the Renderer stages them (ADR-0001)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name)
+        self.content = render.examples_of(models.EXPLAINER_MODEL)
+        FakeRenderer.calls = []
+        for patch in (
+            mock.patch.dict(renderer.ADAPTERS, {"hyperframes": FakeRenderer}),
+            mock.patch("subprocess.run", lambda *a, **k: self.fail(f"ran {a}")),
+            mock.patch.object(render, "music", lambda *a: None),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_the_plans_carry_the_sources_and_the_projects_hold_only_what_the_renderer_wrote(
+        self,
+    ) -> None:
+        with redirect_stdout(io.StringIO()):
+            render.prepare(EXAMPLE, self.content, self.out)
+        pack = brand.current()
+        figure = (post_folder(EXAMPLE, self.content) / "figura.png").absolute()
+        for format, project, plan in FakeRenderer.calls:
+            sources = plan.sources
+            self.assertEqual(sources.presenter.folder, (pack.presenter.folder / "base").absolute())
+            self.assertIn(pack.presenter.roles["greet"], sources.presenter.poses, format)
+            self.assertEqual(sources.illustrations, (figure,), format)
+            self.assertEqual(sources.cover.art, pack.art, format)
+            self.assertIn(sources.cover.hook_size, (88, 100), format)
+            self.assertEqual(sorted(p.name for p in project.iterdir()), ["fake.txt"], format)
+
+
+class SoundSourcesTest(unittest.TestCase):
+    """The reel Scene Plan carries where its sounds, music and Voiceover come from, not where a
+    Renderer keeps them."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.out = root / "out"
+        # The example post, voiced, in a content folder of the test.
+        self.content = root / "content"
+        example = render.examples_of(models.EXPLAINER_MODEL)
+        shutil.copytree(post_folder(EXAMPLE, example), self.content / EXAMPLE)
+        voices = self.content / EXAMPLE / "voices"
+        write_wav(voices / "voice.wav", 4.5)
+        write_timings(voices / "timings.json", (0.0, 2.5))
+        # The brand pack's effects and its music, outside any Renderer project.
+        effects = root / "brand/effects"
+        (effects / "cuts").mkdir(parents=True)
+        (effects / "chime.wav").write_bytes(b"chime")
+        (effects / "cuts/swish.wav").write_bytes(b"swish")
+        self.track = root / "brand/music/track.mp3"
+        self.track.parent.mkdir()
+        self.track.write_bytes(b"music")
+        pack = replace(
+            brand.current(),
+            sfx=effects,
+            sfx_roles={"sticker": "chime.wav", "cut": "cuts/swish.wav"},
+        )
+        FakeRenderer.calls = []
+        for patch in (
+            mock.patch.dict(renderer.ADAPTERS, {"hyperframes": FakeRenderer}),
+            mock.patch("subprocess.run", lambda *a, **k: self.fail(f"ran {a}")),
+            mock.patch.object(brand, "current", lambda: pack),
+            mock.patch.object(render, "music", lambda *a: self.track),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_the_reel_plan_points_every_sound_to_its_absolute_source(self) -> None:
+        with redirect_stdout(io.StringIO()):
+            render.prepare(EXAMPLE, self.content, self.out, formats=("reel",))
+        ((_, project, plan),) = FakeRenderer.calls
+        self.assertEqual(plan.music.src, str(self.track))
+        voice = self.content / EXAMPLE / "voices/voice.wav"
+        self.assertEqual(plan.voiceover.src, str(voice.absolute()))
+        sources = {Path(sound.src).name for sound in sounds_of(plan)}
+        self.assertEqual(sources, {"track.mp3", "voice.wav", "chime.wav", "swish.wav"})
+        # The Engine leaves the Renderer's folder to the Renderer: no voice.wav, no music.
+        self.assertFalse((project / "assets/voice.wav").exists())
+        self.assertFalse((project / "assets/music.mp3").exists())
 
 
 if __name__ == "__main__":

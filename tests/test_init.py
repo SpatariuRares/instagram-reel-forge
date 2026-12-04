@@ -470,6 +470,28 @@ class ProvidersTest(Project):
                 )
                 self.assertEqual(files(self.root), {})
 
+    def test_image_settings_that_are_not_a_table_of_its_settings_stop_in_init(self) -> None:
+        for case, settings in {
+            "unknown key": {"host": "h"},
+            "extra key": {"url": "u", "x": "y"},
+        }.items():
+            with self.subTest(case=case):
+                answers = self.write_answers(
+                    {
+                        "language": "en",
+                        "name": "X",
+                        "providers": {"images": "openai-compatible"},
+                        "images_settings": settings,
+                    }
+                )
+                done = self.reelforge("init", "--answers", str(answers))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(
+                    done.stderr,
+                    "reelforge init: images_settings is a table with url, model, key_env, size\n",
+                )
+                self.assertEqual(files(self.root), {})
+
     def test_image_settings_for_a_provider_without_settings_stop_and_write_nothing(self) -> None:
         done = self.reelforge(
             "init", "--language", "en", "--name", "X", "--images-url", "http://localhost:8080"

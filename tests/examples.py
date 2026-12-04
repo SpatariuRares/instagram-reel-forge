@@ -169,6 +169,7 @@ def audio_brand(test: unittest.TestCase) -> None:
     """An explicitly configured Brand for pure Scene Plan/Renderer timing tests (no asset I/O)."""
     pack = replace(
         brand.current(),
+        sfx=Path("/brand/sfx"),
         sfx_roles={
             "sticker": "chime.wav",
             "name": "impact.wav",

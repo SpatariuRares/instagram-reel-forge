@@ -42,23 +42,19 @@ The brand pack
 The blocks and the models of the brand pack (the same contract as the engine ones)
     Block, Check, Fill, Sound, variable, standard_fill, CATALOG, Model
     caption_problems, slide_themes, by_source, hook_text, hook_size, reading_scene
-
-Deprecated names: they still work, with a DeprecationWarning that names the replacement
-    check_hyperframes    now check_render (removal in 0.4.0)
 """
-
-import warnings
 
 from reelforge.blocks import CATALOG, Block, Check, Fill, Sound, standard_fill, variable
 
 from . import brand as _brand
 from . import brand_texts as _brand_texts
 from . import language as _language
-from .assets import base, hook_size
+from .assets import hook_size
 from .brand import Brand
 from .brand_texts import Texts as BrandTexts
 from .config import ConfigError, project
 from .content import composed, first_scene
+from .hyperframes import base
 from .info import knowledge
 from .models import EXPLAINER, Model
 from .paths import post_folder, post_folders, slug
@@ -86,25 +82,6 @@ def language() -> str:
     return _language.code()
 
 
-# The old names of the API, each with its replacement: they stay for one minor version.
-_DEPRECATED = {"check_hyperframes": "check_render"}
-_REMOVED_IN = "0.4.0"
-
-
-def __getattr__(name: str) -> object:
-    """An old name of the API: its replacement, with a DeprecationWarning that names it."""
-    if name not in _DEPRECATED:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    replacement = _DEPRECATED[name]
-    warnings.warn(
-        f"reelforge.api.{name} is deprecated and will be removed in {_REMOVED_IN}: "
-        f"use reelforge.api.{replacement}",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return globals()[replacement]
-
-
 __all__ = [
     "CATALOG",
     "EXPLAINER",
@@ -124,8 +101,6 @@ __all__ = [
     "brand_texts",
     "by_source",
     "caption_problems",
-    # Deprecated names stay listed so `import *` still gets them, with a warning.
-    "check_hyperframes",  # noqa: F822 (from __getattr__)
     "check_render",
     "commit_and_push",
     "composed",

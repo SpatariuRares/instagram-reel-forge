@@ -156,6 +156,8 @@ class ImageCommandTest(unittest.TestCase):
                     slide={"kind": "image", "image": "meme.png", "title": "Lunedì mattina"},
                     block="image",
                     seconds=1,
+                    # What it stages is the plan's (tests/test_renderer.py).
+                    sources=FakeRenderer.calls[0][2].sources,
                 )
                 self.assertEqual(
                     FakeRenderer.calls,

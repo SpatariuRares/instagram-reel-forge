@@ -84,6 +84,8 @@ from pathlib import Path
 from . import page_types
 from .language import LANGUAGES
 from .page_types import FORMATS, Preset, known_formats
+from .registry import REGISTRIES, VOICE_SECTIONS, Names, required_settings
+from .registry import filled as _filled
 
 FILE = "reelforge.toml"
 # The file of the brand pack, in folders.brand (brand.py): config reads only its [preset] table.
@@ -99,32 +101,11 @@ STATES = {
     "approved": "the approved posts folder",
     "published": "the published posts folder",
 }
-# The Providers by kind of work: the names the engine knows, the default first.
-PROVIDERS = {
-    "speech": ("elevenlabs", "openai-compatible"),
-    "transcription": ("openai-compatible",),
-    "images": ("codex", "openai-compatible", "agy"),
-    "renderer": ("hyperframes",),
-}
+# The Providers by kind of work: the names the Engine knows, the default first, those of the
+# adapters of its registry (registry.py).
+PROVIDERS = Names()
 # How each kind of work is named to a person: the Provider of the kind, as GLOSSARY.md calls it.
-KIND_TERMS = {
-    "speech": "Speech Provider",
-    "transcription": "Transcription Provider",
-    "images": "Image Provider",
-    "renderer": "Renderer",
-}
-# The required settings of each Speech Provider in its section of the brand pack voice file, with
-# what each one is: the required fields of the adapters of the voice skill
-# (skills/voice/scripts/speech_providers.py), which the engine does not import; a test keeps
-# them the same, one entry per name of PROVIDERS["speech"].
-VOICE_SECTIONS = {
-    "elevenlabs": {"voice_id": "the id of the voice at ElevenLabs (My Voices, or the API)"},
-    "openai-compatible": {
-        "url": "the address of the server, without /v1",
-        "voice": "the name of the voice on the server",
-        "model": "the Speech Model of the server",
-    },
-}
+KIND_TERMS = {kind: registry.term for kind, registry in REGISTRIES.items()}
 
 
 def joined(items: list[str]) -> str:
@@ -145,7 +126,8 @@ def voice_file_section(name: str) -> str:
 
 @dataclass(frozen=True)
 class ImageSettings:
-    """The settings of the openai-compatible Image Provider, [images.openai-compatible]: its
+    """The settings of the openai-compatible Image Provider, [images.openai-compatible], the
+    `schema` its adapter declares (images.OpenAICompatible): its
     server, its model, the name of the variable with its key (the key itself is never in the
     file) and the size of the images, None to let the server pick. Each one is a string; the
     `what` of its metadata says what it is, for the line that says it is missing or wrong, and
@@ -162,41 +144,9 @@ class ImageSettings:
     )
 
 
-# The Image Providers that have settings, by name: the dataclass of their section
-# [images.<name>]. The others (codex, agy) have none.
-IMAGE_SETTINGS = {"openai-compatible": ImageSettings}
-# The Providers that have settings in reelforge.toml, by kind and then by name: the dataclass of
-# their section [<kind>.<name>]. A kind not here has none.
-PROVIDER_SETTINGS = {"images": IMAGE_SETTINGS}
-
-
-def required_settings(settings: type) -> list[Field]:
-    """The settings of the dataclass `settings` a section must have: those without a default."""
-    return [key for key in fields(settings) if key.default is MISSING]
-
-
-def setting_problems(settings: type, section: dict) -> tuple[list[Field], list[Field]]:
-    """What the engine refuses in `section`, the values of the settings of the dataclass
-    `settings`, in its order: the required settings absent, and the settings present whose value
-    is not a non-empty string. The same check for reelforge.toml, `reelforge init` and
-    `reelforge provider set`."""
-    absent = [key for key in required_settings(settings) if section.get(key.name) is None]
-    wrong = [
-        key
-        for key in fields(settings)
-        if section.get(key.name) is not None and not _filled(section[key.name])
-    ]
-    return absent, wrong
-
-
 def described(keys: list[Field]) -> str:
     """The settings `keys`, each with what it is: «url (the address of the server…) and …»."""
     return joined([f"{key.name} ({key.metadata['what']})" for key in keys])
-
-
-def _filled(value: object) -> bool:
-    """A setting the engine accepts: a non-empty string."""
-    return isinstance(value, str) and bool(value.strip())
 
 
 @dataclass(frozen=True)
@@ -241,7 +191,7 @@ class Config:
     providers: dict[str, str] = field(default_factory=lambda: provider_table({}))
     # The declared Image Providers, providers.images, in order of preference: the first is the
     # default, providers["images"].
-    image_providers: tuple[str, ...] = (PROVIDERS["images"][0],)
+    image_providers: tuple[str, ...] = field(default_factory=lambda: (PROVIDERS["images"][0],))
     # The settings of each declared Image Provider that has some, by name.
     image_settings_of: dict[str, ImageSettings] = field(default_factory=dict)
     # The folders of the brand pack modules, in front of sys.path in this order (python_path).
@@ -413,8 +363,8 @@ def _text(file: Path, section: object, where: str, key: str, meaning: str) -> st
 
 def _image_settings(file: Path, table: object, name: str) -> ImageSettings | None:
     """The settings of the Image Provider `name` from its section [images.<name>], each required
-    one present; None if it has none (IMAGE_SETTINGS)."""
-    if (settings := IMAGE_SETTINGS.get(name)) is None:
+    one present; None if its adapter declares none."""
+    if (settings := REGISTRIES["images"].schema(name)) is None:
         return None
     where = f"images.{name}"
     section = table.get(name) if isinstance(table, dict) else None
@@ -424,7 +374,7 @@ def _image_settings(file: Path, table: object, name: str) -> ImageSettings | Non
             f"{file}: {where} is missing (the settings of the {KIND_TERMS['images']} chosen in "
             f"providers.images), a table with {required}"
         )
-    absent, wrong = setting_problems(settings, section)
+    absent, wrong = REGISTRIES["images"].setting_problems(name, section)
     for key in fields(settings):
         what = key.metadata["what"]
         if key in absent or (key in wrong and key.default is MISSING):

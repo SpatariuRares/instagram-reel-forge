@@ -2,9 +2,12 @@
 Plans of a post to the HyperFrames projects of its formats, each in the page of its format
 (reelforge/formats/<format>/hyperframes/) with the fragments of its blocks (the templates in
 reelforge/blocks/<block>/hyperframes/ and in the brand pack's), the theme and the composition
-variables; then the HyperFrames check, the reel as MP4 and stills as JPEG. The
-only module that writes HyperFrames pages or runs `npx hyperframes`."""
+variables; then the HyperFrames check, the reel as MP4 and stills as JPEG. It stages what the
+Scene Plans point to in the project's assets/ (the sounds, the presenter poses, the
+illustrations, the cover art) with the tokens, fonts and effects of the brand pack. The only
+module that writes HyperFrames pages, knows their assets/ layout or runs `npx hyperframes`."""
 
+import hashlib
 import html
 import json
 import os
@@ -13,17 +16,19 @@ import shutil
 import subprocess
 import sys
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path
 
-from reelforge.blocks import CATALOG, Block, Fill, Sound
+from reelforge.blocks import CATALOG, ILLUSTRATIONS, PRESENTER_IMAGE, Block, Fill, Sound
 
-from . import brand
-from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan, TalkingScene
+from . import brand, media_probe
+from .brand import Presenter
+from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan, Sources, TalkingScene
 from .language import localized
-from .paths import FORMATS
-from .presenter import Patch, Talking, staged
+from .paths import ASSETS, FORMATS
+from .presenter import SHEETS, Patch, Talking, pose
+from .reel_checks import ReelFacts
 
 # The HyperFrames files of a format, copied into the project; the writer makes the page.
 PROJECT_FILES = ("hyperframes.json", "meta.json", "package.json")
@@ -50,6 +55,24 @@ AUDIO = re.compile(r"<audio\b", re.IGNORECASE)
 CUT_TRACK = 3
 # The ids the HyperFrames app gave the music and the whoosh, kept so the projects do not change.
 MUSIC_ID, WHOOSH_ID = "hf-o2hm", "hf-9x5y"
+# Where the reel project keeps the sounds of its Scene Plan (staged_sounds).
+MUSIC_ASSET, VOICE_ASSET, EFFECTS = "assets/music.mp3", "assets/voice.wav", "assets/sfx"
+# Where a project keeps the presenter poses of its Scene Plan (staged_sources); the blocks name
+# them there (blocks.PRESENTER_IMAGE).
+PRESENTER = "assets/presenter"
+# The elements of a fragment that show the presenter: a <div> with only the <img> inside, or the
+# <img> alone.
+SHOWN = (
+    re.compile(r'\n?[ \t]*<div [^>]*><img [^>]*src="assets/presenter/[^"]*"[^>]*></div>'),
+    re.compile(r'\n?[ \t]*<img [^>]*src="assets/presenter/[^"]*"[^>]*>'),
+)
+FONT_STACK = re.compile(r"\s*--font-(display|body):")
+# Fonts, reset and brand, the same in all the formats; the font stacks come from the brand pack.
+BASE_CSS = ASSETS / "base.css"
+FONT_STACKS = "/* font stacks */\n"
+# The art of a brand pack without `cover.art`: the formats mask the cover with assets/art.svg,
+# and a missing file is an error of the HyperFrames check.
+NO_ART = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"></svg>\n'
 # Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
 STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
 # The presenter of a scene with a presenter track: her element with the pose image alone in it.
@@ -73,18 +96,22 @@ class HyperFrames:
     pins. Without settings, every instance is the same Renderer."""
 
     name = "hyperframes"
+    schema = None
 
     def carousel(self, project: Path, post: dict, plan: CarouselPlan) -> None:
+        staged_sources(project, post, plan.sources)
         copy_project_files(project, "carousel")
         write_carousel(project, post, plan)
 
     def image(self, project: Path, post: dict, plan: ImagePlan) -> None:
+        staged_sources(project, post, plan.sources)
         copy_project_files(project, "image")
         write_image(project, post, plan)
 
     def reel(self, project: Path, post: dict, plan: ReelPlan) -> None:
+        staged_sources(project, post, plan.sources)
         copy_project_files(project, "reel")
-        write_reel(project, post, plan)
+        write_reel(project, post, staged_patches(project, staged_sounds(project, plan)))
 
     def check(self, project: Path, label: str) -> None:
         """The HyperFrames check, and the cut texts it reports only as warnings."""
@@ -120,6 +147,10 @@ class HyperFrames:
             sys.exit(f"{project}: expected one image snapshot, found {len(images)}")
         return images[0]
 
+    def audio(self, project: Path) -> ReelFacts:
+        music = project / MUSIC_ASSET
+        return ReelFacts(music if music.is_file() else None, (project / VOICE_ASSET).is_file())
+
     def block_problem(self, block: Block) -> str | None:
         """An <audio> in a template of the block, the layout before the sounds were data of
         BLOCK; or a sound of the block without its track in reel.json (mixing)."""
@@ -150,12 +181,138 @@ def capture_stills(project: Path, output: Path, times: str) -> list[Path]:
     images = []
     for png in sorted(output.glob("frame-*.png")):
         image = png.with_suffix(".jpg")
-        subprocess.run(
-            ["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)],
-            check=True,
-        )
+        media_probe.jpeg(png, image)
         images.append(image)
     return images
+
+
+def staged_sources(project: Path, post: dict, sources: Sources | None) -> None:
+    """The sources of a Scene Plan in the project's assets/: the tokens, fonts and effects of the
+    brand pack (base) with the cover art, the presenter poses in PRESENTER and the illustrations
+    in ILLUSTRATIONS. Without sources (a plan made by hand) nothing is staged; without poses the
+    presenter of a previous fill stays, and a post without illustrations to give leaves theirs."""
+    if sources is None:
+        return
+    cover = sources.cover
+    if cover is not None:
+        base(project)
+        if cover.art:
+            cover.art(project, post, cover.cf, cover.content)
+        else:
+            (project / "assets/art.svg").write_text(NO_ART)
+            (project / "assets/cover.css").write_text(
+                f":root {{\n  --hook-size: {cover.hook_size}px;\n}}\n"
+            )
+    if sources.presenter is not None:
+        target = project / PRESENTER
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(sources.presenter.folder, target, ignore=shutil.ignore_patterns(*SHEETS))
+    if sources.illustrations is not None:
+        illustrations = project / ILLUSTRATIONS
+        shutil.rmtree(illustrations, ignore_errors=True)
+        if sources.illustrations:
+            illustrations.mkdir(parents=True)
+        for image in sources.illustrations:
+            shutil.copy(image, illustrations / image.name)
+
+
+def base(project: Path) -> None:
+    """What every project copies, of a post or promotional: tokens and fonts of the brand pack,
+    reset and brand, the sounds."""
+    pack = brand.current()
+    fonts = project / "assets/fonts"
+    fonts.mkdir(parents=True, exist_ok=True)
+    # The font stacks of the tokens may have system fallbacks (Arial Narrow) the renderer does not
+    # have: base.css has its own, with only the loaded files.
+    tokens = [line for line in pack.tokens.read_text().splitlines() if not FONT_STACK.match(line)]
+    (project / "assets/tokens.css").write_text("\n".join(tokens) + "\n")
+    (project / "assets/base.css").write_text(
+        BASE_CSS.read_text().replace(FONT_STACKS, pack.font_stacks, 1)
+    )
+    for font in pack.fonts:
+        shutil.copy(font.file, fonts / font.file.name)
+    _effects(project, pack.sfx)
+
+
+def _effects(project: Path, source: Path | None) -> None:
+    """Retire only unchanged Engine copies; project clips and replacements are not ours."""
+    effects = project / EFFECTS
+    manifest = project / "assets/.reelforge-sfx.json"
+    if any(path.is_symlink() for path in (effects.parent, effects, manifest)):
+        raise brand.BrandError(f"{effects}: effect staging paths must not be symlinks")
+
+    def safe(name: str) -> Path | None:
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            return None
+        target = effects / path
+        if any((effects / part).is_symlink() for part in (path, *path.parents)):
+            return None
+        return target
+
+    def digest(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    owned = json.loads(manifest.read_text()) if manifest.exists() else {}
+    for name, fingerprint in owned.items():
+        target = safe(name)
+        if (
+            fingerprint is not None
+            and target
+            and target.is_file()
+            and digest(target) == fingerprint
+        ):
+            target.unlink()
+    owned_dirs = (name for name, fingerprint in owned.items() if fingerprint is None)
+    for name in sorted(owned_dirs, key=lambda name: len(Path(name).parts), reverse=True):
+        target = safe(name)
+        if target and target.is_dir() and not any(target.iterdir()):
+            target.rmdir()
+    staged: dict[str, str | None] = {}
+    for original in sorted(source.rglob("*")) if source else ():
+        name = original.relative_to(source).as_posix()
+        target = safe(name)
+        if original.is_file() and target and not target.exists():
+            effects.mkdir(exist_ok=True)
+            for parent in reversed(Path(name).parents[:-1]):
+                directory = effects / parent
+                if not directory.exists():
+                    directory.mkdir()
+                    # A null fingerprint records a directory created by staging.
+                    staged[parent.as_posix()] = None
+            shutil.copy(original, target)
+            staged[name] = digest(target)
+    if staged:
+        manifest.write_text(json.dumps(staged) + "\n")
+    else:
+        manifest.unlink(missing_ok=True)
+    # rmdir never removes project clips, symlinks or nonempty directories.
+    if effects.is_dir() and not any(effects.iterdir()):
+        effects.rmdir()
+
+
+def staged(source: str, presenter: Presenter | None) -> str:
+    """The fragment of a block with the poses in place of the roles; without a presenter, without
+    the elements that show her."""
+    if presenter is None:
+        for shown in SHOWN:
+            source = shown.sub("", source)
+        return source
+    return PRESENTER_IMAGE.sub(lambda m: f"{PRESENTER}/{pose(presenter, m[1])}.png", source)
+
+
+def font_faces(pack: brand.Brand) -> str:
+    """The @font-face rules of the brand pack's fonts, in the <style> of a page: hyperframes
+    render embeds only the fonts declared there. A range of weights is a variable font."""
+    rules = []
+    for font in pack.fonts:
+        lines = [f"font-family: '{font.family}';", f"font-weight: {font.weight};"]
+        if font.stretch:
+            lines.append(f"font-stretch: {font.stretch};")
+        kind = "woff2-variations" if " " in font.weight.strip() else "woff2"
+        lines.append(f"src: url('assets/fonts/{font.file.name}') format('{kind}');")
+        rules.append("@font-face {\n" + textwrap.indent("\n".join(lines), "  ") + "\n}\n")
+    return "".join(rules)
 
 
 def copy_project_files(project: Path, format: str) -> None:
@@ -267,6 +424,89 @@ def write_image(project: Path, post: dict, plan: ImagePlan) -> None:
     _write_page(project, source)
 
 
+def staged_sounds(project: Path, plan: ReelPlan) -> ReelPlan:
+    """The reel Scene Plan with its sounds in the project's assets/: the music in MUSIC_ASSET and
+    the Voiceover in VOICE_ASSET, copied from their sources, and without them not even the copy of a
+    previous fill, which would make the render take the reel as scored or voiced; the effects in
+    EFFECTS, where base copied the brand pack's effects folder. A relative source, the
+    literal `src` of a block, is already a path in the project and stays as it is."""
+    scenes = tuple(
+        replace(scene, sounds=tuple(_effect(project, sound) for sound in scene.sounds))
+        for scene in plan.scenes
+    )
+    cuts = tuple(
+        replace(cut, whoosh=_effect(project, cut.whoosh) if cut.whoosh else None)
+        for cut in plan.cuts
+    )
+    music = _copied(project, plan.music, MUSIC_ASSET)
+    voiceover = _copied(project, plan.voiceover, VOICE_ASSET)
+    return replace(plan, scenes=scenes, cuts=cuts, music=music, voiceover=voiceover)
+
+
+def staged_patches(project: Path, plan: ReelPlan) -> ReelPlan:
+    """The reel Scene Plan with the mouth and eyelid patches of its talking presenter in PRESENTER
+    of the project, each at its path inside the outfit folder staged_sources copied there; a
+    source elsewhere is copied there by its name. Their sources become paths inside PRESENTER,
+    where the page finds them."""
+    wardrobe = plan.sources.presenter if plan.sources else None
+    folder = wardrobe.folder.absolute() if wardrobe else None
+
+    def staged(patch: Patch) -> Patch:
+        source = Path(patch.src)
+        if not source.is_absolute():
+            return patch
+        if folder is not None and source.is_relative_to(folder):
+            return replace(patch, src=source.relative_to(folder).as_posix())
+        target = project / PRESENTER / source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, target)
+        return replace(patch, src=source.name)
+
+    def mouths(pose: Talking) -> Talking:
+        return replace(pose, mouths=tuple((viseme, staged(p)) for viseme, p in pose.mouths))
+
+    def presenter(scene: TalkingScene | None) -> TalkingScene | None:
+        if scene is None:
+            return None
+        blink = scene.blink and replace(
+            scene.blink, eyelids=tuple((name, staged(p)) for name, p in scene.blink.eyelids)
+        )
+        poses = tuple((at, mouths(pose)) for at, pose in scene.poses)
+        return replace(scene, pose=mouths(scene.pose), poses=poses, blink=blink)
+
+    scenes = tuple(replace(scene, presenter=presenter(scene.presenter)) for scene in plan.scenes)
+    return replace(plan, scenes=scenes)
+
+
+def _copied(project: Path, sound: Sound | None, asset: str) -> Sound | None:
+    """`sound` with its source copied to `asset` in the project; without it, no copy there."""
+    target = project / asset
+    if sound is None:
+        target.unlink(missing_ok=True)
+        return None
+    if not Path(sound.src).is_absolute():
+        return sound
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(sound.src, target)
+    return replace(sound, src=asset)
+
+
+def _effect(project: Path, sound: Sound) -> Sound:
+    """An effect in EFFECTS of the project, at its path inside the brand pack's effects folder,
+    which base already copied; a source elsewhere is copied by its name if missing."""
+    source = Path(sound.src)
+    if not source.is_absolute():
+        return sound
+    folder = brand.current().sfx
+    inside = folder is not None and source.is_relative_to(folder.absolute())
+    name = source.relative_to(folder.absolute()).as_posix() if inside else source.name
+    target = project / EFFECTS / name
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, target)
+    return replace(sound, src=f"{EFFECTS}/{name}")
+
+
 def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     """The HyperFrames composition of a Scene Plan of the reel: each scene in the fragment of its
     block at the start and for the length of the plan, and the wipe of each cut; then every sound
@@ -374,7 +614,7 @@ def posed(source: str, scene: TalkingScene) -> str:
 def mouth_patches(pose: Talking) -> str:
     """The mouth patches of a talking pose, each where its fit file puts it."""
     return "".join(
-        f'<img data-viseme="{viseme}" src="{html.escape(mouth.src)}"'
+        f'<img data-viseme="{viseme}" src="{html.escape(f"{PRESENTER}/{mouth.src}")}"'
         f' style="{placed(mouth, pose)}" alt="">'
         for viseme, mouth in pose.mouths
     )
@@ -413,7 +653,8 @@ def blinking(source: str, scene: TalkingScene) -> str:
     for name, eyelids in blink.eyelids:
         layer = (
             f'<div class="eyelids" data-pose="{html.escape(name)}">'
-            f'<img src="{html.escape(eyelids.src)}" style="{placed(eyelids, poses[name])}" alt="">'
+            f'<img src="{html.escape(f"{PRESENTER}/{eyelids.src}")}"'
+            f' style="{placed(eyelids, poses[name])}" alt="">'
             "</div>"
         )
         pose = source.find(f'data-pose="{html.escape(name)}">')
@@ -518,7 +759,7 @@ def assemble(format: str, used: list[Block], parts: list[str], page: str | None 
         page.replace(STYLES, STYLES + styles, 1)
         .replace(PARTS, PARTS + shown, 1)
         .replace(SCRIPTS, SCRIPTS + scripts, 1)
-        .replace(FONTS, textwrap.indent(pack.font_faces, "      "), 1)
+        .replace(FONTS, textwrap.indent(font_faces(pack), "      "), 1)
         .replace(SYMBOL, textwrap.indent(pack.symbol, "      "), 1)
     )
     for header in HEADERS:

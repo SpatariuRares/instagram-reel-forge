@@ -89,7 +89,7 @@ class VoiceoverTest(unittest.TestCase):
         self.music = []
         with (
             mock.patch.object(
-                render, "music", lambda *a: (self.music.append(a[2]), "assets/music.mp3")[1]
+                render, "music", lambda *a: (self.music.append(a[1]), "assets/music.mp3")[1]
             ),
             redirect_stdout(io.StringIO()),
         ):

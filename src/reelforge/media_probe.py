@@ -1,0 +1,137 @@
+"""The media probe: what the Engine reads from a rendered video or an audio track (its audio
+stream, its loudness, its motion) and the loudness correction of a reel. Two adapters: `FFmpeg`
+runs ffprobe and ffmpeg through `run`, the only place that calls them (the length of a music track
+and the JPEG of a still go through it too); `MemoryProbe` answers from values set in advance, for
+tests. The analysis and its thresholds stay in loudness.py and motion.py."""
+
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+from . import loudness, motion
+from .loudness import Loudness
+from .motion import Motion
+
+MISSING = "{} not found: install FFmpeg (ffmpeg and ffprobe) and put it on PATH"
+
+
+class MediaProbe(Protocol):
+    def has_audio(self, media: Path) -> bool:
+        """Whether the file has an audio stream."""
+        ...
+
+    def loudness(self, media: Path) -> Loudness:
+        """The EBU R128 measure of the file."""
+        ...
+
+    def normalize(self, reel: Path) -> Loudness:
+        """Brings the reel to the social level in place; the measure after the correction."""
+        ...
+
+    def motion(self, reel: Path) -> Motion:
+        """The motion measures of the reel."""
+        ...
+
+
+def run(args: list, text: bool = True) -> subprocess.CompletedProcess:
+    """Runs ffprobe or ffmpeg (the first of `args`); stops with one message when it is not on
+    PATH."""
+    try:
+        return subprocess.run(args, capture_output=True, text=text, check=True)
+    except FileNotFoundError:
+        sys.exit(MISSING.format(args[0]))
+
+
+def duration(media: Path) -> float:
+    """How long the file lasts, in seconds."""
+    return float(
+        run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", media]
+        ).stdout
+    )
+
+
+def jpeg(png: Path, image: Path) -> None:
+    """The PNG `png` as the JPEG `image`."""
+    run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)])
+
+
+class FFmpeg:
+    """The probe on the ffprobe and ffmpeg binaries on PATH."""
+
+    _run = staticmethod(run)
+
+    def has_audio(self, media: Path) -> bool:
+        done = self._run(
+            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index"]
+            + ["-of", "csv=p=0", media]
+        )
+        return bool(done.stdout.strip())
+
+    def loudness(self, media: Path) -> Loudness:
+        done = self._run(
+            ["ffmpeg", "-hide_banner", "-nostats", "-i", media, "-af", "ebur128=peak=true"]
+            + ["-f", "null", "-"]
+        )
+        try:
+            return loudness.parse(done.stderr)
+        except ValueError as error:
+            sys.exit(f"{media}: {error}")
+
+    def normalize(self, reel: Path) -> Loudness:
+        """The video is copied without re-encoding it; under the minimum correction the file
+        stays as it is."""
+        measured = self.loudness(reel)
+        db = loudness.gain(measured)
+        if not db:
+            return measured
+        louder = reel.with_name(f"{reel.stem}.loudness{reel.suffix}")
+        self._run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", reel, "-c:v", "copy"]
+            + ["-af", f"volume={db}dB,{loudness.LIMITER}"]
+            + ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", louder]
+        )
+        louder.replace(reel)
+        return self.loudness(reel)
+
+    def motion(self, reel: Path) -> Motion:
+        seconds = duration(reel)
+        scale = f"fps={motion.FPS},scale={motion.WIDTH}:{motion.HEIGHT},format=gray"
+        gray = self._run(
+            ["ffmpeg", "-v", "error", "-i", reel, "-vf", scale, "-f", "rawvideo", "-"],
+            text=False,
+        ).stdout
+        return motion.measure(motion.changes(gray), seconds)
+
+
+@dataclass
+class MemoryProbe:
+    """The probe for tests: an audio stream or not, the loudness of each file (silence when
+    unset), the loudness after the correction (the one before when unset) and the motion. It
+    keeps the files it measured and the reels it normalized."""
+
+    audio: bool = True
+    levels: dict[Path, Loudness] = field(default_factory=dict)
+    corrected: Loudness | None = None
+    pace: Motion = field(default_factory=lambda: Motion(1.0, [], [0.0], 0.0))
+    measured: list[Path] = field(default_factory=list)
+    normalized: list[Path] = field(default_factory=list)
+
+    def has_audio(self, media: Path) -> bool:
+        return self.audio
+
+    def loudness(self, media: Path) -> Loudness:
+        self.measured.append(media)
+        return self.levels.get(media, Loudness(-70.0, float("-inf")))
+
+    def normalize(self, reel: Path) -> Loudness:
+        self.normalized.append(reel)
+        return self.corrected or self.levels.get(reel, Loudness(-70.0, float("-inf")))
+
+    def motion(self, reel: Path) -> Motion:
+        return self.pace
+
+
+FFMPEG = FFmpeg()

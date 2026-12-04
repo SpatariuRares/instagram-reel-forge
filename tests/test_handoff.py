@@ -1,10 +1,13 @@
 """Outbound Handoff contract (`handoff.json`, `handoff_version: 1`) written by `render`."""
 
+import dataclasses
+import io
 import json
 import shutil
 import tempfile
 import textwrap
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -13,17 +16,23 @@ from reelforge import (
     brand_texts,
     compose,
     config,
+    content,
+    handoff,
     hyperframes,
+    media_probe,
     models,
+    plans,
     reference,
     render,
     renderer,
 )
 from reelforge.loudness import Loudness
+from reelforge.media_probe import MemoryProbe
 
 from .examples import run_cli, work_in, write_post
 from .test_meme import COPY as MEME_COPY
 from .test_meme import write_meme
+from .test_voiceover import LENGTH, STARTS, write_timings, write_wav
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_BRAND = ROOT / "tests" / "fixture" / "brand"
@@ -88,13 +97,9 @@ class HandoffProjectTest(unittest.TestCase):
             self.addCleanup(cached.cache_clear)
         for patch in (
             mock.patch.dict(renderer.ADAPTERS, {"hyperframes": FakeRenderer}),
-            mock.patch.object(render, "has_audio", lambda _: True),
             mock.patch("subprocess.run", lambda *a, **k: self.fail(f"ran {a}")),
+            mock.patch.object(media_probe, "FFMPEG", MemoryProbe()),
             mock.patch.object(render, "music", lambda *a: None),
-            mock.patch.object(render.loudness, "silent", lambda _: False),
-            mock.patch.object(render.loudness, "normalize", lambda _: Loudness(-15.0, -2.0)),
-            mock.patch.object(render.motion, "motion", lambda _: None),
-            mock.patch.object(render.motion, "problems", lambda _: []),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -197,7 +202,10 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                                 command, post, f"--content={self.root / 'content'}", f"--out={out}"
                             )
                             self.assertEqual(code, 0, code)
-                            self.assertEqual(music.call_count, int("reel" in expected))
+                            # The reel Scene Plan finds its music when filled and again when
+                            # rendered, for the audio check (render.render_reel).
+                            calls = 2 if command == "render" else 1
+                            self.assertEqual(music.call_count, calls * ("reel" in expected))
                         lines = [str(output / f) for f in expected]
                         contents = expected.copy()
                         if command == "render":
@@ -269,7 +277,8 @@ class ConfiguredFormatsTest(HandoffProjectTest):
                     self.assertEqual(code, 0, code)
                     expected_lines = [str(example / format)] if format else []
                     self.assertEqual(printed.splitlines(), [*expected_lines, str(example)])
-                    self.assertEqual(music.call_count, int(format == "reel"))
+                    # Filled and rendered: the reel Scene Plan finds its music both times.
+                    self.assertEqual(music.call_count, 2 * (format == "reel"))
 
                 expected_folders = {"voices"} if format != "reel" else set()
                 if format:
@@ -352,6 +361,118 @@ class FullRenderHandoffTest(HandoffProjectTest):
             data["carousel"],
             {"files": [str((trial_dir / f"post-{n}.jpg").resolve()) for n in range(1, 4)]},
         )
+
+
+class RecordingRenderer(FakeRenderer):
+    """The fake Renderer remembering the reel Scene Plans the Engine handed it."""
+
+    reels: list[compose.ReelPlan] = []
+
+    def reel(self, project: Path, post: dict, plan: compose.ReelPlan) -> None:
+        self.reels.append(plan)
+
+
+class ReelPlanCoverTimingTest(HandoffProjectTest):
+    """Handoff takes the cover timing from the first scene of the reel Scene Plan the Renderer
+    got."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        RecordingRenderer.reels = []
+        for patch in (
+            mock.patch.dict(renderer.ADAPTERS, {"hyperframes": RecordingRenderer}),
+            # A voiced reel is normalized: the correction brings it to the social level.
+            mock.patch.object(media_probe, "FFMPEG", MemoryProbe(corrected=Loudness(-15.0, -2.0))),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def render(self, post: str) -> dict:
+        """`render` (which fills first) of `post`; the reel of its handoff.json."""
+        _, code = run_cli("render", post)
+        self.assertEqual(code, 0, code)
+        return json.loads((self.root / "out" / post / "handoff.json").read_text())["reel"]
+
+    def test_voiced_reel_cover_timing_follows_the_first_voiced_scene(self) -> None:
+        folder = self.write_explainer("post-01")
+        # The second script block starts at 2.5 s: the cover lasts 2.5 s, not its 3 s of reading.
+        write_wav(folder / "voices/voice.wav", LENGTH)
+        write_timings(folder / "voices/timings.json", STARTS)
+        reel = self.render("post-01")
+        (plan,) = RecordingRenderer.reels
+        self.assertEqual(plan.scenes[0].seconds, 2.5)
+        self.assertEqual(reel["first_scene_seconds"], plan.scenes[0].seconds)
+        self.assertEqual(reel["cover_ms"], 2200)
+
+    def test_unvoiced_reel_cover_timing_stays_the_first_block_reading_time(self) -> None:
+        self.write_explainer("post-01")
+        reel = self.render("post-01")
+        (plan,) = RecordingRenderer.reels
+        self.assertEqual(plan.scenes[0].seconds, 3.0)
+        self.assertEqual((reel["first_scene_seconds"], reel["cover_ms"]), (3.0, 2700))
+
+
+class HandedReelPlanTest(HandoffProjectTest):
+    """Handoff takes the cover timing from the reel Scene Plan `render` built and hands it."""
+
+    def test_handoff_reads_the_cover_timing_from_the_reel_scene_plan_it_is_handed(self) -> None:
+        folder = self.write_explainer("post-01")
+        post = content.composed("post-01", self.root / "content")
+        out_folder = self.root / "out/post-01"
+        out_folder.mkdir(parents=True)
+        (out_folder / "reel.mp4").write_bytes(b"mp4")
+        reel = plans.of("post-01", post, self.root / "content", [plans.REEL]).reel
+        first = dataclasses.replace(reel.scenes[0], seconds=7.5)
+        handed = dataclasses.replace(reel, scenes=(first, *reel.scenes[1:]))
+        # A Voiceover that would stop a rebuild: Handoff must not build the plan again.
+        (folder / "voices").mkdir()
+        (folder / "voices/voice.wav").write_bytes(b"no timings")
+        data = handoff.build("post-01", post, self.root / "content", out_folder, reel=handed)
+        self.assertEqual(
+            (data["reel"]["first_scene_seconds"], data["reel"]["cover_ms"]), (7.5, 7200)
+        )
+
+
+class PreparedReelMusicTest(ReelPlanCoverTimingTest):
+    """The music of the reel Scene Plan the Renderer gets: lower under a Voiceover."""
+
+    def prepare(self, source: str | None = "assets/music.mp3") -> compose.ReelPlan:
+        """`fill` of the reel of post-01 with the music `source`; the reel Scene Plan the Renderer
+        got."""
+        with redirect_stdout(io.StringIO()):
+            render.prepare("post-01", formats=("reel",), music=lambda seconds: source)
+        (plan,) = RecordingRenderer.reels
+        return plan
+
+    def test_a_voiced_reel_has_the_music_lower_under_the_voiceover(self) -> None:
+        folder = self.write_explainer("post-01")
+        write_wav(folder / "voices/voice.wav", LENGTH)
+        write_timings(folder / "voices/timings.json", STARTS)
+        plan = self.prepare()
+        self.assertEqual(plan.music.volume, 0.3)
+        self.assertEqual((plan.music.src, plan.music.seconds), ("assets/music.mp3", plan.seconds))
+
+    def test_an_unvoiced_reel_has_the_music_at_its_normal_volume(self) -> None:
+        self.write_explainer("post-01")
+        plan = self.prepare()
+        self.assertEqual(plan.music.volume, 0.8)
+        self.assertEqual((plan.music.src, plan.music.seconds), ("assets/music.mp3", plan.seconds))
+
+    def test_without_a_music_source_the_reel_plan_has_no_music(self) -> None:
+        self.write_explainer("post-01")
+        self.assertIsNone(self.prepare(None).music)
+
+    def test_partial_renders_give_a_voiced_reel_the_cover_timing_of_a_full_render(self) -> None:
+        folder = self.write_explainer("post-01")
+        write_wav(folder / "voices/voice.wav", LENGTH)
+        write_timings(folder / "voices/timings.json", STARTS)
+        full = self.render("post-01")
+        self.assertEqual((full["first_scene_seconds"], full["cover_ms"]), (2.5, 2200))
+        handoff = self.root / "out/post-01/handoff.json"
+        for piece in ("reel", "caption"):
+            _, code = run_cli("render", "post-01", piece)
+            self.assertEqual(code, 0, code)
+            self.assertEqual(json.loads(handoff.read_text())["reel"], full, piece)
 
 
 class PartialRenderHandoffTest(HandoffProjectTest):
