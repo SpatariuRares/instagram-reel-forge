@@ -4,11 +4,15 @@ reel whose length follows the news (each item its own reading time) and a carous
 per item after the cover."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from reelforge import compose, content, models
+
+ROOT = Path(__file__).resolve().parent.parent
 
 SOURCES = [f"https://news{n}.example/story" for n in range(1, 6)]
 FACTS = {"research": [{"url": url, "fact": f"Story {n}"} for n, url in enumerate(SOURCES, 1)]}
@@ -162,3 +166,35 @@ class NewsRecapTest(unittest.TestCase):
     def test_the_first_scene_of_a_news_recap_is_the_cover(self) -> None:
         copy = {"format": "news-recap", "hook": recap(3)["hook"]}
         self.assertEqual(content.first_scene(copy), 3)
+
+
+class FreshInterpreterTest(unittest.TestCase):
+    def test_the_news_recap_module_imports_and_composes_on_its_own(self) -> None:
+        # In a fresh interpreter the news_recap module is the first import, with its own rules:
+        # no hidden import order, and importing it does not reach the shared content module.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "week").mkdir()
+            (folder / "week/copy.json").write_text(json.dumps(recap(3), ensure_ascii=False))
+            (folder / "week/facts.json").write_text(json.dumps(FACTS, ensure_ascii=False))
+            code = (
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                "from reelforge.models.news_recap import FIELDS, ITEM_FIELDS, ITEMS, MODEL\n"
+                f"folder = Path({str(folder)!r})\n"
+                "copy = json.loads((folder / 'week/copy.json').read_text())\n"
+                "print('reelforge.content' in sys.modules)\n"
+                "post = MODEL.compose('week', folder / 'week', copy)\n"
+                "print(post['hook_text'])\n"
+            )
+            done = subprocess.run(
+                [sys.executable, "-P", "-c", code],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            done.stdout.splitlines(), ["False", "Five things that happened this week."]
+        )

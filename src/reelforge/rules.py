@@ -1,10 +1,10 @@
 """The rules the engine checks before composing that are not about one model: those of each
 slide come from its block (reelforge/blocks/), those of a model from its module (models/, such as
-the explainer's slides and reel length) or from the brand pack; here those of the meme (its
-image), the neighbouring backgrounds, the caption, the slide limit and the reel cover. Each one
-stops with the list of those that do not hold."""
+the explainer's slides and reel length, or the meme's image) or from the brand pack; here the
+neighbouring backgrounds, the caption, the slide limit and the reel cover. Each one stops with
+the list of those that do not hold."""
 
-from reelforge.blocks import CATALOG, THEME_CLASSES, Check
+from reelforge.blocks import CATALOG, THEME_CLASSES
 
 from . import brand_texts
 from .texts import EMOJI, HASHTAG
@@ -21,15 +21,6 @@ WIPE = 0.5
 # the cover of the post: the question from the first frame, the answer within 2 seconds, the
 # sticker from 2.2. Earlier the answer may be missing, later the wipe covers it.
 COVER_MARGIN = 0.05
-# The setup of a meme is the title of its image block: the messages call it as copy.json does.
-SETUP = {"title": "setup"}
-
-
-def meme_problems(slide: dict) -> list[str]:
-    """The rules of the «meme» model: those of its image block, with the setup named as copy.json
-    names it (SETUP: the block calls it its title). A meme carries no facts: no research to check
-    a figure against."""
-    return CATALOG[slide["kind"]].problems_of(slide, Check("the image", {}, names=SETUP))
 
 
 def slide_themes(slides: list[dict]) -> list[str]:

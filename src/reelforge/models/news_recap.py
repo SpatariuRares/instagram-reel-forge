@@ -1,8 +1,13 @@
 """The news-recap model (`"format": "news-recap"`): the slides of an explainer whose slides are
 the news items of copy.json (`news`, ITEMS of them), each a headline, one line and its source.
 Carousel and reel are the same sequence: the reel is as long as its news, each item staying for
-its own reading time, like any point."""
+its own reading time, like any point.
 
+Its rules live here: its fields in copy.json (FIELDS, ITEM_FIELDS), how many news items it has
+(ITEMS, next to the checks that enforce it) and how it composes (compose), with the rules of the
+explainer's slides (explainer.with_slides)."""
+
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -12,6 +17,11 @@ from .model import Model, explained
 FORMAT = "news-recap"
 # How many news items a recap has, at least and at most: a week's best.
 ITEMS = (3, 5)
+# A news recap is built like an explainer, with the news items (`news`) in place of `slides`.
+FIELDS = ("name", "hook", "emoji", "news", "caption")
+# What every news item has: the headline, one line, and its source among the research facts
+# (which the point block checks, as for any point with a source).
+ITEM_FIELDS = ("headline", "line", "source")
 
 
 def news_slide(item: dict) -> dict:
@@ -33,18 +43,50 @@ def recapped(post: dict) -> list[dict]:
     return explained(post | {"slides": [news_slide(item) for item in post.get("news", [])]})
 
 
-def _compose(cf: str, folder: Path, copy: dict) -> dict:
-    # The news-recap rules read the models package: imported only when needed.
-    from ..content import news_recap
+def compose(cf: str, saved: Path, copy: dict) -> dict:
+    """A news recap, from its folder `saved`: ITEMS news items, each with its ITEM_FIELDS, whose
+    slides follow the rules of the explainer's."""
+    explainer.require(cf, copy, FIELDS)
+    low, high = ITEMS
+    news = copy["news"]
+    if not isinstance(news, list):
+        sys.exit(f"copy.json of {cf}: «news» is not a list of news items")
+    if not low <= (count := len(news)) <= high:
+        sys.exit(
+            f"copy.json of {cf}: «news» has {count} news items, a news recap has {low} to {high}"
+        )
+    if found := problems(news):
+        sys.exit("\n".join(f"copy.json of {cf}: {problem}" for problem in found))
+    return explainer.with_slides(saved, copy, [news_slide(item) for item in news], None)
 
-    return news_recap(cf, folder, copy)
+
+def problems(news: list) -> list[str]:
+    """The rules of the news items before they become slides: each one an object with its
+    ITEM_FIELDS, the source a text."""
+    found = []
+    for n, item in enumerate(news, start=1):
+        if not isinstance(item, dict):
+            found.append(f"news {n}: not a news item (an object)")
+            continue
+        where = f"news {n} ({item.get('headline', '')})"
+        if missing := [f"«{field}»" for field in ITEM_FIELDS if not item.get(field)]:
+            found.append(
+                f"{where}: {', '.join(missing)} missing, every news item has a headline, one "
+                "line and its source in facts.json"
+            )
+        elif not isinstance(item["source"], str):
+            found.append(
+                f"{where}: «source» is not a text, every news item has its source, the URL of a "
+                "research fact in facts.json"
+            )
+    return found
 
 
 MODEL = Model(
     name=FORMAT,
     carousel=recapped,
     reel=recapped,
-    compose=_compose,
+    compose=compose,
     kinds=explainer.MODEL.kinds,
     music_after_cuts=True,
 )

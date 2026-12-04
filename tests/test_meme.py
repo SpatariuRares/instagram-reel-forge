@@ -2,11 +2,15 @@
 copy.json (`"format": "meme"`) and handed to the Renderer as a Scene Plan, like the explainer."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from reelforge import compose, content, models
+
+ROOT = Path(__file__).resolve().parent.parent
 
 # A meme: the setup on the line above the picture, the punchline (the hook) in its lettering.
 COPY = {
@@ -84,6 +88,34 @@ class MemeTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             content.composed("lunedi", self.folder)
         self.assertIn(f"meme.png is not in {self.folder / 'lunedi'}", stop.exception.code)
+
+
+class FreshInterpreterTest(unittest.TestCase):
+    def test_the_meme_module_imports_and_composes_on_its_own(self) -> None:
+        # In a fresh interpreter the meme module is the first import, with its own rules:
+        # no hidden import order, and importing it does not reach the shared content module.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            write_meme(folder, COPY)
+            code = (
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                "from reelforge.models.meme import FIELDS, MODEL, problems\n"
+                f"folder = Path({str(folder)!r})\n"
+                "copy = json.loads((folder / 'lunedi/copy.json').read_text())\n"
+                "print('reelforge.content' in sys.modules)\n"
+                "post = MODEL.compose('lunedi', folder / 'lunedi', copy)\n"
+                "print(post['hook_text'])\n"
+            )
+            done = subprocess.run(
+                [sys.executable, "-P", "-c", code],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), ["False", "Ci penso martedì."])
 
 
 if __name__ == "__main__":

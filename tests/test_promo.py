@@ -3,11 +3,15 @@ action, composed from copy.json and facts.json and turned into its Scene Plans, 
 explainer."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from reelforge import compose, content, models
+
+ROOT = Path(__file__).resolve().parent.parent
 
 SOURCE = "https://www.lumen.example/prove"
 FACTS = {"research": [{"url": SOURCE, "fact": "1.200 lampade vendute nel 2025"}]}
@@ -95,6 +99,38 @@ class PromoTest(unittest.TestCase):
 
     def test_the_first_scene_of_a_promotional_post_is_the_cover(self) -> None:
         self.assertEqual(content.first_scene({"format": "promo", "hook": COPY["hook"]}), 3)
+
+
+class FreshInterpreterTest(unittest.TestCase):
+    def test_the_promo_module_imports_and_composes_on_its_own(self) -> None:
+        # In a fresh interpreter the promo module is the first import, with its own rules:
+        # no hidden import order, and importing it does not reach the shared content module.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "lumen").mkdir()
+            (folder / "lumen/copy.json").write_text(json.dumps(COPY, ensure_ascii=False))
+            (folder / "lumen/facts.json").write_text(json.dumps(FACTS, ensure_ascii=False))
+            code = (
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                "from reelforge.models.promo import FIELDS, MODEL\n"
+                f"folder = Path({str(folder)!r})\n"
+                "copy = json.loads((folder / 'lumen/copy.json').read_text())\n"
+                "print('reelforge.content' in sys.modules)\n"
+                "post = MODEL.compose('lumen', folder / 'lumen', copy)\n"
+                "print(post['hook_text'])\n"
+            )
+            done = subprocess.run(
+                [sys.executable, "-P", "-c", code],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            done.stdout.splitlines(), ["False", "Una lampada che si accende da sola? Eccola."]
+        )
 
 
 if __name__ == "__main__":
