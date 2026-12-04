@@ -1,14 +1,13 @@
-"""The rules the engine checks before composing: those of each
-slide come from its block (reelforge/blocks/), here those of the explainer and of the promo and
-news-recap models (the blocks, the reel length but for a news recap), of the meme (its image),
-the neighbouring backgrounds and the caption; the rules of a brand pack model live in the brand
-pack. Each one stops with the list of those that do not hold."""
+"""The rules the engine checks before composing that are not about one model: those of each
+slide come from its block (reelforge/blocks/), those of a model from its module (models/, such as
+the explainer's slides and reel length) or from the brand pack; here those of the meme (its
+image), the neighbouring backgrounds, the caption, the slide limit and the reel cover. Each one
+stops with the list of those that do not hold."""
 
-from reelforge.blocks import CATALOG, RENAMED_BLOCKS, THEME_CLASSES, Check, renamed_block
+from reelforge.blocks import CATALOG, THEME_CLASSES, Check
 
 from . import brand_texts
-from .models import EXPLAINER_MODEL, POINT
-from .texts import EMOJI, HASHTAG, by_source
+from .texts import EMOJI, HASHTAG
 
 MAX_SLIDES = 10  # the Instagram limit for a carousel
 # The Instagram limits for the caption: beyond them, the post does not go out.
@@ -24,36 +23,6 @@ WIPE = 0.5
 COVER_MARGIN = 0.05
 # The setup of a meme is the title of its image block: the messages call it as copy.json does.
 SETUP = {"title": "setup"}
-
-
-def explainer_problems(slides: list[dict], facts: list[dict], max_seconds: int | None) -> list[str]:
-    """The rules of the «explainer» model, and of the promo and news-recap models built like it:
-    each slide a block among its own (a point, if it does not pick one), with the block's rules
-    (never the same pose twice in a row), then the whole reel within `max_seconds` (the
-    `reel_seconds` of copy.json; None, for a news recap, as long as its news)."""
-    research = by_source(facts)
-    problems = []
-    for n, slide in enumerate(slides, start=1):
-        where = f"slide {n} ({slide.get('title', '')})"
-        kind = slide.get("kind", POINT)
-        if kind not in EXPLAINER_MODEL.kinds:
-            if kind in RENAMED_BLOCKS:
-                problems.append(f"{where}: unknown kind «{kind}»: {renamed_block(kind)}")
-            else:
-                problems.append(
-                    f"{where}: unknown kind «{kind}», they are {', '.join(EXPLAINER_MODEL.kinds)}"
-                )
-            continue
-        previous = slides[n - 2] if n > 1 else None
-        problems += CATALOG[kind].problems_of(slide, Check(where, research, previous=previous))
-    if max_seconds is None or problems:
-        return problems
-    if (seconds := reel_seconds(slides)) > max_seconds:
-        problems.append(
-            f"the reel lasts {seconds} seconds, more than the {max_seconds} of reel_seconds: "
-            "shorten the texts or remove a slide"
-        )
-    return problems
 
 
 def meme_problems(slide: dict) -> list[str]:
@@ -78,12 +47,6 @@ def slide_themes(slides: list[dict]) -> list[str]:
             theme = next(t for t in CATALOG[slide["kind"]].themes if t not in taken)
         themes.append(theme)
     return themes
-
-
-def reel_seconds(slides: list[dict]) -> int:
-    """How long the reel of the explainer lasts: the cover (or the image that makes it), one scene
-    per slide and the closing."""
-    return EXPLAINER_MODEL.reel_seconds({"slides": slides})
 
 
 def cover_ms(first_scene: float) -> int:
