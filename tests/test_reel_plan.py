@@ -60,9 +60,9 @@ class ReelPlanTest(unittest.TestCase):
         self.assertEqual(reel.seconds, 12.8)
 
     def test_the_voiceover_is_a_sound_of_the_plan_from_the_start_at_full_volume(self) -> None:
-        # Like the music and the whooshes: its file in the project, its length in hundredths.
-        long = Voiceover(Path("voice.wav"), 9.8049, (0, 2.5, 6.25))
-        self.assertEqual(plan(long).voiceover, Sound("voiceover", "assets/voice.wav", 9.8, 1))
+        # Like the music and the whooshes: its absolute source, its length in hundredths.
+        long = Voiceover(Path("/voices/voice.wav"), 9.8049, (0, 2.5, 6.25))
+        self.assertEqual(plan(long).voiceover, Sound("voiceover", "/voices/voice.wav", 9.8, 1))
         self.assertIsNone(plan().voiceover)
 
     def test_a_cut_starts_half_a_wipe_before_each_scene_after_the_first(self) -> None:
@@ -77,7 +77,7 @@ class ReelPlanTest(unittest.TestCase):
         )
         whoosh = reel.cuts[0].whoosh
         self.assertEqual(
-            (whoosh.src, whoosh.seconds, whoosh.volume), ("assets/sfx/swish.wav", 0.57, 0.8)
+            (whoosh.src, whoosh.seconds, whoosh.volume), ("/brand/sfx/swish.wav", 0.57, 0.8)
         )
         voiced = plan(VOICEOVER)
         self.assertEqual([cut.start for cut in voiced.cuts], [2.25, 6, 9.55])
@@ -106,7 +106,7 @@ class ReelPlanTest(unittest.TestCase):
         [sticker] = reel.scenes[0].sounds
         self.assertEqual(
             (sticker.id, sticker.src, sticker.at, sticker.seconds, sticker.volume),
-            ("sfx-sticker", "assets/sfx/chime.wav", 2.2, 0.72, 0.7),
+            ("sfx-sticker", "/brand/sfx/chime.wav", 2.2, 0.72, 0.7),
         )
         self.assertEqual(reel.scenes[1].sounds, ())
         [pop] = reel.scenes[3].sounds

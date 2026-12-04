@@ -1,13 +1,17 @@
 """The HyperFrames Renderer outside its pages (tests/test_compose.py): the layout check after the
-HyperFrames one, the times of the slides and the pinned version of every npx call."""
+HyperFrames one, the times of the slides, the pinned version of every npx call and where the reel
+project keeps the sounds of its Scene Plan."""
 
+import re
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from reelforge import hyperframes, models, render
+from reelforge import brand, compose, hyperframes, models, render
+from reelforge.voiceover import Voiceover
 
 
 def finding(severity: str, time: float) -> dict:
@@ -116,6 +120,69 @@ class PinnedVersionTest(unittest.TestCase):
                 hyperframes.hyperframes(project, "render")
             self.assertIn("1.0.0", str(stop.exception))
             self.assertIn("2.0.0", str(stop.exception))
+
+
+class ReelSoundsTest(unittest.TestCase):
+    """The reel plan points to the sources of its sounds; the reel project keeps them in assets/,
+    as its page has always named them."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.project = root / "reel"
+        effects = root / "brand/effects"
+        (effects / "cuts").mkdir(parents=True)
+        (effects / "chime.wav").write_bytes(b"chime")
+        (effects / "cuts/swish.wav").write_bytes(b"swish")
+        self.track = root / "brand/music/track.mp3"
+        self.track.parent.mkdir()
+        self.track.write_bytes(b"music")
+        self.voice = root / "voices/voice.wav"
+        self.voice.parent.mkdir()
+        self.voice.write_bytes(b"voice")
+        pack = replace(
+            brand.current(),
+            sfx=effects,
+            sfx_roles={"sticker": "chime.wav", "cut": "cuts/swish.wav"},
+        )
+        self.enterContext(mock.patch.object(brand, "current", lambda: pack))
+        model = models.EXPLAINER_MODEL
+        self.post = render.composed(model.name, render.examples_of(model))
+        self.scenes = model.reel(self.post)
+
+    def reel(self, music: str | None, voiceover: Voiceover | None) -> str:
+        """The page of the reel project written from the plan with `music` and `voiceover`."""
+        plan = compose.reel_plan(self.post, self.scenes, voiceover, music=music)
+        self.project.mkdir(exist_ok=True)
+        # assets.sync copied the brand pack's effects folder (render.prepare).
+        render.sync(self.project, self.post, models.EXPLAINER_MODEL.name, Path())
+        hyperframes.HyperFrames().reel(self.project, self.post, plan)
+        return (self.project / "index.html").read_text()
+
+    def test_the_sources_are_kept_in_assets_and_the_page_names_them_there(self) -> None:
+        spoken = Voiceover(self.voice, 3.0, (0.0,))
+        page = self.reel(str(self.track), spoken)
+        sources = {
+            tag[1]: tag[2]
+            for tag in re.finditer(r'<audio [^>]*id="([^"]+)"[^>]*src="([^"]+)"', page)
+        }
+        self.assertEqual(sources["bgm"], "assets/music.mp3")
+        self.assertEqual(sources["voiceover"], "assets/voice.wav")
+        self.assertEqual(sources["sfx-sticker"], "assets/sfx/chime.wav")
+        self.assertEqual(sources["whoosh-1"], "assets/sfx/cuts/swish.wav")
+        assets = self.project / "assets"
+        self.assertEqual((assets / "music.mp3").read_bytes(), b"music")
+        self.assertEqual((assets / "voice.wav").read_bytes(), b"voice")
+        self.assertEqual((assets / "sfx/cuts/swish.wav").read_bytes(), b"swish")
+
+    def test_without_music_or_voiceover_the_copies_of_a_previous_fill_go(self) -> None:
+        self.reel(str(self.track), Voiceover(self.voice, 3.0, (0.0,)))
+        page = self.reel(None, None)
+        self.assertNotIn('id="bgm"', page)
+        self.assertNotIn('id="voiceover"', page)
+        self.assertFalse((self.project / "assets/music.mp3").exists())
+        self.assertFalse((self.project / "assets/voice.wav").exists())
 
 
 if __name__ == "__main__":

@@ -75,10 +75,9 @@ def prepare(
     post = composed(cf, content)
 
     def scored(seconds: float) -> str | None:
-        """The music of the reel, found in its project (assets.music)."""
-        project = out / cf / REEL
-        (project / "assets").mkdir(parents=True, exist_ok=True)
-        return music(project, cf, math.ceil(seconds))
+        """The source of the music of the reel, from the brand pack (assets.music)."""
+        track = music(cf, math.ceil(seconds))
+        return str(track) if track else None
 
     # Before anything is written: a voiceover that does not fit the reel stops here.
     planned = plans.of(cf, post, content, formats, music=scored)
@@ -127,7 +126,6 @@ def prepare(
         elif format == IMAGE:
             project_renderer.image(project, post, planned.image)
         else:
-            voiceover.place(project, spoken)
             project_renderer.reel(project, post, planned.reel)
         print(project)
 

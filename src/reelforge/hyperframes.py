@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -50,6 +50,8 @@ AUDIO = re.compile(r"<audio\b", re.IGNORECASE)
 CUT_TRACK = 3
 # The ids the HyperFrames app gave the music and the whoosh, kept so the projects do not change.
 MUSIC_ID, WHOOSH_ID = "hf-o2hm", "hf-9x5y"
+# Where the reel project keeps the sounds of its Scene Plan (staged_sounds).
+MUSIC_ASSET, VOICE_ASSET, EFFECTS = "assets/music.mp3", "assets/voice.wav", "assets/sfx"
 # Where the blocks go in the page: their CSS, the slides or the scenes, their scripts.
 STYLES, PARTS, SCRIPTS = "      /* blocks */\n", "      <!-- blocks -->\n", "      // blocks\n"
 # The presenter of a scene with a presenter track: her element with the pose image alone in it.
@@ -85,7 +87,7 @@ class HyperFrames:
 
     def reel(self, project: Path, post: dict, plan: ReelPlan) -> None:
         copy_project_files(project, "reel")
-        write_reel(project, post, plan)
+        write_reel(project, post, staged_sounds(project, plan))
 
     def check(self, project: Path, label: str) -> None:
         """The HyperFrames check, and the cut texts it reports only as warnings."""
@@ -266,6 +268,54 @@ def write_image(project: Path, post: dict, plan: ImagePlan) -> None:
     source = with_variables(assemble("image", [block], [frame], page), [block], post)
     source = ROOT_DURATION.sub(lambda m: f'{m[1]}{plan.seconds:g}"', source, count=1)
     _write_page(project, source)
+
+
+def staged_sounds(project: Path, plan: ReelPlan) -> ReelPlan:
+    """The reel plan with its sounds in the project's assets/: the music in MUSIC_ASSET and the
+    Voiceover in VOICE_ASSET, copied from their sources, and without them not even the copy of a
+    previous fill, which would make the render take the reel as scored or voiced; the effects in
+    EFFECTS, where assets.sync copied the brand pack's effects folder. A relative source, the
+    literal `src` of a block, is already a path in the project and stays as it is."""
+    scenes = tuple(
+        replace(scene, sounds=tuple(_effect(project, sound) for sound in scene.sounds))
+        for scene in plan.scenes
+    )
+    cuts = tuple(
+        replace(cut, whoosh=_effect(project, cut.whoosh) if cut.whoosh else None)
+        for cut in plan.cuts
+    )
+    music = _copied(project, plan.music, MUSIC_ASSET)
+    voiceover = _copied(project, plan.voiceover, VOICE_ASSET)
+    return replace(plan, scenes=scenes, cuts=cuts, music=music, voiceover=voiceover)
+
+
+def _copied(project: Path, sound: Sound | None, asset: str) -> Sound | None:
+    """`sound` with its source copied to `asset` in the project; without it, no copy there."""
+    target = project / asset
+    if sound is None:
+        target.unlink(missing_ok=True)
+        return None
+    if not Path(sound.src).is_absolute():
+        return sound
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(sound.src, target)
+    return replace(sound, src=asset)
+
+
+def _effect(project: Path, sound: Sound) -> Sound:
+    """An effect in EFFECTS of the project, at its path inside the brand pack's effects folder,
+    which assets.sync already copied; a source elsewhere is copied by its name if missing."""
+    source = Path(sound.src)
+    if not source.is_absolute():
+        return sound
+    folder = brand.current().sfx
+    inside = folder is not None and source.is_relative_to(folder.absolute())
+    name = source.relative_to(folder.absolute()).as_posix() if inside else source.name
+    target = project / EFFECTS / name
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, target)
+    return replace(sound, src=f"{EFFECTS}/{name}")
 
 
 def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:

@@ -8,7 +8,6 @@ own module (presenter_track.py) reads it and attaches it to the Voiceover."""
 from __future__ import annotations
 
 import json
-import shutil
 import sys
 import tomllib
 import wave
@@ -26,7 +25,8 @@ if TYPE_CHECKING:
 # whose `[files]` may rename the two files.
 FOLDER = "voices"
 KEY = "speech_voice"
-# Where the reel project keeps its copy of voice.wav: with it the reel is voiced (place, voiced).
+# Where the HyperFrames reel project keeps its copy of voice.wav (hyperframes.staged_sounds):
+# with it the reel is voiced (voiced).
 ASSET = "assets/voice.wav"
 
 
@@ -113,16 +113,8 @@ def word_starts(timings: Path) -> tuple[float, ...]:
     return tuple(sorted(starts))
 
 
-def place(project: Path, voiceover: Voiceover | None) -> None:
-    """The copy of voice.wav in the reel project; without a voiceover, not even the copy of a
-    previous fill, which would make the render take the reel as voiced."""
-    (project / ASSET).unlink(missing_ok=True)
-    if voiceover:
-        shutil.copy(voiceover.wav, project / ASSET)
-
-
 def voiced(project: Path) -> bool:
-    """Whether the reel project has its copy of a voiceover (place)."""
+    """Whether the reel project has its copy of a voiceover, which the Renderer stages there."""
     return (project / ASSET).is_file()
 
 
