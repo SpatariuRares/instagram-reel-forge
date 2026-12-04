@@ -1,6 +1,6 @@
-"""The public API names the Renderer, not HyperFrames: the Renderer-neutral names work, and the
-old HyperFrames names still work for one minor version, with a DeprecationWarning that names the
-replacement."""
+"""The public API names the Renderer, not HyperFrames: the Renderer-neutral names work, the old
+HyperFrames name is gone in 0.4.0, and the old brand pack names still work for one minor version,
+with a DeprecationWarning that names the replacement."""
 
 import unittest
 import warnings
@@ -53,29 +53,15 @@ class RendererNamesTest(unittest.TestCase):
         self.assertEqual(Checked.checked, [(Path("reel"), "post/reel")])
         self.assertIn("check_render", api.__all__)
 
-    def test_check_hyperframes_still_checks_and_warns_with_its_replacement(self) -> None:
-        with self.assertWarns(DeprecationWarning) as warned:
-            old = api.check_hyperframes
-        old(Path("reel"), "post/reel")
-        self.assertEqual(Checked.checked, [(Path("reel"), "post/reel")])
-        self.assertEqual(
-            str(warned.warning),
-            "reelforge.api.check_hyperframes is deprecated and will be removed in 0.4.0: "
-            "use reelforge.api.check_render",
-        )
-        self.assertEqual(Path(warned.filename).name, Path(__file__).name)
-
-    def test_importing_the_old_name_warns_too(self) -> None:
-        with self.assertWarns(DeprecationWarning) as warned:
-            from reelforge.api import check_hyperframes  # noqa: F401, PLC0415
-        self.assertIn("reelforge.api.check_render", str(warned.warning))
-
-    def test_a_star_import_still_gets_the_old_name_with_its_warning(self) -> None:
+    def test_check_hyperframes_is_removed_in_0_4_0(self) -> None:
         names: dict = {}
-        with self.assertWarns(DeprecationWarning) as warned:
-            exec("from reelforge.api import *", names)  # noqa: S102
-        self.assertIs(names["check_hyperframes"], api.check_render)
-        self.assertIn("reelforge.api.check_render", str(warned.warning))
+        exec("from reelforge.api import *", names)  # noqa: S102
+        with self.assertRaises(AttributeError):
+            api.check_hyperframes  # noqa: B018
+        with self.assertRaises(ImportError):
+            exec("from reelforge.api import check_hyperframes", {})  # noqa: S102
+        self.assertNotIn("check_hyperframes", names)
+        self.assertNotIn("check_hyperframes", api.__all__)
 
     def test_an_unknown_name_is_still_an_attribute_error(self) -> None:
         with self.assertRaises(AttributeError):
@@ -101,7 +87,7 @@ class OldBrandPackNamesTest(unittest.TestCase):
         with self.assertWarns(DeprecationWarning) as warned:
             faces = pack.font_faces
         self.assertEqual(faces, hyperframes.font_faces(pack))
-        self.assertIn("removed in 0.4.0", str(warned.warning))
+        self.assertIn("removed in 0.5.0", str(warned.warning))
         with self.assertWarns(DeprecationWarning):
             face = pack.fonts[0].face
         self.assertEqual(face, hyperframes.font_faces(replace(pack, fonts=pack.fonts[:1])))

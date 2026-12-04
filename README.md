@@ -820,9 +820,20 @@ Starting in **0.3.x**, import `ready`, `options`, `run`, and `checked` from
 same release that introduces the extension, with no compatibility period. The helpers and
 their behavior are unchanged.
 
-Separately, `reelforge.api.check_hyperframes` is now
-`reelforge.api.check_render`. The old name still works until 0.4.0 and raises a
-`DeprecationWarning` that names the replacement.
+Separately, `reelforge.api.check_hyperframes` became `reelforge.api.check_render`; the old
+name was removed in 0.4.0.
+
+#### Migrate brand pack blocks in 0.4.x
+
+Starting in **0.4.0**, the Renderer stages the fonts and the presenter image itself. Three old
+names still work until 0.5.0 and raise a `DeprecationWarning` that names the replacement:
+`Brand.font_faces` and `Font.face` (the Renderer writes the font faces) and
+`reelforge.presenter.IMAGE` (now `reelforge.blocks.PRESENTER_IMAGE`).
+
+A Renderer adapter now also answers `audio(project)` with the reel's audio facts, and the
+Scene Plans carry absolute `sources` that the Renderer copies into its own project. The
+`handoff.json` `cover_ms` and `first_scene_seconds` of a voiced reel now follow the first voiced
+scene, as rendered.
 
 ### Publishing boundary and Handoff
 

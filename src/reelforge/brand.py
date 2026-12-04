@@ -179,7 +179,7 @@ class _Fonts:
 
 # The old names of brand pack blocks, aliases that stay for one minor version (as ADR-0001 kept
 # the old API names), and the version that removes them.
-REMOVED_IN = "0.4.0"
+REMOVED_IN = "0.5.0"
 
 
 def deprecated(name: str, replacement: str) -> None:
