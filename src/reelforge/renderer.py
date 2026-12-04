@@ -19,7 +19,9 @@ class Renderer(Protocol):
     """A Renderer: its name, the one of `providers.renderer`, its `schema`, the dataclass of its
     settings in [renderer.<name>] (None without), and what it does with the Scene
     Plans of a post. Each project is a folder the Engine has made, with the assets of the post
-    (assets/, the presenter, the illustrations, the voiceover) already in it."""
+    (assets/, the presenter, the illustrations) already in it. The sounds, the music and the
+    Voiceover of a reel plan point to their absolute source files: the Renderer stages them in
+    its own layout."""
 
     name: ClassVar[str]
     schema: ClassVar[type | None]

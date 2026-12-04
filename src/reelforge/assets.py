@@ -120,19 +120,17 @@ def _effects(project: Path, source: Path | None) -> None:
         effects.rmdir()
 
 
-def music(project: Path, cf: str, seconds: int) -> str | None:
-    """The track of the reel, rotating among the brand pack tracks at least as long as the reel:
-    always the same one for a post. Without music in the brand pack, the reel stays silent."""
+def music(cf: str, seconds: int) -> Path | None:
+    """The track of the reel, as an absolute source, rotating among the brand pack tracks at
+    least as long as the reel: always the same one for a post. Without music in the brand pack,
+    the reel stays silent. The Renderer stages it in its project."""
     folder = brand.current().music
     found = sorted(folder.glob("*.mp3")) if folder else []
     tracks = [track for track in found if track_seconds(track) >= seconds]
-    target = project / "assets/music.mp3"
     if tracks:
-        shutil.copy(tracks[zlib.crc32(cf.encode()) % len(tracks)], target)
-        return "assets/music.mp3"
+        return tracks[zlib.crc32(cf.encode()) % len(tracks)].absolute()
     if found:
         print(f"{cf}: no track in {folder}, the reel stays silent", file=sys.stderr)
-    target.unlink(missing_ok=True)
     return None
 
 

@@ -12,15 +12,16 @@ from . import brand, presenter_track
 from .models import model_of
 from .presenter_track import TalkingScene
 from .rules import WIPE
-from .voiceover import ASSET, Voiceover
+from .voiceover import Voiceover
 
 # The sounds of the reel format: the music (the engine picks it from the brand pack tracks, as
 # long as the reel), lower under a Voiceover, the whoosh of each cut and the Voiceover, from the
-# start of the reel at full volume. These are timing/mixing cues, not default audio sources.
+# start of the reel at full volume. These are timing/mixing cues, not default audio sources: the
+# Scene Plan gives each its absolute source file, and the Renderer stages it in its own layout.
 MUSIC = Sound("bgm", "", 0, 0.8, fade_in=0.2, fade_out=1.2)
 UNDER_VOICEOVER = 0.3
 WHOOSH = Sound("whoosh", "", 0.57, 0.8, role="cut")
-VOICEOVER = Sound("voiceover", ASSET, 0, 1)
+VOICEOVER = Sound("voiceover", "", 0, 1)
 
 
 # How long a static frame lasts, standalone or in a carousel.
@@ -137,7 +138,8 @@ def reel_plan(
     block moves them for the length of the scene. A cut at the start of each scene after the
     first, its wipe centred on the change, its colour in turn and its whoosh with the wipe; the
     music as long as the reel, lower under a Voiceover, mixed where the model of the post says;
-    the Voiceover as long as voice.wav, in hundredths of a second."""
+    the Voiceover as long as voice.wav, in hundredths of a second. `music` is the absolute source
+    of the track; the Voiceover's source is its voice.wav, made absolute."""
     voiced_ends = voiceover.scene_ends() if voiceover else ()
     planned, at = [], 0
     for n, scene in enumerate(scenes):
@@ -162,14 +164,22 @@ def reel_plan(
         cuts.append(ReelCut(start, "accent" if n % 2 == 0 else "action", whoosh))
     volume = UNDER_VOICEOVER if voiceover else MUSIC.volume
     music = replace(MUSIC, src=music, seconds=at, volume=volume) if music else None
-    spoken = replace(VOICEOVER, seconds=round(voiceover.seconds, 2)) if voiceover else None
+    spoken = (
+        replace(VOICEOVER, src=str(voiceover.wav.absolute()), seconds=round(voiceover.seconds, 2))
+        if voiceover
+        else None
+    )
     after_cuts = model_of(post).music_after_cuts
     return ReelPlan(tuple(planned), tuple(cuts), music, spoken, at, after_cuts)
 
 
 def effect(cue: Sound) -> Sound | None:
-    """Resolve only declared roles; explicit custom-block sources keep their meaning."""
+    """Resolve only declared roles, to the absolute file in the brand pack's effects folder
+    (style.sfx); explicit custom-block sources keep their meaning."""
     if cue.role is None:
         return cue
-    source = brand.current().sfx_roles.get(cue.role)
-    return replace(cue, src=f"assets/sfx/{source}", role=None) if source else None
+    pack = brand.current()
+    source = pack.sfx_roles.get(cue.role)
+    if not source or pack.sfx is None:
+        return None
+    return replace(cue, src=str((pack.sfx / source).absolute()), role=None)
