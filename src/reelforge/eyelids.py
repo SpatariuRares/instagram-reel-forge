@@ -2,8 +2,8 @@
 presenter (blinks.py). Like mouths.py it needs numpy and Pillow (the `outfit` extra), and it
 finds the head on the pose the same way.
 
-The eyelid sheet is a 2×1 grid of equal cells on a white background, the same front-facing head
-at the same size in both, only the eyes changing:
+The eyelid sheet is a 2×1 grid of equal cells on a white background, the same head at the angle
+of the pose (not front-facing) and at the same size in both, only the eyes changing:
 
     neutral   blink
 

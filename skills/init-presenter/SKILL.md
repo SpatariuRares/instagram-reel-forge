@@ -269,17 +269,18 @@ written **last**, with only the poses that got their mouths.
 3. **The prompts.** For each chosen pose, write into `presenter_prompts`, under a heading
    "Talking pose <pose>", the two sheet prompts of the engine's guidance (README, "Prompt guidance
    for the Image Provider"), in English, with the look of `presenter_character`:
-   - mouth sheet: "A 4×2 grid of the same character's head, front-facing, identical size and
-     position in every cell, wide white gutters, pure white #FFFFFF background, no text, no
-     shadows. Draw the head exactly as in the attached pose. Cell 1: the neutral face of the
-     pose. Cells 2-7 keep the neutral face and change ONLY the mouth: 2 closed (M, B, P), 3
-     slightly open, 4 open (A), 5 wide with the teeth (E), 6 round (O, U), 7 top teeth on the
-     lower lip (F, V). Cell 8 empty."
-   - eyelid sheet: "A 2×1 grid of the same character's head, front-facing, identical size and
-     position in both cells, wide white gutters, pure white #FFFFFF background, no text, no
-     shadows. Draw the head exactly as in the attached pose. Cell 1: the neutral face of the
-     pose, eyes open. Cell 2: the same face with ONLY the eyes closed, relaxed, nothing else
-     changed."
+   - mouth sheet: "A 4×2 grid of the same character's head, identical size and position in
+     every cell, wide white gutters, pure white #FFFFFF background, no text, no shadows. Draw
+     the head exactly as in the attached pose: same angle, same tilt, same direction of the
+     eyes (not front-facing). Cell 1: the neutral face of the pose exactly as drawn. Cells
+     2-7 keep the neutral face and change ONLY the mouth: 2 closed (M, B, P), 3 slightly
+     open, 4 open (A), 5 wide with the teeth (E), 6 round (O, U), 7 top teeth on the lower
+     lip (F, V). Cell 8 empty."
+   - eyelid sheet: "A 2×1 grid of the same character's head, identical size and position in
+     both cells, wide white gutters, pure white #FFFFFF background, no text, no shadows. Draw
+     the head exactly as in the attached pose: same angle, same tilt, same direction of the
+     eyes (not front-facing). Cell 1: the neutral face of the pose exactly as drawn, eyes
+     open. Cell 2: the same face with ONLY the eyes closed, relaxed, nothing else changed."
 
    A section already there is kept; the headings also tell the next session which poses were
    chosen.

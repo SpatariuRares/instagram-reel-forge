@@ -348,7 +348,7 @@ base = ["explain", "point"]   # start with a few poses of one outfit
 
 `reelforge mouths <sheet> <outfit> <pose>` (extra `outfit`: numpy and Pillow) writes that fit
 file from a **mouth sheet** of the pose. The sheet is a 4×2 grid of equal cells on pure white,
-one front-facing head per cell, in this order:
+one head per cell, at the angle of the pose (not front-facing), in this order:
 
 ```text
 neutral   closed   small   open
@@ -356,11 +356,12 @@ wide      round    fv      (empty)
 ```
 
 Prompt guidance for the Image Provider (keep it in the `presenter_prompts` file): "A 4×2 grid of
-the same character's head, front-facing, identical size and position in every cell, wide white
-gutters, pure white #FFFFFF background, no text, no shadows. Draw the head exactly as in the
-attached pose. Cell 1: the neutral face of the pose. Cells 2-7 keep the neutral face and change
-ONLY the mouth: 2 closed (M, B, P), 3 slightly open, 4 open (A), 5 wide with the teeth (E), 6 round
-(O, U), 7 top teeth on the lower lip (F, V). Cell 8 empty." Attach the pose PNG as the reference.
+the same character's head, identical size and position in every cell, wide white gutters, pure
+white #FFFFFF background, no text, no shadows. Draw the head exactly as in the attached pose: same
+angle, same tilt, same direction of the eyes (not front-facing). Cell 1: the neutral face of the
+pose exactly as drawn. Cells 2-7 keep the neutral face and change ONLY the mouth: 2 closed (M, B,
+P), 3 slightly open, 4 open (A), 5 wide with the teeth (E), 6 round (O, U), 7 top teeth on the
+lower lip (F, V). Cell 8 empty." Attach the pose PNG as the reference.
 
 The command aligns the heads, takes the window where the mouths differ from the neutral one, finds
 the neutral head on the pose, and writes into the outfit folder the six patches
@@ -380,9 +381,10 @@ neutral   blink
 ```
 
 Prompt guidance for the Image Provider (keep it in the `presenter_prompts` file too): "A 2×1 grid
-of the same character's head, front-facing, identical size and position in both cells, wide white
-gutters, pure white #FFFFFF background, no text, no shadows. Draw the head exactly as in the
-attached pose. Cell 1: the neutral face of the pose, eyes open. Cell 2: the same face with ONLY the
+of the same character's head, identical size and position in both cells, wide white gutters, pure
+white #FFFFFF background, no text, no shadows. Draw the head exactly as in the attached pose: same
+angle, same tilt, same direction of the eyes (not front-facing). Cell 1: the neutral face of the
+pose exactly as drawn, eyes open. Cell 2: the same face with ONLY the
 eyes closed, relaxed, nothing else changed." Attach the pose PNG as the reference.
 
 The command takes the window where the closed eyes differ from the neutral head, finds the neutral
