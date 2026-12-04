@@ -12,7 +12,7 @@ import shutil
 import unittest
 from contextlib import redirect_stdout
 
-from reelforge import blinks, cli
+from reelforge import blinks, cli, presenter_track
 
 from . import test_pose_track as posing
 from . import test_presenter_track as lips
@@ -235,6 +235,43 @@ class PoseBlinkTest(unittest.TestCase):
         self.assertEqual(source.count('class="eyelids"'), 2)
         self.assertIn('data-blinks="[[2.0,&quot;spiega&quot;],[7.0,&quot;pensa&quot;]]"', source)
         self.assertIn(".eyelids[data-pose=", source)
+
+
+class SceneTalkingDataTest(unittest.TestCase):
+    """The talking data the Presenter track gives one reel scene: its rules hold there, without
+    the Scene Plan composer."""
+
+    setUp = posing.PoseTrackTest.setUp
+    talking = posing.PoseTrackTest.talking
+
+    def track(self, poses: tuple, blinks: tuple = ()) -> presenter_track.Track:
+        frames = round(LENGTH * 15)
+        return presenter_track.Track(
+            15, 0.03, ("open",) * frames, 15, (0.5,) * frames, DURATION, blinks, poses
+        )
+
+    def scene(self, pose: str, track: presenter_track.Track):
+        """The talking data of a scene in `pose` from 1 s to 9 s."""
+        return presenter_track.talking_scene({}, {"pose": pose}, 1.0, 8.0, track)
+
+    def test_the_cover_and_closing_poses_are_fixed(self) -> None:
+        self.talking()
+        track = self.track(((3.5, "indica"), (5.0, "ciao"), (6.1, "pensa")))
+        # A talking scene never switches to the cover pose (ciao)…
+        changes = [(at, pose.pose) for at, pose in self.scene("spiega", track).poses]
+        self.assertEqual(changes, [(3.5, "indica"), (6.1, "pensa")])
+        # …and a scene in the cover pose keeps it.
+        self.assertEqual(self.scene("ciao", track).poses, ())
+
+    def test_no_blink_falls_on_a_pose_change(self) -> None:
+        self.talking()
+        base = self.root / "presenter/base"
+        give_eyelids(base, "spiega")
+        give_eyelids(base, "indica")
+        # A blink 0.2 s before the change to indica, one 0.1 s after it, one far from it.
+        track = self.track(((3.5, "indica"),), (2.0, 3.3, 3.6, 6.0))
+        blink = self.scene("spiega", track).blink
+        self.assertEqual(blink.times, ((2.0, "spiega"), (6.0, "indica")))
 
 
 if __name__ == "__main__":
