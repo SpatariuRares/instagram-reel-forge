@@ -67,7 +67,6 @@ from .config import (
     ConfigError,
     described,
     provider_table,
-    setting_problems,
     voice_file_section,
 )
 from .language import LANGUAGES
@@ -457,7 +456,7 @@ def _image_settings(name: str, given: object) -> dict[str, str]:
     given = {} if given is None else given
     if not isinstance(given, dict) or set(given) - set(keys):
         raise InitError(f"images_settings is a table with {', '.join(keys)}")
-    absent, wrong = setting_problems(settings, given)
+    absent, wrong = images.setting_problems(name, given)
     if absent:
         raise InitError(
             f"images is {name}, whose settings (images_settings, or the --images-<setting> flags) "

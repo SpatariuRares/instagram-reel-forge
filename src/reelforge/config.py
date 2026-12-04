@@ -84,7 +84,8 @@ from pathlib import Path
 from . import page_types
 from .language import LANGUAGES
 from .page_types import FORMATS, Preset, known_formats
-from .registry import REGISTRIES, VOICE_SECTIONS, Names
+from .registry import REGISTRIES, VOICE_SECTIONS, Names, required_settings
+from .registry import filled as _filled
 
 FILE = "reelforge.toml"
 # The file of the brand pack, in folders.brand (brand.py): config reads only its [preset] table.
@@ -143,33 +144,9 @@ class ImageSettings:
     )
 
 
-def required_settings(settings: type) -> list[Field]:
-    """The settings of the dataclass `settings` a section must have: those without a default."""
-    return [key for key in fields(settings) if key.default is MISSING]
-
-
-def setting_problems(settings: type, section: dict) -> tuple[list[Field], list[Field]]:
-    """What the engine refuses in `section`, the values of the settings of the dataclass
-    `settings`, in its order: the required settings absent, and the settings present whose value
-    is not a non-empty string. The same check for reelforge.toml, `reelforge init` and
-    `reelforge provider set`."""
-    absent = [key for key in required_settings(settings) if section.get(key.name) is None]
-    wrong = [
-        key
-        for key in fields(settings)
-        if section.get(key.name) is not None and not _filled(section[key.name])
-    ]
-    return absent, wrong
-
-
 def described(keys: list[Field]) -> str:
     """The settings `keys`, each with what it is: «url (the address of the server…) and …»."""
     return joined([f"{key.name} ({key.metadata['what']})" for key in keys])
-
-
-def _filled(value: object) -> bool:
-    """A setting the engine accepts: a non-empty string."""
-    return isinstance(value, str) and bool(value.strip())
 
 
 @dataclass(frozen=True)
@@ -397,7 +374,7 @@ def _image_settings(file: Path, table: object, name: str) -> ImageSettings | Non
             f"{file}: {where} is missing (the settings of the {KIND_TERMS['images']} chosen in "
             f"providers.images), a table with {required}"
         )
-    absent, wrong = setting_problems(settings, section)
+    absent, wrong = REGISTRIES["images"].setting_problems(name, section)
     for key in fields(settings):
         what = key.metadata["what"]
         if key in absent or (key in wrong and key.default is MISSING):

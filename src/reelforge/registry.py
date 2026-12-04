@@ -12,7 +12,7 @@ registries read the sections declared here for its adapters (VOICE_SECTIONS,
 TRANSCRIPTION_SECTIONS), which tests pin to the adapters of the skill."""
 
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import MISSING, Field, dataclass, fields
 from importlib import import_module
 
 
@@ -33,9 +33,39 @@ class Registry:
         """The dataclass of the settings of the Provider `name`; None if it has none."""
         return getattr(self.adapters().get(name), "schema", None)
 
+    def setting_problems(self, name: str, section: dict) -> tuple[list[Field], list[Field]]:
+        """What the engine refuses in `section`, the settings given for the Provider `name`
+        (setting_problems); nothing for a Provider without settings."""
+        schema = self.schema(name)
+        return ([], []) if schema is None else setting_problems(schema, section)
+
     def with_settings(self) -> dict[str, type]:
         """The Providers of this kind that have settings, by name, with their dataclass."""
         return {name: schema for name in self.names if (schema := self.schema(name))}
+
+
+def required_settings(settings: type) -> list[Field]:
+    """The settings of the dataclass `settings` a section must have: those without a default."""
+    return [key for key in fields(settings) if key.default is MISSING]
+
+
+def setting_problems(settings: type, section: dict) -> tuple[list[Field], list[Field]]:
+    """What the engine refuses in `section`, the values of the settings of the dataclass
+    `settings`, in its order: the required settings absent, and the settings present whose value
+    is not a non-empty string. The same check for reelforge.toml, `reelforge init` and
+    `reelforge provider set`."""
+    absent = [key for key in required_settings(settings) if section.get(key.name) is None]
+    wrong = [
+        key
+        for key in fields(settings)
+        if section.get(key.name) is not None and not filled(section[key.name])
+    ]
+    return absent, wrong
+
+
+def filled(value: object) -> bool:
+    """A setting the engine accepts: a non-empty string."""
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _adapters_of(module: str) -> Callable[[], Mapping[str, object]]:
