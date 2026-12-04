@@ -80,7 +80,7 @@ def eyelids(presenter: Presenter, outfit: str, pose: str) -> Patch | None:
         box = json.loads(file.read_text()).get("eyelids")
         if box is None:
             return None
-        return patch(box)
+        return patch(box, presenter.folder / outfit)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"{file}: not an eyelid fit ({error}): cut it again with `reelforge eyelids`")
 

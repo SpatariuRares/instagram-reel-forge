@@ -111,7 +111,7 @@ class HyperFrames:
     def reel(self, project: Path, post: dict, plan: ReelPlan) -> None:
         staged_sources(project, post, plan.sources)
         copy_project_files(project, "reel")
-        write_reel(project, post, staged_sounds(project, plan))
+        write_reel(project, post, staged_patches(project, staged_sounds(project, plan)))
 
     def check(self, project: Path, label: str) -> None:
         """The HyperFrames check, and the cut texts it reports only as warnings."""
@@ -441,6 +441,41 @@ def staged_sounds(project: Path, plan: ReelPlan) -> ReelPlan:
     music = _copied(project, plan.music, MUSIC_ASSET)
     voiceover = _copied(project, plan.voiceover, VOICE_ASSET)
     return replace(plan, scenes=scenes, cuts=cuts, music=music, voiceover=voiceover)
+
+
+def staged_patches(project: Path, plan: ReelPlan) -> ReelPlan:
+    """The reel Scene Plan with the mouth and eyelid patches of its talking presenter in PRESENTER
+    of the project, each at its path inside the outfit folder staged_sources copied there; a
+    source elsewhere is copied there by its name. Their sources become paths inside PRESENTER,
+    where the page finds them."""
+    wardrobe = plan.sources.presenter if plan.sources else None
+    folder = wardrobe.folder.absolute() if wardrobe else None
+
+    def staged(patch: Patch) -> Patch:
+        source = Path(patch.src)
+        if not source.is_absolute():
+            return patch
+        if folder is not None and source.is_relative_to(folder):
+            return replace(patch, src=source.relative_to(folder).as_posix())
+        target = project / PRESENTER / source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, target)
+        return replace(patch, src=source.name)
+
+    def mouths(pose: Talking) -> Talking:
+        return replace(pose, mouths=tuple((viseme, staged(p)) for viseme, p in pose.mouths))
+
+    def presenter(scene: TalkingScene | None) -> TalkingScene | None:
+        if scene is None:
+            return None
+        blink = scene.blink and replace(
+            scene.blink, eyelids=tuple((name, staged(p)) for name, p in scene.blink.eyelids)
+        )
+        poses = tuple((at, mouths(pose)) for at, pose in scene.poses)
+        return replace(scene, pose=mouths(scene.pose), poses=poses, blink=blink)
+
+    scenes = tuple(replace(scene, presenter=presenter(scene.presenter)) for scene in plan.scenes)
+    return replace(plan, scenes=scenes)
 
 
 def _copied(project: Path, sound: Sound | None, asset: str) -> Sound | None:

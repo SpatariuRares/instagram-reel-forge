@@ -61,8 +61,9 @@ def wardrobe(presenter: Presenter, outfit: str, poses: tuple[str, ...]) -> Wardr
 
 @dataclass(frozen=True)
 class Patch:
-    """A patch over a pose, a mouth or the closed eyelids: its image, as a path inside the outfit
-    folder, and its box on the pose PNG as it is on disk (not mirrored), in pose pixels."""
+    """A patch over a pose, a mouth or the closed eyelids: its image, as an absolute source in the
+    outfit folder the Renderer stages, and its box on the pose PNG as it is on disk (not
+    mirrored), in pose pixels."""
 
     src: str
     x: float
@@ -71,11 +72,12 @@ class Patch:
     h: float
 
 
-def patch(box: dict) -> Patch:
-    """The patch of a box of a fit file ({"file", "x", "y", "w", "h"}, the file in the outfit
-    folder). Raises KeyError, TypeError or ValueError on a malformed box."""
+def patch(box: dict, outfit: Path) -> Patch:
+    """The patch of a box of a fit file ({"file", "x", "y", "w", "h"}, the file in the `outfit`
+    folder), its image made absolute. Raises KeyError, TypeError or ValueError on a malformed
+    box."""
     return Patch(
-        str(box["file"]),
+        str((outfit / str(box["file"])).absolute()),
         float(box["x"]),
         float(box["y"]),
         float(box["w"]),
@@ -109,7 +111,9 @@ def talking(presenter: Presenter, outfit: str, pose: str) -> Talking | None:
     file = presenter.fit_file(outfit, pose)
     try:
         fit = json.loads(file.read_text())
-        mouths = tuple((viseme, patch(box)) for viseme, box in fit["mouths"].items())
+        mouths = tuple(
+            (viseme, patch(box, presenter.folder / outfit)) for viseme, box in fit["mouths"].items()
+        )
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"{file}: not a mouth fit file ({error}): cut it again with `reelforge mouths`")
     png = presenter.folder / outfit / f"{pose}.png"

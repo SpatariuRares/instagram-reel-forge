@@ -11,6 +11,7 @@ import re
 import shutil
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 
 from reelforge import blinks, cli, presenter_track
 
@@ -115,7 +116,13 @@ class BlinkTest(unittest.TestCase):
         self.assertEqual(blink.duration, DURATION)
         [(pose, eyelids)] = blink.eyelids
         self.assertEqual(pose, "spiega")
-        self.assertEqual(eyelids.src, "eyelids/spiega.png")
+        # The patch sources of the plan are absolute; the Renderer stages them in its project.
+        outfit = (self.root / "presenter/base").resolve()
+        self.assertTrue(Path(eyelids.src).is_absolute(), eyelids.src)
+        self.assertEqual(Path(eyelids.src).resolve(), outfit / "eyelids/spiega.png")
+        for _, mouth in scenes[1].presenter.pose.mouths:
+            self.assertTrue(Path(mouth.src).is_absolute(), mouth.src)
+            self.assertIn(outfit, Path(mouth.src).resolve().parents)
         self.assertEqual((eyelids.x, eyelids.y), (1, 0))
         # The HyperFrames project: the eyelid patch over the pose and the blinks in its data.
         found = re.findall(r'<div [^>]*class="presenter[^"]*"[^>]*data-talking[^>]*>', source)
