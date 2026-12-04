@@ -1,6 +1,6 @@
 """The motion of a reel, measured on the frames: the still stretches, the beats and the thresholds
 under which the reel is slow. `render` stops if one fails; a reel review reads the same measures
-with `reelforge motion`.
+with `reelforge motion`. The frames come from the media probe (media_probe.py).
 
 On grey frames at 10 per second and 108×192, a pixel changes if its brightness moves by more than
 10% from the frame before. A stretch is still when for at least 1 s less than 0.05% of the pixels
@@ -9,9 +9,7 @@ entrance, a sticker, a cut). The mean brightness is not enough: a sticker poppin
 less than 1%, as if it were still.
 """
 
-import subprocess
 from dataclasses import dataclass
-from pathlib import Path
 
 FPS = 10
 WIDTH, HEIGHT = 108, 192
@@ -57,36 +55,15 @@ def measure(changed: list[float], duration: float) -> Motion:
     return Motion(duration, stills, beats, longest / FPS)
 
 
-def motion(reel: Path) -> Motion:
-    duration = float(
-        subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", reel],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    )
-    gray = subprocess.run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-i",
-            reel,
-            "-vf",
-            f"fps={FPS},scale={WIDTH}:{HEIGHT},format=gray",
-        ]
-        + ["-f", "rawvideo", "-"],
-        capture_output=True,
-        check=True,
-    ).stdout
+def changes(gray: bytes) -> list[float]:
+    """The share of pixels changed in each frame against the previous one, from the grey frames
+    at FPS and WIDTH×HEIGHT; the first frame changes nothing."""
     size = WIDTH * HEIGHT
     frames = [gray[i : i + size] for i in range(0, len(gray) - size + 1, size)]
-    changed = [0.0] + [
+    return [0.0] + [
         sum(abs(a - b) > PIXEL for a, b in zip(before, after, strict=True)) / size
         for before, after in zip(frames, frames[1:], strict=False)
     ]
-    return measure(changed, duration)
 
 
 def problems(measured: Motion) -> list[str]:

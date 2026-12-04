@@ -11,6 +11,7 @@ from unittest import mock
 
 from reelforge import compose, config, models, render, renderer
 from reelforge.loudness import Loudness
+from reelforge.media_probe import MemoryProbe
 
 EXAMPLE = models.EXPLAINER_MODEL.name
 
@@ -111,21 +112,9 @@ class FakeRendererTest(unittest.TestCase):
         folder = self.out / EXAMPLE
         # A slide of a previous, longer render.
         (folder / "post-9.jpg").write_text("old")
-        normalized = []
-
-        def normalize(target: Path) -> Loudness:
-            normalized.append(target)
-            return Loudness(-15.0, -2.0)
-
+        probe = MemoryProbe(levels={folder / "reel.mp4": Loudness(-16.0, -3.0)})
         FakeRenderer.calls = []
-        with (
-            mock.patch.object(render, "has_audio", lambda _: True),
-            mock.patch.object(render.loudness, "silent", lambda _: False),
-            mock.patch.object(render.loudness, "normalize", normalize),
-            mock.patch.object(render.motion, "motion", lambda _: None),
-            mock.patch.object(render.motion, "problems", lambda _: []),
-        ):
-            render.render(EXAMPLE, self.content, self.out)
+        render.render(EXAMPLE, self.content, self.out, probe=probe)
         names = [call[:2] for call in FakeRenderer.calls]
         self.assertEqual(
             names,
@@ -140,7 +129,7 @@ class FakeRendererTest(unittest.TestCase):
         )
         # The level is checked on the video the Renderer made, where the Engine asked for it.
         self.assertEqual(FakeRenderer.calls[3][2], folder / "reel.mp4")
-        self.assertEqual(normalized, [folder / "reel.mp4"])
+        self.assertEqual(probe.measured, [folder / "reel.mp4"])
         # The slides the Renderer took, in order, become post-N.jpg; the old ones go.
         slides = sorted(folder.glob("post-*.jpg"), key=lambda p: int(p.stem.split("-")[1]))
         self.assertEqual([p.read_text() for p in slides], [f"slide {n}" for n in range(1, 8)])
