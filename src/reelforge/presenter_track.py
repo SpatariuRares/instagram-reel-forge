@@ -1,7 +1,10 @@
 """The Presenter track file, next to voice.wav in the voices folder of the post: this module
 writes it (the presenter track step, visemes.py, hands it the viseme frames, the bob, the pose
 changes and the blinks), reads it back and checks its version. Render reads it (attached) to lip
-sync the talking poses; without it the presenter stays still.
+sync the talking poses; without it the presenter stays still. For each reel scene the Scene Plan
+composer asks it for the talking data (talking_scene): the visemes, the bob, the pose changes and
+the blinks within the scene, with their rules: the cover and closing poses are fixed, and no
+blink falls on a pose change.
 
     presenter-track.json
     {"version": 1,
@@ -25,8 +28,11 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
+from . import blinks, brand
+from .blinks import Blink
+from .brand import Presenter
 from .paths import post_folder
-from .presenter import REST, VISEMES
+from .presenter import REST, VISEMES, Talking, fixed_poses, outfit_of, talking
 from .voiceover import FOLDER, Voiceover, file_names
 
 # The file, next to voice.wav, and the version of its format render reads.
@@ -147,3 +153,103 @@ def poses_of(poses: list) -> tuple[tuple[float, str], ...]:
     if any(b[0] < a[0] for a, b in pairwise(changes)):
         raise ValueError("pose changes not in time order")
     return changes
+
+
+@dataclass(frozen=True)
+class TalkingScene:
+    """The talking presenter of one scene, resolved from the presenter track: her talking pose
+    (its size in pixels and its mouth patches, where they go on the pose as it is on disk); the
+    visemes as changes, each (time in the reel, viseme), the first at the start of the scene,
+    `rest` showing the pose's own mouth; the talking bob, one (time in the reel, level from 0 to
+    1) per frame of `bob_frame` seconds. Times in hundredths of a second."""
+
+    pose: Talking
+    visemes: tuple[tuple[float, str], ...]
+    bob_frame: float
+    bob: tuple[tuple[float, float], ...]
+    # The pose changes inside the scene (pose_track.py), each (time in the reel, talking pose
+    # with its size and its mouths); none: she keeps her pose.
+    poses: tuple[tuple[float, Talking], ...] = ()
+    # The blinks of the scene, if her pose has an eyelid patch and the track has blinks.
+    blink: Blink | None = None
+
+
+def talking_scene(
+    post: dict, slide: dict, start: float, seconds: float, track: Track
+) -> TalkingScene | None:
+    """The talking data of the scene of `slide` from `start` for `seconds`: her visemes, her bob,
+    her pose changes and her blinks within the scene, if the slide shows her in a talking pose of
+    the post's outfit; otherwise None, and she stays still."""
+    presenter = brand.current().presenter
+    if presenter is None or slide.get("presenter", True) is False or "pose" not in slide:
+        return None
+    outfit = outfit_of(post, presenter)
+    pose = talking(presenter, outfit, slide["pose"])
+    if pose is None:
+        return None
+    end = round(start + seconds, 2)
+    changes = [
+        (max(0.0, round(i / track.mouth_rate - track.lead, 2)), viseme)
+        for i, viseme in enumerate(track.visemes)
+        if i == 0 or viseme != track.visemes[i - 1]
+    ]
+    first = next((viseme for at, viseme in reversed(changes) if at <= start), "rest")
+    visemes = ((start, first), *((at, v) for at, v in changes if start < at < end))
+    times = ((round(i / track.bob_rate, 2), level) for i, level in enumerate(track.bob))
+    bob = tuple((at, level) for at, level in times if start <= at < end)
+    poses = pose_changes(presenter, outfit, pose.pose, start, end, track)
+    return TalkingScene(
+        pose,
+        visemes,
+        round(1 / track.bob_rate, 4),
+        bob,
+        poses,
+        scene_blinks(presenter, outfit, pose.pose, poses, start, seconds, track),
+    )
+
+
+def pose_changes(
+    presenter: Presenter, outfit: str, own: str, start: float, end: float, track: Track
+) -> tuple[tuple[float, Talking], ...]:
+    """The changes of the pose track inside the scene from `start` to `end` whose presenter is in
+    the talking pose `own`: only to the other talking poses of the outfit, never in or to the
+    cover and closing poses, which keep their meaning."""
+    fixed = fixed_poses(presenter)
+    if own in fixed:
+        return ()
+    changes, current = [], own
+    for at, name in track.poses:
+        if not start < at < end or name == current or name in fixed:
+            continue
+        if (pose := talking(presenter, outfit, name)) is not None:
+            changes.append((at, pose))
+            current = name
+    return tuple(changes)
+
+
+def scene_blinks(
+    presenter: Presenter,
+    outfit: str,
+    own: str,
+    changes: tuple[tuple[float, Talking], ...],
+    start: float,
+    seconds: float,
+    track: Track,
+) -> Blink | None:
+    """The blinks of the track that fall in the scene while she is in a talking pose with an
+    eyelid patch, hers or one she switches to (blinks.py), never within blinks.AWAY of one of her
+    pose changes, where she changes; None if there are none."""
+    if not track.blinks:
+        return None
+    poses = ((start, own), *((at, pose.pose) for at, pose in changes))
+    found = {name: blinks.eyelids(presenter, outfit, name) for _, name in poses}
+    patches = {name: patch for name, patch in found.items() if patch is not None}
+    duration = track.blink_duration
+    times = tuple(
+        t
+        for t in track.blinks
+        if all(
+            abs(t - at) > blinks.AWAY and abs(t + duration - at) > blinks.AWAY for at, _ in changes
+        )
+    )
+    return blinks.in_scene(patches, duration, times, start, seconds, poses)
