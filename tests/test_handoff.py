@@ -1,5 +1,6 @@
 """Outbound Handoff contract (`handoff.json`, `handoff_version: 1`) written by `render`."""
 
+import dataclasses
 import io
 import json
 import shutil
@@ -15,9 +16,12 @@ from reelforge import (
     brand_texts,
     compose,
     config,
+    content,
+    handoff,
     hyperframes,
     media_probe,
     models,
+    plans,
     reference,
     render,
     renderer,
@@ -405,6 +409,40 @@ class ReelPlanCoverTimingTest(HandoffProjectTest):
         (plan,) = RecordingRenderer.reels
         self.assertEqual(plan.scenes[0].seconds, 3.0)
         self.assertEqual((reel["first_scene_seconds"], reel["cover_ms"]), (3.0, 2700))
+
+
+class HandedReelPlanTest(HandoffProjectTest):
+    """Handoff takes the cover timing from the reel Scene Plan `render` built and hands it."""
+
+    def test_handoff_reads_the_cover_timing_from_the_reel_scene_plan_it_is_handed(self) -> None:
+        folder = self.write_explainer("post-01")
+        post = content.composed("post-01", self.root / "content")
+        out_folder = self.root / "out/post-01"
+        out_folder.mkdir(parents=True)
+        (out_folder / "reel.mp4").write_bytes(b"mp4")
+        reel = plans.of("post-01", post, self.root / "content", [plans.REEL]).reel
+        first = dataclasses.replace(reel.scenes[0], seconds=7.5)
+        handed = dataclasses.replace(reel, scenes=(first, *reel.scenes[1:]))
+        # A Voiceover that would stop a rebuild: Handoff must not build the plan again.
+        (folder / "voices").mkdir()
+        (folder / "voices/voice.wav").write_bytes(b"no timings")
+        data = handoff.build("post-01", post, self.root / "content", out_folder, reel=handed)
+        self.assertEqual(
+            (data["reel"]["first_scene_seconds"], data["reel"]["cover_ms"]), (7.5, 7200)
+        )
+
+    def test_a_voiceover_that_cannot_be_planned_stops_handoff_instead_of_null_timings(
+        self,
+    ) -> None:
+        folder = self.write_explainer("post-01")
+        out_folder = self.root / "out/post-01"
+        out_folder.mkdir(parents=True)
+        (out_folder / "reel.mp4").write_bytes(b"mp4")
+        (folder / "voices").mkdir()
+        (folder / "voices/voice.wav").write_bytes(b"no timings")
+        with self.assertRaises(SystemExit) as stop:
+            render.render("post-01", self.root / "content", self.root / "out", [render.CAPTION])
+        self.assertIn("the voiceover needs both", str(stop.exception))
 
 
 class PreparedReelMusicTest(ReelPlanCoverTimingTest):

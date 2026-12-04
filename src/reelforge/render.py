@@ -158,7 +158,7 @@ def render(
     if CAPTION in parts:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "caption.txt").write_text(post["caption"] + "\n")
-    handoff.write(cf, post, content, folder, formats=parts)
+    handoff.write(cf, post, content, folder, formats=parts, reel=planned.reel)
 
 
 def check(project: Path, label: str) -> None:

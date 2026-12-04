@@ -2,8 +2,8 @@
 folders: the carousel, the single image and the reel with its Voiceover and music, each with the
 sources the Renderer stages (the presenter poses it shows, the approved illustrations, the cover
 art). `prepare` hands them to the Renderer, `render` takes the slides, the image and the audio
-facts of the reel from them and Handoff reads the cover timing from the reel plan, so all see the
-same scenes.
+facts of the reel from them and hands the reel Scene Plan to Handoff, which reads the cover timing
+from it, so all see the same scenes.
 """
 
 from collections.abc import Callable, Collection
@@ -44,8 +44,8 @@ def of(
     The reel's scenes follow the Voiceover in the post's voices folder; one that does not fit the
     scenes stops here, before anything is written (voiceover.found); its presenter track, if the
     step wrote one, rides on it (presenter_track.attached). `music` finds the source of the music
-    for a reel of that many seconds, or None for a silent reel; the reel plan sets its volume
-    (compose.reel_plan). Without `music` the reel plan has none."""
+    for a reel of that many seconds, or None for a silent reel; the reel Scene Plan is built once
+    and then given that music at its volume (compose.scored). Without `music` it has none."""
     model = model_of(post)
     carousel, image, reel, spoken = None, None, None, None
     if CAROUSEL in formats:
@@ -65,7 +65,7 @@ def of(
         reel = compose.reel_plan(post, scenes, spoken)
         source = music(reel.seconds) if music else None
         if source:
-            reel = compose.reel_plan(post, scenes, spoken, music=source)
+            reel = compose.scored(reel, source)
         reel = replace(reel, sources=sources(cf, post, content, scenes, switched(post, spoken)))
     return PostPlans(carousel, reel, image, spoken)
 

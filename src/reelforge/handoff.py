@@ -6,7 +6,7 @@ import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from . import config, facts, plans
+from . import compose, config, facts, plans
 from .content import composed, creative_summary
 from .models import model_of
 from .rules import cover_ms
@@ -32,14 +32,18 @@ def slide_files(folder: Path) -> list[Path]:
     return [path for _, path in found]
 
 
-def _first_scene_seconds(cf: str, post: dict, content: Path) -> float | None:
-    """How long the first scene of the reel plan lasts, in seconds (with the Voiceover, as the
-    Renderer got it), or None when the plan cannot be built: a minimal stubbed `post` dict, or a
-    Voiceover or presenter track that would stop `prepare` (a partial render does not stop)."""
-    try:
-        reel = plans.of(cf, post, content, [plans.REEL]).reel
-    except KeyError, IndexError, SystemExit:
-        return None
+def _first_scene_seconds(
+    cf: str, post: dict, content: Path, reel: compose.ReelPlan | None
+) -> float | None:
+    """How long the first scene of the reel Scene Plan lasts, in seconds (with the Voiceover, as
+    the Renderer got it): the plan `render` built, or one built here when none is handed (a
+    partial render without the reel, `handoff`). None for a minimal stubbed `post` dict; a
+    Voiceover or presenter track that would stop `prepare` stops here too."""
+    if reel is None:
+        try:
+            reel = plans.of(cf, post, content, [plans.REEL]).reel
+        except KeyError, IndexError:
+            return None
     return float(reel.scenes[0].seconds) if reel and reel.scenes else None
 
 
@@ -50,9 +54,10 @@ def build(
     out_folder: Path,
     *,
     formats: Collection[str] | None = None,
+    reel: compose.ReelPlan | None = None,
 ) -> dict:
     """Build the `handoff_version: 1` dictionary from `post` (its folder in `content`) and the
-    rendered pieces in `out_folder`."""
+    rendered pieces in `out_folder`; the cover timing from the reel Scene Plan `reel`, if handed."""
     model = model_of(post)
     project = config.project()
     if formats is None:
@@ -66,10 +71,10 @@ def build(
         caption_path.read_text().strip() if has_caption else str(post.get("caption") or "").strip()
     )
     reel_path = out_folder / "reel.mp4"
-    reel = None
+    rendered = None
     if reel_path.is_file():
-        first_scene_s = _first_scene_seconds(cf, post, content)
-        reel = {
+        first_scene_s = _first_scene_seconds(cf, post, content, reel)
+        rendered = {
             "file": str(reel_path.resolve()),
             "cover_ms": cover_ms(first_scene_s) if first_scene_s is not None else None,
             "first_scene_seconds": first_scene_s,
@@ -84,7 +89,7 @@ def build(
         "language": project.language,
         "caption": caption,
         "caption_file": str(caption_path.resolve()) if has_caption else None,
-        "reel": reel,
+        "reel": rendered,
         "carousel": {"files": [str(path.resolve()) for path in slides]} if slides else None,
         "image": {"file": str(image_path.resolve())} if image_path.is_file() else None,
         "creative": {
@@ -102,9 +107,11 @@ def write(
     out_folder: Path,
     *,
     formats: Collection[str] | None = None,
+    reel: compose.ReelPlan | None = None,
 ) -> Path:
-    """Write `handoff.json` in `out_folder` and return its path."""
-    payload = build(cf, post, content, out_folder, formats=formats)
+    """Write `handoff.json` in `out_folder` and return its path; `reel` is the reel Scene Plan
+    `render` built, if it built one."""
+    payload = build(cf, post, content, out_folder, formats=formats, reel=reel)
     out_folder.mkdir(parents=True, exist_ok=True)
     target = out_folder / FILE
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")

@@ -203,15 +203,21 @@ def reel_plan(
         cue = effect(WHOOSH)
         whoosh = replace(cue, id=f"whoosh-{n}", at=start) if cue else None
         cuts.append(ReelCut(start, "accent" if n % 2 == 0 else "action", whoosh))
-    volume = UNDER_VOICEOVER if voiceover else MUSIC.volume
-    music = replace(MUSIC, src=music, seconds=at, volume=volume) if music else None
     spoken = (
         replace(VOICEOVER, src=str(voiceover.wav.absolute()), seconds=round(voiceover.seconds, 2))
         if voiceover
         else None
     )
     after_cuts = model_of(post).music_after_cuts
-    return ReelPlan(tuple(planned), tuple(cuts), music, spoken, at, after_cuts)
+    reel = ReelPlan(tuple(planned), tuple(cuts), None, spoken, at, after_cuts)
+    return scored(reel, music) if music else reel
+
+
+def scored(plan: ReelPlan, music: str) -> ReelPlan:
+    """The reel Scene Plan `plan` with the music from the absolute source `music`: as long as the
+    reel, lower under its Voiceover if it has one."""
+    volume = UNDER_VOICEOVER if plan.voiceover else MUSIC.volume
+    return replace(plan, music=replace(MUSIC, src=music, seconds=plan.seconds, volume=volume))
 
 
 def effect(cue: Sound) -> Sound | None:
