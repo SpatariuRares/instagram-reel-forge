@@ -84,6 +84,7 @@ from pathlib import Path
 from . import page_types
 from .language import LANGUAGES
 from .page_types import FORMATS, Preset, known_formats
+from .registry import REGISTRIES, Names
 
 FILE = "reelforge.toml"
 # The file of the brand pack, in folders.brand (brand.py): config reads only its [preset] table.
@@ -99,20 +100,11 @@ STATES = {
     "approved": "the approved posts folder",
     "published": "the published posts folder",
 }
-# The Providers by kind of work: the names the engine knows, the default first.
-PROVIDERS = {
-    "speech": ("elevenlabs", "openai-compatible"),
-    "transcription": ("openai-compatible",),
-    "images": ("codex", "openai-compatible", "agy"),
-    "renderer": ("hyperframes",),
-}
+# The Providers by kind of work: the names the engine knows, the default first, those of the
+# adapters of its registry (registry.py).
+PROVIDERS = Names()
 # How each kind of work is named to a person: the Provider of the kind, as GLOSSARY.md calls it.
-KIND_TERMS = {
-    "speech": "Speech Provider",
-    "transcription": "Transcription Provider",
-    "images": "Image Provider",
-    "renderer": "Renderer",
-}
+KIND_TERMS = {kind: registry.term for kind, registry in REGISTRIES.items()}
 # The required settings of each Speech Provider in its section of the brand pack voice file, with
 # what each one is: the required fields of the adapters of the voice skill
 # (skills/voice/scripts/speech_providers.py), which the engine does not import; a test keeps
@@ -145,7 +137,8 @@ def voice_file_section(name: str) -> str:
 
 @dataclass(frozen=True)
 class ImageSettings:
-    """The settings of the openai-compatible Image Provider, [images.openai-compatible]: its
+    """The settings of the openai-compatible Image Provider, [images.openai-compatible], the
+    `schema` its adapter declares (images.OpenAICompatible): its
     server, its model, the name of the variable with its key (the key itself is never in the
     file) and the size of the images, None to let the server pick. Each one is a string; the
     `what` of its metadata says what it is, for the line that says it is missing or wrong, and
@@ -160,14 +153,6 @@ class ImageSettings:
     size: str | None = field(
         default=None, metadata={"what": "the size of the images, like 1024x1024"}
     )
-
-
-# The Image Providers that have settings, by name: the dataclass of their section
-# [images.<name>]. The others (codex, agy) have none.
-IMAGE_SETTINGS = {"openai-compatible": ImageSettings}
-# The Providers that have settings in reelforge.toml, by kind and then by name: the dataclass of
-# their section [<kind>.<name>]. A kind not here has none.
-PROVIDER_SETTINGS = {"images": IMAGE_SETTINGS}
 
 
 def required_settings(settings: type) -> list[Field]:
@@ -241,7 +226,7 @@ class Config:
     providers: dict[str, str] = field(default_factory=lambda: provider_table({}))
     # The declared Image Providers, providers.images, in order of preference: the first is the
     # default, providers["images"].
-    image_providers: tuple[str, ...] = (PROVIDERS["images"][0],)
+    image_providers: tuple[str, ...] = field(default_factory=lambda: (PROVIDERS["images"][0],))
     # The settings of each declared Image Provider that has some, by name.
     image_settings_of: dict[str, ImageSettings] = field(default_factory=dict)
     # The folders of the brand pack modules, in front of sys.path in this order (python_path).
@@ -413,8 +398,8 @@ def _text(file: Path, section: object, where: str, key: str, meaning: str) -> st
 
 def _image_settings(file: Path, table: object, name: str) -> ImageSettings | None:
     """The settings of the Image Provider `name` from its section [images.<name>], each required
-    one present; None if it has none (IMAGE_SETTINGS)."""
-    if (settings := IMAGE_SETTINGS.get(name)) is None:
+    one present; None if its adapter declares none."""
+    if (settings := REGISTRIES["images"].schema(name)) is None:
         return None
     where = f"images.{name}"
     section = table.get(name) if isinstance(table, dict) else None

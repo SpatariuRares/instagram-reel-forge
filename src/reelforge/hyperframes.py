@@ -73,6 +73,7 @@ class HyperFrames:
     pins. Without settings, every instance is the same Renderer."""
 
     name = "hyperframes"
+    schema = None
 
     def carousel(self, project: Path, post: dict, plan: CarouselPlan) -> None:
         copy_project_files(project, "carousel")
