@@ -1,15 +1,21 @@
 """The Scene Plans of a post, built once from the composed post, its selected formats and its
-folders: the carousel, the single image and the reel with its Voiceover and music. `prepare` hands
-them to the Renderer, `render` takes the slides and the image from them and Handoff reads the
-cover timing from the reel plan, so all see the same scenes.
+folders: the carousel, the single image and the reel with its Voiceover and music, each with the
+sources the Renderer stages (the presenter poses it shows, the approved illustrations, the cover
+art). `prepare` hands them to the Renderer, `render` takes the slides, the image and the audio
+facts of the reel from them and Handoff reads the cover timing from the reel plan, so all see the
+same scenes.
 """
 
 from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from . import compose, presenter_track, voiceover
+from reelforge.blocks import CATALOG
+
+from . import brand, compose, presenter_track, voiceover
+from .assets import hook_size
 from .models import model_of
+from .presenter import outfit_of, pose, wardrobe
 
 # The formats of a post, one Scene Plan each.
 CAROUSEL, REEL, IMAGE = "carousel", "reel", "image"
@@ -41,9 +47,17 @@ def of(
     for a reel of that many seconds, or None for a silent reel; the reel plan sets its volume
     (compose.reel_plan). Without `music` the reel plan has none."""
     model = model_of(post)
-    carousel = compose.carousel_plan(model.carousel(post)) if CAROUSEL in formats else None
-    image = compose.image_plan(model.image_slide(post)) if IMAGE in formats else None
-    reel, spoken = None, None
+    carousel, image, reel, spoken = None, None, None, None
+    if CAROUSEL in formats:
+        carousel = compose.carousel_plan(model.carousel(post))
+        slides = [slide.slide for slide in carousel.slides]
+        carousel = replace(carousel, sources=sources(cf, post, content, slides))
+    if IMAGE in formats:
+        planned = compose.image_plan(model.image_slide(post))
+        slide = planned.slide
+        image = compose.ImagePlan(
+            slide, planned.block, planned.seconds, sources(cf, post, content, [slide])
+        )
     if REEL in formats:
         scenes = model.reel(post)
         spoken = voiceover.found(cf, content, len(scenes))
@@ -52,4 +66,47 @@ def of(
         source = music(reel.seconds) if music else None
         if source:
             reel = compose.reel_plan(post, scenes, spoken, music=source)
+        reel = replace(reel, sources=sources(cf, post, content, scenes, switched(post, spoken)))
     return PostPlans(carousel, reel, image, spoken)
+
+
+def sources(
+    cf: str, post: dict, content: Path, slides: list[dict], talking: tuple[str, ...] = ()
+) -> compose.Sources:
+    """What the Renderer stages for a format of the post showing `slides`: the poses of the roles
+    of their blocks, those the slides pick and the `talking` poses, in the outfit of the post
+    (stops if one is missing); the approved illustrations next to copy.json, if the post has
+    them (content.composed); and the cover art of the brand pack. Without a presenter in the
+    brand pack the blocks remove her (hyperframes.staged)."""
+    pack = brand.current()
+    dressed = None
+    if pack.presenter:
+        presenter = pack.presenter
+        poses = tuple(
+            dict.fromkeys(
+                name
+                for slide in slides
+                for name in (
+                    *(pose(presenter, role) for role in CATALOG[slide["kind"]].poses),
+                    *filter(None, [slide.get("pose")]),
+                )
+            )
+        )
+        poses += talking
+        if poses:
+            dressed = wardrobe(presenter, outfit_of(post, presenter), poses)
+    images = post.get("images")
+    illustrations = None if images is None else tuple(Path(i).absolute() for i in images)
+    size = None if pack.art else hook_size(post.get("hook_text", ""))
+    cover = compose.Cover(pack.art, cf, content, size)
+    return compose.Sources(dressed, illustrations, cover)
+
+
+def switched(post: dict, spoken: voiceover.Voiceover | None) -> tuple[str, ...]:
+    """The talking poses of the post's outfit the pose track of the Voiceover switches to, which
+    the reel must dress too (pose_track.py)."""
+    presenter = brand.current().presenter
+    if presenter is None or spoken is None or spoken.track is None:
+        return ()
+    talking = presenter.talking.get(outfit_of(post, presenter), ())
+    return tuple(dict.fromkeys(pose for _, pose in spoken.track.poses if pose in talking))

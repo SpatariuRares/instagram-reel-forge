@@ -25,9 +25,6 @@ if TYPE_CHECKING:
 # whose `[files]` may rename the two files.
 FOLDER = "voices"
 KEY = "speech_voice"
-# Where the HyperFrames reel project keeps its copy of voice.wav (hyperframes.staged_sounds):
-# with it the reel is voiced (voiced).
-ASSET = "assets/voice.wav"
 
 
 @dataclass(frozen=True)
@@ -111,11 +108,6 @@ def word_starts(timings: Path) -> tuple[float, ...]:
                 sys.exit(f"{timings}: block {n} has a word without a start in seconds")
             starts.append(float(start))
     return tuple(sorted(starts))
-
-
-def voiced(project: Path) -> bool:
-    """Whether the reel project has its copy of a voiceover, which the Renderer stages there."""
-    return (project / ASSET).is_file()
 
 
 def length(wav: Path) -> float:

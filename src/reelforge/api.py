@@ -54,11 +54,12 @@ from reelforge.blocks import CATALOG, Block, Check, Fill, Sound, standard_fill, 
 from . import brand as _brand
 from . import brand_texts as _brand_texts
 from . import language as _language
-from .assets import base, hook_size
+from .assets import hook_size
 from .brand import Brand
 from .brand_texts import Texts as BrandTexts
 from .config import ConfigError, project
 from .content import composed, first_scene
+from .hyperframes import base
 from .info import knowledge
 from .models import EXPLAINER, Model
 from .paths import post_folder, post_folders, slug

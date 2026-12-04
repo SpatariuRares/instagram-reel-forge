@@ -1,15 +1,19 @@
 """The Scene Plans of a post, as data: an image frame, carousel slides or reel scenes, each
 from its block of the catalog (reelforge/blocks/), with their order, timing, numbering, cuts and
-sounds and the Voiceover. The Engine hands them to the Renderer of the project (renderer.py),
-which makes them pages, video and images."""
+sounds and the Voiceover, and the sources the Renderer stages besides the sounds (Sources). The
+Engine hands them to the Renderer of the project (renderer.py), which makes them pages, video
+and images."""
 
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 from reelforge.blocks import CATALOG, Sound
 
 from . import brand, presenter_track
 from .models import model_of
+from .presenter import Wardrobe
 from .presenter_track import TalkingScene
 from .rules import WIPE
 from .voiceover import Voiceover
@@ -28,18 +32,51 @@ VOICEOVER = Sound("voiceover", "", 0, 1)
 SLIDE_SECONDS = 1
 
 
+@dataclass(frozen=True)
+class Cover:
+    """The cover art of a post: the brand pack's `cover.art`, which writes it into a project as
+    art(project, post, cf, content), None without one; and, without art, the size of the hook,
+    in px."""
+
+    art: Callable[[Path, dict, str, Path], None] | None
+    cf: str
+    content: Path
+    hook_size: int | None = None
+
+
+@dataclass(frozen=True)
+class Sources:
+    """What the Renderer stages in a project besides the sounds, from where it is: the presenter
+    poses the project shows (None without a presenter or a pose), the approved illustrations of
+    the post as absolute files (None if the post has none to give, an empty tuple to clear them)
+    and the cover art (None: the Renderer stages nothing, as for a plan made by hand)."""
+
+    presenter: Wardrobe | None = None
+    illustrations: tuple[Path, ...] | None = None
+    cover: Cover | None = None
+
+
 @dataclass(frozen=True, init=False)
 class ImagePlan:
-    """The Scene Plan of a single image: the slide, its block and the frame duration."""
+    """The Scene Plan of a single image: the slide, its block, the frame duration and the
+    sources to stage."""
 
     _slide: dict = field(repr=False)
     block: str
     seconds: int
+    sources: Sources | None = None
 
-    def __init__(self, slide: dict, block: str, seconds: int = SLIDE_SECONDS) -> None:
+    def __init__(
+        self,
+        slide: dict,
+        block: str,
+        seconds: int = SLIDE_SECONDS,
+        sources: Sources | None = None,
+    ) -> None:
         object.__setattr__(self, "_slide", deepcopy(slide))
         object.__setattr__(self, "block", block)
         object.__setattr__(self, "seconds", seconds)
+        object.__setattr__(self, "sources", sources)
 
     @property
     def slide(self) -> dict:
@@ -65,9 +102,11 @@ class CarouselSlide:
 
 @dataclass(frozen=True)
 class CarouselPlan:
-    """The Scene Plan of the carousel: its slides in order and its duration."""
+    """The Scene Plan of the carousel: its slides in order, its duration and the sources to
+    stage."""
 
     slides: tuple[CarouselSlide, ...]
+    sources: Sources | None = None
 
     @property
     def total(self) -> int:
@@ -117,7 +156,8 @@ class ReelCut:
 class ReelPlan:
     """The Scene Plan of the reel: its scenes in order, the cuts between them, the music, the
     sound of the Voiceover if it has one, how long it lasts and whether the music mixes after the
-    whooshes of the cuts (the model says it) instead of before them."""
+    whooshes of the cuts (the model says it) instead of before them; and the sources to stage
+    besides the sounds."""
 
     scenes: tuple[ReelScene, ...]
     cuts: tuple[ReelCut, ...]
@@ -125,6 +165,7 @@ class ReelPlan:
     voiceover: Sound | None
     seconds: float
     music_after_cuts: bool = False
+    sources: Sources | None = None
 
 
 def reel_plan(
