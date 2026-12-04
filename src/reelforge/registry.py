@@ -8,7 +8,8 @@ by all three.
 The Image Providers are images.ADAPTERS and the Renderers renderer.ADAPTERS, read when first
 asked for: those modules import the configuration, which must load without them. The Speech and
 Transcription Providers live in the voice skill, which the engine does not import: their
-registries keep the names declared here, which a test pins to the adapters of the skill."""
+registries read the sections declared here for its adapters (VOICE_SECTIONS,
+TRANSCRIPTION_SECTIONS), which tests pin to the adapters of the skill."""
 
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -42,14 +43,32 @@ def _adapters_of(module: str) -> Callable[[], Mapping[str, object]]:
     return lambda: import_module(f"{__package__}.{module}").ADAPTERS
 
 
-def _declared(*names: str) -> Callable[[], Mapping[str, object]]:
-    """Names whose adapters live outside the engine: no settings in reelforge.toml."""
-    return lambda: dict.fromkeys(names)
+# The required settings of each Speech Provider in its section of the brand pack voice file, with
+# what each one is: the required fields of the adapters of the voice skill
+# (skills/voice/scripts/speech_providers.py, SPEECH_ADAPTERS), the default first; a test keeps
+# them the same.
+VOICE_SECTIONS = {
+    "elevenlabs": {"voice_id": "the id of the voice at ElevenLabs (My Voices, or the API)"},
+    "openai-compatible": {
+        "url": "the address of the server, without /v1",
+        "voice": "the name of the voice on the server",
+        "model": "the Speech Model of the server",
+    },
+}
+# The required settings of each Transcription Provider in its section [check.<name>] of the voice
+# file, the same way (TRANSCRIPTION_ADAPTERS of the voice skill).
+TRANSCRIPTION_SECTIONS: dict[str, dict[str, str]] = {"openai-compatible": {}}
+
+
+def _declared(sections: Mapping[str, object]) -> Callable[[], Mapping[str, object]]:
+    """The Providers whose adapters live outside the engine, by the sections declared for them,
+    read each time: no settings in reelforge.toml."""
+    return lambda: dict.fromkeys(sections)
 
 
 REGISTRIES = {
-    "speech": Registry("Speech Provider", _declared("elevenlabs", "openai-compatible")),
-    "transcription": Registry("Transcription Provider", _declared("openai-compatible")),
+    "speech": Registry("Speech Provider", _declared(VOICE_SECTIONS)),
+    "transcription": Registry("Transcription Provider", _declared(TRANSCRIPTION_SECTIONS)),
     "images": Registry("Image Provider", _adapters_of("images")),
     "renderer": Registry("Renderer", _adapters_of("renderer")),
 }

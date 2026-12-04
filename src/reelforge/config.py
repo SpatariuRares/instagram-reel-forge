@@ -84,7 +84,7 @@ from pathlib import Path
 from . import page_types
 from .language import LANGUAGES
 from .page_types import FORMATS, Preset, known_formats
-from .registry import REGISTRIES, Names
+from .registry import REGISTRIES, VOICE_SECTIONS, Names
 
 FILE = "reelforge.toml"
 # The file of the brand pack, in folders.brand (brand.py): config reads only its [preset] table.
@@ -105,18 +105,6 @@ STATES = {
 PROVIDERS = Names()
 # How each kind of work is named to a person: the Provider of the kind, as GLOSSARY.md calls it.
 KIND_TERMS = {kind: registry.term for kind, registry in REGISTRIES.items()}
-# The required settings of each Speech Provider in its section of the brand pack voice file, with
-# what each one is: the required fields of the adapters of the voice skill
-# (skills/voice/scripts/speech_providers.py), which the engine does not import; a test keeps
-# them the same, one entry per name of PROVIDERS["speech"].
-VOICE_SECTIONS = {
-    "elevenlabs": {"voice_id": "the id of the voice at ElevenLabs (My Voices, or the API)"},
-    "openai-compatible": {
-        "url": "the address of the server, without /v1",
-        "voice": "the name of the voice on the server",
-        "model": "the Speech Model of the server",
-    },
-}
 
 
 def joined(items: list[str]) -> str:
