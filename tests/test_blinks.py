@@ -178,6 +178,25 @@ def give_eyelids(base, pose: str) -> None:
     (base / f"mouth-fit-{pose}.json").write_text(json.dumps(fit))
 
 
+class OnChangeTest(unittest.TestCase):
+    """The one rule both the track step and each scene follow: a blink that starts or ends within
+    blinks.AWAY of a moment where the presenter changes falls on that change."""
+
+    def test_a_blink_falls_on_a_change_when_it_starts_or_ends_near_it(self) -> None:
+        self.assertTrue(presenter_track.on_change(2.0, 0.25, 2.5))  # ends 0.25 s before it
+        self.assertTrue(presenter_track.on_change(2.0, 0.25, 1.75))  # starts 0.25 s after it
+        self.assertFalse(presenter_track.on_change(2.0, 0.25, 3.0))
+        self.assertFalse(presenter_track.on_change(2.0, 0.25, 1.5))
+
+    def test_the_track_moves_a_blink_off_a_change_by_the_same_rule(self) -> None:
+        # A change 0.25 s after the first blink of this seed: the blink moves to just after it.
+        free = blinks.track("seed", 10, ())["times"]
+        near = round(free[0] + 0.25, 2)
+        moved = blinks.track("seed", 10, (near,))["times"]
+        self.assertTrue(presenter_track.on_change(free[0], blinks.DURATION, near))
+        self.assertEqual(moved[0], round(near + blinks.AWAY + 0.01, 2))
+
+
 class PoseBlinkTest(unittest.TestCase):
     """Blinks with the pose changes of the pose track: each pose she switches to blinks with its
     own eyelids, if it has them."""
