@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from reelforge import cli, config, provider
+from reelforge import cli, config, provider, registry
 from reelforge.config import PROVIDERS, load
 
 from .examples import run_cli
@@ -284,6 +284,24 @@ class SpeechTest(ProviderTest):
         for name in PROVIDERS["speech"]:
             with self.subTest(provider=name):
                 self.assertIn(f"[{name}]", config.voice_file_section(name))
+
+    def test_the_transcription_sections_are_the_required_settings_of_the_voice_skill(
+        self,
+    ) -> None:
+        sys.path.insert(0, str(ROOT / "skills" / "voice" / "scripts"))
+        self.addCleanup(sys.path.remove, str(ROOT / "skills" / "voice" / "scripts"))
+        adapters = importlib.import_module("speech_providers").TRANSCRIPTION_ADAPTERS
+        self.assertEqual(tuple(adapters), PROVIDERS["transcription"])
+        for name, adapter in adapters.items():
+            with self.subTest(provider=name):
+                self.assertEqual(
+                    registry.TRANSCRIPTION_SECTIONS[name],
+                    {
+                        key.name: key.metadata["what"]
+                        for key in dataclasses.fields(adapter)
+                        if key.default is dataclasses.MISSING
+                    },
+                )
 
     def test_the_sections_are_the_required_settings_of_the_voice_skill(self) -> None:
         sys.path.insert(0, str(ROOT / "skills" / "voice" / "scripts"))

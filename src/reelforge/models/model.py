@@ -1,15 +1,19 @@
 """The Model contract every model fulfils, engine or brand pack, and the helpers the engine models
-share: the slides of an explainer (explained) are also those of the promo model."""
+share: the slides of an explainer (explained) are also those of the promo model; the rules of the
+models built like it (require, with_slides, slide_problems) and the check of the slides every model
+stops on (stop_on, not_beside) are written once here."""
 
+import json
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from reelforge.blocks import CATALOG
+from reelforge.blocks import CATALOG, RENAMED_BLOCKS, Check, renamed_block
 
 from .. import brand
-from ..texts import hook_text
+from ..rules import caption_problems
+from ..texts import by_source, hook_text
 
 # The block of a slide of an explainer that does not pick one (`kind`).
 POINT = "point"
@@ -79,3 +83,73 @@ def explained(post: dict) -> list[dict]:
         for n, slide in enumerate(slides)
     ]
     return [cover, *middle, *closing()]
+
+
+def require(cf: str, copy: dict, fields: tuple[str, ...]) -> None:
+    """Stops if copy.json lacks one of `fields`, naming them."""
+    missing = [field for field in fields if not copy.get(field)]
+    if missing:
+        sys.exit(f"copy.json of {cf} without {', '.join(missing)}")
+
+
+def stop_on(copy: dict, found: list[str]) -> None:
+    """Stops with the problems `found` in the slides of the post of `copy`, if any."""
+    if found:
+        sys.exit(f"the slides of {copy['name']} do not work:\n" + "\n".join(found))
+
+
+def not_beside(saved: Path, images: list[Path]) -> list[str]:
+    """The approved illustrations or pictures of the post that are not next to its copy.json, in
+    the folder `saved`, where the render copies them from."""
+    return [f"{image.name} is not in {saved}" for image in images if not image.is_file()]
+
+
+def with_slides(
+    model: Model, saved: Path, copy: dict, slides: list[dict], max_seconds: int | None
+) -> dict:
+    """copy.json composed with the research of facts.json, if any, once its `slides`, the length
+    of the reel of `model` (within `max_seconds`, if given) and the caption follow the rules of
+    the models built like the explainer (slide_problems)."""
+    known = saved / "facts.json"
+    found = json.loads(known.read_text()) if known.exists() else {}
+    research = found.get("research", [])
+    problems = slide_problems(model, slides, research, max_seconds, copy)
+    problems += caption_problems(copy["caption"], found)
+    images = [saved / str(slide["image"]) for slide in slides if "image" in slide]
+    stop_on(copy, problems + not_beside(saved, images))
+    return copy | {"research": research, "hook_text": hook_text(copy["hook"]), "images": images}
+
+
+def slide_problems(
+    model: Model,
+    slides: list[dict],
+    facts: list[dict],
+    max_seconds: int | None,
+    post: dict | None = None,
+) -> list[str]:
+    """The rules of the models built like the explainer: each slide a block among the kinds of
+    `model` (a point, if it does not pick one), with the block's rules (never the same pose twice
+    in a row), then the reel `model` declares for the post (`post` with these `slides`) within
+    `max_seconds` (the `reel_seconds` of copy.json; None, for a news recap, as long as its
+    news)."""
+    research = by_source(facts)
+    found = []
+    for n, slide in enumerate(slides, start=1):
+        where = f"slide {n} ({slide.get('title', '')})"
+        kind = slide.get("kind", POINT)
+        if kind not in model.kinds:
+            if kind in RENAMED_BLOCKS:
+                found.append(f"{where}: unknown kind «{kind}»: {renamed_block(kind)}")
+            else:
+                found.append(f"{where}: unknown kind «{kind}», they are {', '.join(model.kinds)}")
+            continue
+        previous = slides[n - 2] if n > 1 else None
+        found += CATALOG[kind].problems_of(slide, Check(where, research, previous=previous))
+    if max_seconds is None or found:
+        return found
+    if (seconds := model.reel_seconds((post or {}) | {"slides": slides})) > max_seconds:
+        found.append(
+            f"the reel lasts {seconds} seconds, more than the {max_seconds} of reel_seconds: "
+            "shorten the texts or remove a slide"
+        )
+    return found

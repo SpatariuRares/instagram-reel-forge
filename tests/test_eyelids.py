@@ -11,8 +11,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from reelforge import brand, cli, eyelids, mouths, presenter
+from reelforge import brand, cli, eyelids, hyperframes, mouths, presenter
 from reelforge.brand import Presenter
+from reelforge.compose import Sources
 from reelforge.paths import CONTENT, OUT
 
 from .test_mouths import INK, SKIN, draw_head, write_pose, write_sheet
@@ -135,7 +136,8 @@ class CommandTest(unittest.TestCase):
             for name in ("ciao.png", "eyelid-sheet-ciao.png", "eyelids/ciao.png"):
                 (base / name).write_text(name)
             outfit = Presenter(outfits, "base", ("ciao",), (), {})
-            presenter.dress(project, outfit, "base", ("ciao",))
+            wardrobe = presenter.wardrobe(outfit, "base", ("ciao",))
+            hyperframes.staged_sources(project, {}, Sources(presenter=wardrobe))
             copied = sorted(
                 str(path.relative_to(project / "assets/presenter"))
                 for path in (project / "assets/presenter").rglob("*.*")

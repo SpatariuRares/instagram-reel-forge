@@ -1,5 +1,5 @@
 """The blinks of the talking presenter. The presenter track step (visemes.py) adds the blink
-times to the presenter track, under its own key:
+times to the presenter track (presenter_track.py), under its own key:
 
     "blink": {"duration": 0.11, "times": [1.9, 5.32, 8.4, …]}
 
@@ -32,8 +32,6 @@ from dataclasses import dataclass
 from .brand import Presenter
 from .presenter import Patch, patch
 
-# The key of the blinks in the presenter track.
-KEY = "blink"
 # When the first blink may come, the shortest and longest interval between two, how long a blink
 # lasts, how far from the start of a scene and from the end of the Voiceover, in seconds.
 FIRST = (1.5, 2.5)
@@ -56,34 +54,22 @@ class Blink:
 
 def track(seed: str, seconds: float, starts: tuple[float, ...]) -> dict:
     """The blinks of the presenter track of a Voiceover of `seconds` whose scenes start or whose
-    presenter changes pose at `starts`, drawn from `seed` (the post)."""
+    presenter changes pose at `starts`, drawn from `seed` (the post). A blink that falls on one of
+    them (presenter_track.on_change) moves to just after it."""
+    # presenter_track imports this module for Blink: imported here, when the track is drawn.
+    from .presenter_track import on_change
+
     draw = random.Random(seed)
     times = []
     at = round(draw.uniform(*FIRST), 2)
     while at < seconds - LAST:
-        near = [s for s in starts if abs(at - s) <= AWAY or abs(at + DURATION - s) <= AWAY]
+        near = [s for s in starts if on_change(at, DURATION, s)]
         if near:  # moved just after the start of the scene, not dropped
             at = round(max(near) + AWAY + 0.01, 2)
             continue
         times.append(at)
         at = round(at + draw.uniform(SHORTEST, LONGEST), 2)
     return {"duration": DURATION, "times": times}
-
-
-def read(data) -> tuple[float, tuple[float, ...]]:
-    """The duration and the times of the blinks of a presenter track (its `blink` value); none
-    without it. Raises ValueError, KeyError or TypeError on a malformed one."""
-    if data is None:
-        return 0.0, ()
-    duration = data["duration"]
-    times = data["times"]
-    if not isinstance(duration, int | float) or isinstance(duration, bool) or duration <= 0:
-        raise ValueError(f"blink.duration {duration!r}")
-    if not isinstance(times, list) or not all(
-        isinstance(t, int | float) and not isinstance(t, bool) for t in times
-    ):
-        raise ValueError(f"blink.times {times!r}")
-    return float(duration), tuple(float(t) for t in times)
 
 
 def eyelids(presenter: Presenter, outfit: str, pose: str) -> Patch | None:
@@ -94,7 +80,7 @@ def eyelids(presenter: Presenter, outfit: str, pose: str) -> Patch | None:
         box = json.loads(file.read_text()).get("eyelids")
         if box is None:
             return None
-        return patch(box)
+        return patch(box, presenter.folder / outfit)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"{file}: not an eyelid fit ({error}): cut it again with `reelforge eyelids`")
 

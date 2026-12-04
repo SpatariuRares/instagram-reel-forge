@@ -1,28 +1,35 @@
 """From copy.json to one project per format in out/<cf>/ (fill), then the reel as MP4, the
 carousel slides and standalone image as JPEG, and the caption (render). The Engine hands Scene
 Plans to the Renderer, which writes the projects, checks them, renders the video and captures
-the stills. Level and motion checks on the MP4 stay here. Sync previews the models from examples.
+the stills. The level and motion checks on the MP4 are reel_checks.py, which reads it through
+the media probe. Sync previews the models from examples.
 """
 
 import math
 import shutil
-import subprocess
 import sys
-from collections.abc import Collection
-from dataclasses import replace
+from collections.abc import Callable, Collection
 from pathlib import Path
 
-from reelforge.blocks import CATALOG, ILLUSTRATIONS
-
-from . import brand, compose, config, handoff, loudness, motion, paths, renderer, voiceover
-from .assets import music, sync
+from . import (
+    brand,
+    compose,
+    config,
+    handoff,
+    media_probe,
+    paths,
+    plans,
+    reel_checks,
+    renderer,
+)
+from .assets import music
 from .content import composed
-from .models import Model, all_models, model_of
+from .media_probe import MediaProbe
+from .models import Model, all_models
 from .paths import PREVIEW
-from .presenter import dress, outfit_of, pose
 
 # The formats of a post, one project each.
-CAROUSEL, REEL, IMAGE = "carousel", "reel", "image"
+CAROUSEL, REEL, IMAGE = plans.CAROUSEL, plans.REEL, plans.IMAGE
 # `render <cf> <piece>` redoes one format or the caption; the legacy aliases still work.
 CAPTION = "caption"
 PARTS = {
@@ -52,83 +59,49 @@ def prepare(
     out: Path | None = None,
     *,
     formats: Collection[str] | None = None,
+    music: Callable[[float], str | None] | None = None,
 ) -> None:
     """Prepare the selected formats in out/<cf>/<format>/, defaulting to page.formats.
     A trial post reads and writes everything in examples/<name>/. Without folders, use the
     project's (reelforge.toml). The Renderer writes each project from its Scene Plan, after
-    the assets of the post are in it."""
+    the assets of the post are in it. `music` finds the source of the music of the reel for its
+    length (plans.of); without it, the brand pack's (scored)."""
     content, out = _folders(content, out)
     if formats is None:
         formats = config.project().formats
     post = composed(cf, content)
-    model = model_of(post)
-    scenes = model.reel(post) if REEL in formats else []
-    # Before anything is written: a voiceover that does not fit the reel stops here.
-    spoken = voiceover.found(cf, content, len(scenes)) if REEL in formats else None
-    selected = []
-    if CAROUSEL in formats:
-        selected.append((CAROUSEL, model.carousel(post)))
-    if REEL in formats:
-        selected.append((REEL, scenes))
-    if IMAGE in formats:
-        selected.append((IMAGE, [model.image_slide(post)]))
-    # Without a presenter in the brand pack the blocks remove her (presenter.staged).
-    presenter = brand.current().presenter
+
+    # Before anything is written: a voiceover or a pose that does not fit stops here.
+    planned = plans.of(cf, post, content, formats, music=music or scored(cf))
     project_renderer = renderer.current()
-    for format, slides in selected:
+    for format, plan in (
+        (CAROUSEL, planned.carousel),
+        (REEL, planned.reel),
+        (IMAGE, planned.image),
+    ):
+        if plan is None:
+            continue
         project = out / cf / format
         project.mkdir(parents=True, exist_ok=True)
-        # The cover: the art of the brand pack, if it has one (assets.sync).
-        sync(project, post, cf, content)
-        if presenter:
-            # The poses of the roles of the blocks and those the slides pick.
-            poses = tuple(
-                dict.fromkeys(
-                    name
-                    for slide in slides
-                    for name in (
-                        *(pose(presenter, role) for role in CATALOG[slide["kind"]].poses),
-                        *filter(None, [slide.get("pose")]),
-                    )
-                )
-            )
-            if format == REEL:
-                poses += switched(presenter, post, spoken)
-            if poses:
-                dress(project, presenter, outfit_of(post, presenter), poses)
-        if "images" in post:
-            # The approved illustrations sit next to copy.json (content.composed).
-            illustrations = project / ILLUSTRATIONS
-            shutil.rmtree(illustrations, ignore_errors=True)
-            if post["images"]:
-                illustrations.mkdir(parents=True)
-            for image in post["images"]:
-                shutil.copy(image, illustrations / image.name)
+        # The Renderer stages the sources of the plan in its own layout.
         if format == CAROUSEL:
-            project_renderer.carousel(project, post, compose.carousel_plan(slides))
+            project_renderer.carousel(project, post, plan)
         elif format == IMAGE:
-            project_renderer.image(project, post, compose.image_plan(slides[0]))
+            project_renderer.image(project, post, plan)
         else:
-            voiceover.place(project, spoken)
-            plan = compose.reel_plan(post, slides, spoken)
-            source = music(project, cf, math.ceil(plan.seconds))
-            if source:
-                volume = compose.UNDER_VOICEOVER if spoken else compose.MUSIC.volume
-                plan = replace(
-                    plan,
-                    music=replace(compose.MUSIC, src=source, seconds=plan.seconds, volume=volume),
-                )
             project_renderer.reel(project, post, plan)
         print(project)
 
 
-def switched(presenter: brand.Presenter, post: dict, spoken: voiceover.Voiceover | None) -> tuple:
-    """The talking poses of the post's outfit the pose track of the Voiceover switches to, which
-    the reel must dress too (pose_track.py)."""
-    if spoken is None or spoken.track is None:
-        return ()
-    talking = presenter.talking.get(outfit_of(post, presenter), ())
-    return tuple(dict.fromkeys(pose for _, pose in spoken.track.poses if pose in talking))
+def scored(cf: str) -> Callable[[float], str | None]:
+    """The source of the music of a reel of post `cf` that lasts that many seconds, from the brand
+    pack (assets.music)."""
+
+    def source(seconds: float) -> str | None:
+        track = music(cf, math.ceil(seconds))
+        return str(track) if track else None
+
+    return source
 
 
 def examples_of(model: Model) -> Path:
@@ -159,28 +132,34 @@ def render(
     content: Path | None = None,
     out: Path | None = None,
     parts: Collection[str] | None = None,
+    probe: MediaProbe | None = None,
 ) -> None:
     """Render the requested pieces, defaulting to page.formats plus the caption, and refresh
-    Handoff. Files from other pieces of the previous render stay."""
+    Handoff. Files from other pieces of the previous render stay. The probe reads the reel for
+    its checks, ffprobe and ffmpeg by default."""
     content, out = _folders(content, out)
     if parts is None:
         parts = (*config.project().formats, CAPTION)
     folder = out / cf
     post = composed(cf, content)
+    # The slides, the image and the audio facts of the reel from the plans `prepare` handed the
+    # Renderer.
+    planned = plans.of(
+        cf, post, content, [f for f in (CAROUSEL, REEL, IMAGE) if f in parts], music=scored(cf)
+    )
     for format in (f for f in (CAROUSEL, REEL, IMAGE) if f in parts):
         check(folder / format, f"{cf}/{format}")
     if REEL in parts:
-        render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel")
+        render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel", probe, plan=planned.reel)
     if CAROUSEL in parts:
-        slides(folder, compose.carousel_plan(model_of(post).carousel(post)))
+        slides(folder, planned.carousel)
     if IMAGE in parts:
-        plan = compose.image_plan(model_of(post).image_slide(post))
-        image = renderer.current().snapshot(folder / IMAGE, plan)
+        image = renderer.current().snapshot(folder / IMAGE, planned.image)
         shutil.move(image, folder / "image.jpg")
     if CAPTION in parts:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "caption.txt").write_text(post["caption"] + "\n")
-    handoff.write(cf, post, folder, formats=parts)
+    handoff.write(cf, post, content, folder, formats=parts, reel=planned.reel)
 
 
 def check(project: Path, label: str) -> None:
@@ -188,45 +167,25 @@ def check(project: Path, label: str) -> None:
     renderer.current().check(project, label)
 
 
-def render_reel(project: Path, target: Path, label: str) -> None:
+def render_reel(
+    project: Path,
+    target: Path,
+    label: str,
+    probe: MediaProbe | None = None,
+    *,
+    plan: compose.ReelPlan | None = None,
+) -> None:
     """The reel as MP4, made by the Renderer and brought to the social level; stops if it stays
-    off level or is slow. A silent reel (no music in the brand pack and no voiceover) keeps the
-    level of its project effects: only its peak is checked. Without an audio stream only the
-    motion check applies."""
-    renderer.current().video(project, target)
-    if not has_audio(target):
-        level = []
-    elif not voiceover.voiced(project) and loudness.silent(project / "assets/music.mp3"):
-        level = loudness.problems(loudness.measure(target), music=False)
-    else:
-        level = loudness.problems(loudness.normalize(target))
-    if level:
-        sys.exit(f"{label}: audio off level (reelforge/loudness.py)\n" + "\n".join(level))
-    slow = motion.problems(motion.motion(target))
-    if slow:
-        sys.exit(f"{label}: too slow (reelforge/motion.py)\n" + "\n".join(slow))
-
-
-def has_audio(target: Path) -> bool:
-    """A video without an audio stream needs no audio-level check; motion still applies."""
-    done = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "a",
-            "-show_entries",
-            "stream=index",
-            "-of",
-            "csv=p=0",
-            target,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return bool(done.stdout.strip())
+    off level or is slow (reel_checks.py). Whether its audio is checked comes from its Scene Plan
+    (its music and Voiceover); a reel made without one, a promotional reel, takes the music and
+    Voiceover its Renderer finds in the project. The probe reads the MP4, ffprobe and ffmpeg by
+    default."""
+    made = renderer.current()
+    made.video(project, target)
+    audio = reel_checks.facts(plan) if plan else made.audio(project)
+    found = reel_checks.problems(target, audio, probe or media_probe.FFMPEG)
+    if found:
+        sys.exit(f"{label}: " + "\n".join(found))
 
 
 def slides(folder: Path, plan: compose.CarouselPlan) -> None:

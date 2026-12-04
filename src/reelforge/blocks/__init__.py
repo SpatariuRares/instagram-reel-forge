@@ -66,8 +66,10 @@ SLOT = re.compile(
     r"<!-- (tag|title|card|value|label|source|text|question|caption) -->(.*?)<!-- /\1 -->",
     re.DOTALL,
 )
-# Where the render copies the illustrations of an explainer, inside the project.
+# Where the HyperFrames project keeps the illustrations of an explainer, which the templates name.
 ILLUSTRATIONS = "assets/illustrations"
+# The image of the presenter in the fragments, by role or by pose.
+PRESENTER_IMAGE = re.compile(r"assets/presenter/([\w-]+)\.png")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 # An image that already has the presenter inside (a meme): the slide does not show her a second
 # time.

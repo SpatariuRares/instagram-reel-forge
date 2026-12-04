@@ -6,9 +6,9 @@ import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from . import config, facts
+from . import compose, config, facts, plans
 from .content import composed, creative_summary
-from .models import Model, model_of
+from .models import model_of
 from .rules import cover_ms
 
 HANDOFF_VERSION = 1
@@ -32,16 +32,33 @@ def slide_files(folder: Path) -> list[Path]:
     return [path for _, path in found]
 
 
-def _first_scene_seconds(post: dict, model: Model) -> float | None:
-    """Duration in seconds of the reel's first scene, or None for minimal stubbed `post` dicts."""
-    try:
-        return float(model.first_scene(post))
-    except KeyError, IndexError:
-        return None
+def _first_scene_seconds(
+    cf: str, post: dict, content: Path, reel: compose.ReelPlan | None
+) -> float | None:
+    """How long the first scene of the reel Scene Plan lasts, in seconds (with the Voiceover, as
+    the Renderer got it): the plan `render` built, or one built here when none is handed (a
+    render of other pieces, `handoff`). None when the plan built here cannot be: a minimal
+    stubbed `post` dict, or a Voiceover or presenter track that would stop `prepare` (a render
+    of other pieces does not stop on the reel)."""
+    if reel is None:
+        try:
+            reel = plans.of(cf, post, content, [plans.REEL]).reel
+        except KeyError, IndexError, SystemExit:
+            return None
+    return float(reel.scenes[0].seconds) if reel and reel.scenes else None
 
 
-def build(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | None = None) -> dict:
-    """Build the `handoff_version: 1` dictionary from `post` and rendered pieces in `out_folder`."""
+def build(
+    cf: str,
+    post: dict,
+    content: Path,
+    out_folder: Path,
+    *,
+    formats: Collection[str] | None = None,
+    reel: compose.ReelPlan | None = None,
+) -> dict:
+    """Build the `handoff_version: 1` dictionary from `post` (its folder in `content`) and the
+    rendered pieces in `out_folder`; the cover timing from the reel Scene Plan `reel`, if handed."""
     model = model_of(post)
     project = config.project()
     if formats is None:
@@ -55,10 +72,10 @@ def build(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | N
         caption_path.read_text().strip() if has_caption else str(post.get("caption") or "").strip()
     )
     reel_path = out_folder / "reel.mp4"
-    reel = None
+    rendered = None
     if reel_path.is_file():
-        first_scene_s = _first_scene_seconds(post, model)
-        reel = {
+        first_scene_s = _first_scene_seconds(cf, post, content, reel)
+        rendered = {
             "file": str(reel_path.resolve()),
             "cover_ms": cover_ms(first_scene_s) if first_scene_s is not None else None,
             "first_scene_seconds": first_scene_s,
@@ -73,7 +90,7 @@ def build(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | N
         "language": project.language,
         "caption": caption,
         "caption_file": str(caption_path.resolve()) if has_caption else None,
-        "reel": reel,
+        "reel": rendered,
         "carousel": {"files": [str(path.resolve()) for path in slides]} if slides else None,
         "image": {"file": str(image_path.resolve())} if image_path.is_file() else None,
         "creative": {
@@ -84,9 +101,18 @@ def build(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | N
     }
 
 
-def write(cf: str, post: dict, out_folder: Path, *, formats: Collection[str] | None = None) -> Path:
-    """Write `handoff.json` in `out_folder` and return its path."""
-    payload = build(cf, post, out_folder, formats=formats)
+def write(
+    cf: str,
+    post: dict,
+    content: Path,
+    out_folder: Path,
+    *,
+    formats: Collection[str] | None = None,
+    reel: compose.ReelPlan | None = None,
+) -> Path:
+    """Write `handoff.json` in `out_folder` and return its path; `reel` is the reel Scene Plan
+    `render` built, if it built one."""
+    payload = build(cf, post, content, out_folder, formats=formats, reel=reel)
     out_folder.mkdir(parents=True, exist_ok=True)
     target = out_folder / FILE
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
@@ -137,7 +163,7 @@ def inspect(cf: str, content: Path, out: Path) -> dict:
         post = composed(cf, content)
     except (OSError, json.JSONDecodeError) as error:
         raise HandoffError(f"{folder / 'copy.json'}: {error}") from None
-    payload = build(cf, post, out / cf)
+    payload = build(cf, post, content, out / cf)
     missing = missing_pieces(out / cf, config.project().formats)
     return payload | {"state": state, "ready": not missing, "missing": missing}
 

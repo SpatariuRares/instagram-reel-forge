@@ -1,11 +1,22 @@
 """The meme model (`"format": "meme"`): one image, the picture of copy.json with the setup above
-it. The image post is the meme alone; the reel adds the closing block."""
+it. The image post is the meme alone; the reel adds the closing block.
+
+Its rules live here: its fields in copy.json (FIELDS), how it composes (compose) and the problems
+of its image (problems). A meme has no facts: everything is in copy.json, the picture next to it."""
 
 from pathlib import Path
 
-from .model import Model, closing
+from reelforge.blocks import CATALOG, Check
+
+from ..rules import caption_problems
+from ..texts import hook_text
+from .model import Model, closing, not_beside, require, stop_on
 
 FORMAT = "meme"
+# The setup, the punchline (the hook) and the picture that carries them, in copy.json.
+FIELDS = ("name", "setup", "hook", "image", "caption")
+# The setup of a meme is the title of its image block: the messages call it as copy.json does.
+SETUP = {"title": "setup"}
 
 
 def meme_image(post: dict) -> dict:
@@ -18,11 +29,21 @@ def meme_slides(post: dict) -> list[dict]:
     return [meme_image(post)]
 
 
-def _compose(cf: str, folder: Path, copy: dict) -> dict:
-    # The meme rules read the models package: imported only when needed.
-    from ..content import meme
+def compose(cf: str, saved: Path, copy: dict) -> dict:
+    """A meme, from its folder `saved`: everything is in copy.json, the picture next to it."""
+    require(cf, copy, FIELDS)
+    [slide] = meme_slides(copy)
+    found = problems(slide) + caption_problems(copy["caption"])
+    image = saved / str(copy["image"])
+    stop_on(copy, found or not_beside(saved, [image]))
+    return copy | {"hook_text": hook_text(copy["hook"]), "images": [image]}
 
-    return meme(cf, folder, copy)
+
+def problems(slide: dict) -> list[str]:
+    """The rules of the meme: those of its image block, with the setup named as copy.json names it
+    (SETUP: the block calls it its title). A meme carries no facts: no research to check a figure
+    against."""
+    return CATALOG[slide["kind"]].problems_of(slide, Check("the image", {}, names=SETUP))
 
 
 def _reel(post: dict) -> list[dict]:
@@ -35,7 +56,7 @@ MODEL = Model(
     name=FORMAT,
     carousel=meme_slides,
     reel=_reel,
-    compose=_compose,
+    compose=compose,
     kinds=("image",),
     image=meme_image,
 )

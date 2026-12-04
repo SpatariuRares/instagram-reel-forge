@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from reelforge import cli as engine
-from reelforge import images, loudness, mouths, outfit, provider, states
+from reelforge import images, loudness, media_probe, mouths, outfit, provider, states
 from reelforge.paths import CONTENT, EXAMPLES, OUT
 
 from .examples import run_cli, work_in, write_post
@@ -121,7 +121,7 @@ class AliasTest(unittest.TestCase):
         for name in ("loudness", "livello"):
             with self.subTest(name=name):
                 with (
-                    mock.patch.object(loudness, "measure") as measure,
+                    mock.patch.object(media_probe.FFMPEG, "loudness") as measure,
                     mock.patch.object(loudness, "report", return_value="audio"),
                 ):
                     self.run_quietly([name, "reel.mp4"])
