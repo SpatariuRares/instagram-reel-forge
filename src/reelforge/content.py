@@ -16,16 +16,14 @@ from .models import (
     model_of,
     news_slide,
 )
+from .models.explainer import require as _require
+from .models.explainer import with_slides as _with_slides
 from .models.news_recap import ITEMS as NEWS_ITEMS
 from .paths import post_folder
 from .presenter import outfit_of
-from .rules import caption_problems, explainer_problems, meme_problems
+from .rules import caption_problems, meme_problems
 from .texts import hook_text
 
-# An explainer (`"format": "explainer"`) is not about a company: facts.json has only the research
-# (`research`), the model is «explainer» (models/explainer.py), and copy.json has the rest, with
-# the sources in the caption.
-EXPLAINER_FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
 # A meme (`"format": "meme"`) has no facts either: the setup, the punchline (the hook) and the
 # picture that carries them, in copy.json, the model «meme» (models/meme.py).
 MEME_FIELDS = ("name", "setup", "hook", "image", "caption")
@@ -93,13 +91,6 @@ def creative_summary(
     }
 
 
-def explainer(cf: str, saved: Path, copy: dict) -> dict:
-    """An explainer, from its folder `saved`: it already has everything in copy.json; the facts
-    are only the research, if any."""
-    _require(cf, copy, EXPLAINER_FIELDS)
-    return _with_slides(saved, copy, copy["slides"], copy["reel_seconds"])
-
-
 def promo(cf: str, saved: Path, copy: dict) -> dict:
     """A promotional post, from its folder `saved`: like an explainer, its offer, proof and call
     to action are slides with the rules of the explainer's, so the figures and the source of the
@@ -141,29 +132,6 @@ def news_recap(cf: str, saved: Path, copy: dict) -> dict:
     if problems:
         sys.exit("\n".join(f"copy.json of {cf}: {problem}" for problem in problems))
     return _with_slides(saved, copy, [news_slide(item) for item in news], None)
-
-
-def _require(cf: str, copy: dict, fields: tuple[str, ...]) -> None:
-    """Stops if copy.json lacks one of `fields`, naming them."""
-    missing = [field for field in fields if not copy.get(field)]
-    if missing:
-        sys.exit(f"copy.json of {cf} without {', '.join(missing)}")
-
-
-def _with_slides(saved: Path, copy: dict, slides: list[dict], max_seconds: int | None) -> dict:
-    """copy.json composed with the research of facts.json, if any, once its `slides`, the reel
-    length (within `max_seconds`, if given) and the caption follow the rules of the explainer."""
-    known = saved / "facts.json"
-    found = json.loads(known.read_text()) if known.exists() else {}
-    research = found.get("research", [])
-    problems = explainer_problems(slides, research, max_seconds)
-    problems += caption_problems(copy["caption"], found)
-    # The approved illustrations sit next to copy.json, where the render copies them from.
-    images = [saved / str(slide["image"]) for slide in slides if "image" in slide]
-    problems += [f"{image.name} is not in {saved}" for image in images if not image.is_file()]
-    if problems:
-        sys.exit(f"the slides of {copy['name']} do not work:\n" + "\n".join(problems))
-    return copy | {"research": research, "hook_text": hook_text(copy["hook"]), "images": images}
 
 
 def meme(cf: str, saved: Path, copy: dict) -> dict:

@@ -15,8 +15,10 @@ Where things live:
   brand.toml.
 
 A new engine model is a new module here with `FORMAT` and `MODEL`, reusing the shared helpers of
-model.py rather than copying them, and one entry in ENGINE; its compose rules go in content.py.
-Its name is then reserved: a brand pack model cannot take it.
+model.py rather than copying them, and one entry in ENGINE. Its rules go in its own module: its
+fields in copy.json, how it composes, the problems it checks and its reel length, as explainer.py
+does; the shared content and rules modules keep only what every model shares. Its name is then
+reserved: a brand pack model cannot take it.
 
 A post without `format` uses the default model of the brand pack or, without one, the model of
 the Page Type Preset (model_of)."""
