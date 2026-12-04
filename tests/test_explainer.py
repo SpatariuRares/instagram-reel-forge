@@ -12,6 +12,7 @@ from pathlib import Path
 from reelforge import rules
 from reelforge.blocks import point
 from reelforge.models import EXPLAINER_MODEL, explainer
+from reelforge.models.model import Model, explained, with_slides
 
 from .examples import FACTS, FIGURE, run_cli
 
@@ -248,6 +249,33 @@ class ComposeTest(unittest.TestCase):
             EXPLAINER_MODEL.compose("stock-option", Path(tmp), copy)
         self.assertEqual(
             stop.exception.code, "copy.json of stock-option without slides, reel_seconds"
+        )
+
+    def test_the_reel_length_is_the_one_of_the_model_that_composes(self) -> None:
+        # A model built like the explainer declares its own reel: its length, not the
+        # explainer's, is checked against reel_seconds.
+        twice = Model(
+            name="twice",
+            carousel=explained,
+            reel=lambda post: explained(post) * 2,
+            compose=lambda *a: {},
+            kinds=EXPLAINER_MODEL.kinds,
+        )
+        text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
+        copy = explainer_copy([FIGURE, text, dict(FIGURE, pose="pensa")], 18)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "stock-option"
+            write_explainer(folder, copy, FACTS)
+            self.assertEqual(
+                with_slides(EXPLAINER_MODEL, folder, copy, copy["slides"], 18)["images"], []
+            )
+            with self.assertRaises(SystemExit) as stop:
+                with_slides(twice, folder, copy, copy["slides"], 18)
+        self.assertEqual(
+            stop.exception.code,
+            "the slides of Le stock option do not work:\n"
+            "the reel lasts 36 seconds, more than the 18 of reel_seconds: "
+            "shorten the texts or remove a slide",
         )
 
 

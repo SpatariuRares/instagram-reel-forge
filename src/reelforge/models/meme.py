@@ -4,15 +4,13 @@ it. The image post is the meme alone; the reel adds the closing block.
 Its rules live here: its fields in copy.json (FIELDS), how it composes (compose) and the problems
 of its image (problems). A meme has no facts: everything is in copy.json, the picture next to it."""
 
-import sys
 from pathlib import Path
 
 from reelforge.blocks import CATALOG, Check
 
 from ..rules import caption_problems
 from ..texts import hook_text
-from .explainer import require
-from .model import Model, closing
+from .model import Model, closing, not_beside, require, stop_on
 
 FORMAT = "meme"
 # The setup, the punchline (the hook) and the picture that carries them, in copy.json.
@@ -37,10 +35,7 @@ def compose(cf: str, saved: Path, copy: dict) -> dict:
     [slide] = meme_slides(copy)
     found = problems(slide) + caption_problems(copy["caption"])
     image = saved / str(copy["image"])
-    if not found and not image.is_file():
-        found.append(f"{image.name} is not in {saved}")
-    if found:
-        sys.exit(f"the slides of {copy['name']} do not work:\n" + "\n".join(found))
+    stop_on(copy, found or not_beside(saved, [image]))
     return copy | {"hook_text": hook_text(copy["hook"]), "images": [image]}
 
 
