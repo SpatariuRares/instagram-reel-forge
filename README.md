@@ -23,7 +23,7 @@ Node.js/npm (`npx`), and FFmpeg (`ffmpeg` and `ffprobe`) on PATH. Use a POSIX sh
 commands below. The first render needs network access to obtain the pinned HyperFrames npm
 package and its browser/runtime dependencies; it is not an offline installation.
 
-The commands below use the `v0.4.0` release. Keep `REELFORGE_REF` identical for the CLI,
+The commands below use the `v0.5.0` release. Keep `REELFORGE_REF` identical for the CLI,
 example checkout, and optional plugin.
 
 ### 1. Install and obtain matching examples
@@ -32,7 +32,7 @@ Start outside any existing ReelForge project, in an empty working directory:
 
 ```sh
 mkdir reelforge-demo && cd reelforge-demo
-export REELFORGE_REF=v0.4.0
+export REELFORGE_REF=v0.5.0
 uv tool install "git+https://github.com/SpatariuRares/instagram-reel-forge@${REELFORGE_REF}"
 reelforge --help
 # If reelforge is not found: run uv tool update-shell, restart the shell, then retry.
