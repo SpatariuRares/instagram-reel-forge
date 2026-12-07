@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>reelforge: sourced Instagram reels and carousels from two JSON files</title>
+  <meta name="description" content="instagram-reel-forge turns facts.json and copy.json into a reel, a carousel and a caption. Every sentence traces back to a sourced fact, agents critique each post, and nothing ships until you approve it.">
+  <meta name="theme-color" content="#1a2230">
+  <link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="defs" aria-hidden="true" focusable="false">
+    <filter id="ink" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2 0 0 0 1.95" result="mask"/>
+      <feComposite in="SourceGraphic" in2="mask" operator="in" result="speckled"/>
+      <feTurbulence type="turbulence" baseFrequency="0.04" numOctaves="1" seed="3" result="warp"/>
+      <feDisplacementMap in="speckled" in2="warp" scale="0.5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 3.5h8.5v10H7z M4.5 6.5v10H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 20 20"><path d="M6.5 4.5v11l9-5.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 20 20"><path d="M6 4.5h3v11H6zM11 4.5h3v11h-3z" fill="currentColor"/></symbol>
+  </svg>
+
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="bench">
+    <div class="bench-in">
+      <a class="wordmark" href="#top" aria-label="reelforge, home">reel<span>forge</span></a>
+      <nav class="pages" aria-label="Pages">
+        <a href="index.html" aria-current="page">Engine</a>
+        <a href="skills.html">Skills</a>
+      </nav>
+      <div class="bench-act">
+        <a class="nav-install" href="index.html#install">Install</a>
+        <a class="nav-gh" href="https://github.com/SpatariuRares/instagram-reel-forge" aria-label="GitHub repository"><svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg><span>GitHub</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- First viewport: the job ticket and its three carbon copies -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <article class="ticket" aria-label="What reelforge does">
+        <span class="eyelet" aria-hidden="true"></span>
+
+        <h1 id="hero-title">Two JSON files in.<br>A reel, a carousel and a caption out.</h1>
+        <p class="lede">reelforge is the Instagram content engine. Every sentence traces back to a sourced fact. Voice and images come from ElevenLabs, Codex or a model on your own machine. Agents critique each post, and nothing ships until you approve it.</p>
+
+        <dl class="fields">
+          <div><dt>In</dt><dd>facts.json · copy.json</dd></div>
+          <div><dt>Checked by</dt><dd>reelforge check</dd></div>
+          <div><dt>Out</dt><dd>reel.mp4 · post-1…n.jpg · caption.txt</dd></div>
+        </dl>
+
+        <ol class="stations" aria-label="Stations this post passed">
+          <li><a href="#st-facts"><span class="st-name">Facts</span><span class="stamp stamp--blue">Sourced</span></a></li>
+          <li><a href="#st-check"><span class="st-name">Check</span><span class="stamp stamp--blue">Rules hold</span></a></li>
+          <li><a href="#st-copy"><span class="st-name">Copywriter</span><span class="stamp stamp--blue">Critiqued</span></a></li>
+          <li><a href="#st-substance"><span class="st-name">Substance</span><span class="stamp stamp--blue">Critiqued</span></a></li>
+          <li><a href="#st-render"><span class="st-name">Render</span><span class="stamp stamp--blue">Rendered</span></a></li>
+          <li class="st-final"><a href="#st-approve"><span class="st-name">You</span><span class="stamp stamp--red">Approved</span></a></li>
+        </ol>
+
+        <div class="stub" id="hero-stub">
+          <p class="stub-label">Install the engine <span>needs Python 3.14+, uv, Node.js, FFmpeg</span></p>
+          <div class="cmd">
+            <code id="cmd-install">uv tool install "git+https://github.com/SpatariuRares/instagram-reel-forge@v0.4.0"</code>
+            <button class="btn-copy" type="button" data-copy="cmd-install">
+              <svg aria-hidden="true"><use href="#i-copy"/></svg><span data-label>Copy command</span>
+            </button>
+          </div>
+          <p class="stub-links"><a href="#install">Render the bundled example <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+        </div>
+      </article>
+
+      <div class="copies" data-copies>
+        <div class="tabs" role="tablist" aria-label="This reel and the sources of what it says">
+          <button role="tab" id="tab-reel" aria-controls="copy-reel" aria-selected="true" data-sheet="reel">Reel <span>9:16</span></button>
+          <button role="tab" id="tab-facts" aria-controls="copy-facts" aria-selected="false" tabindex="-1" data-sheet="facts">Its sources <span>.json</span></button>
+        </div>
+        <div class="sheets">
+          <div class="sheet sheet--white" id="copy-reel" role="tabpanel" aria-labelledby="tab-reel" data-pos="0">
+            <p class="sheet-head"><span>Copy 1 · white</span><span>reel.mp4 · 0:28</span></p>
+            <div class="frame frame--reel">
+              <video src="assets/media/promo-reel.mp4" poster="assets/media/promo-poster.webp" muted loop playsinline autoplay preload="metadata" aria-label="A 28-second reel explaining reelforge: two files go into a press, a check sends a broken rule back, four inspector robots critique, a stamp approves, and a reel, a carousel and a caption come out"></video>
+            </div>
+            <button class="btn-sound btn-sound--hero" type="button" aria-pressed="false" data-sound-for="copy-reel">Unmute</button>
+          </div>
+          <div class="sheet sheet--canary" id="copy-facts" role="tabpanel" aria-labelledby="tab-facts" data-pos="1">
+            <p class="sheet-head"><span>Copy 2 · canary</span><span>facts.json</span></p>
+            <ol class="facts-list" aria-label="On-screen claims of this reel and where each comes from">
+              <li><span class="tc">0:00</span><p>“Two files in. A reel out.”</p><span>README, intro</span></li>
+              <li><span class="tc">0:03</span><p>“facts.json: every fact carries its source URL.”</p><span>README, intro</span></li>
+              <li><span class="tc">0:10</span><p>“A broken rule goes straight back to the writer.”</p><span>README, Claude Code plugin</span></li>
+              <li><span class="tc">0:14</span><p>“Copywriter, substance, director, reel-critic.”</p><span>README, page types; skills/*/SKILL.md</span></li>
+              <li><span class="tc">0:21</span><p>“Publishing stays yours.”</p><span>README, Publishing</span></li>
+            </ol>
+            <p class="sheet-foot">Every line on screen, with the README section it comes from.</p>
+          </div>
+        </div>
+        <p class="copies-note">This reel is drawn in the style of the <a href="https://www.instagram.com/auxio.it/">@auxio.it</a> reels: illustrations by Codex, animation by Lemo-Opuscar.</p>
+      </div>
+    </section>
+
+    <!-- Every line has a source -->
+    <section class="sources" id="sources" aria-labelledby="sources-title">
+      <div class="sources-intro">
+        <div>
+          <h2 id="sources-title">Every line has a source.</h2>
+          <p class="sources-sub">A real post from <a href="https://www.instagram.com/auxio.it/">@auxio.it</a>, made with reelforge.</p>
+        </div>
+        <p>The texts live in <code>copy.json</code>, the facts in <code>facts.json</code>, each with the page it came from. Play the reel: each line lights up as it is spoken, with the fact it stands on.</p>
+      </div>
+
+      <div class="sources-bench">
+        <div class="player">
+          <div class="frame frame--reel">
+            <video id="sync-video" src="assets/media/green-tech-reel.mp4" poster="assets/media/green-tech-poster-2.webp" muted playsinline preload="metadata" aria-label="The Green Tech Solution reel, synced with its lines, in Italian"></video>
+          </div>
+          <div class="player-bar">
+            <button class="btn-play" type="button" aria-pressed="false" data-play>
+              <svg aria-hidden="true"><use href="#i-play"/></svg><span data-label>Play</span>
+            </button>
+            <output class="timecode" data-timecode>0:00.0</output>
+            <button class="btn-sound" type="button" aria-pressed="false" data-sound>Unmute</button>
+          </div>
+        </div>
+
+        <ol class="ledger" aria-label="Lines of the reel">
+          <li data-start="0" data-end="7.6" data-sourced>
+            <button type="button"><span class="tc">0:00</span><span class="scene">Hook</span><span class="line"><span lang="it">Vicino a Napoli c'è chi dà la caccia alla plastica, con i droni.</span><span class="gloss">Near Naples, someone hunts plastic with drones.</span></span></button>
+            <div class="fact-tag" aria-label="The fact behind this line, from facts.json">
+              <span class="eyelet eyelet--sm" aria-hidden="true"></span>
+              <p class="fact-path">facts.json › research[9]</p>
+              <p class="fact-text">Open, 12/8/2019: Litter Hunter, “the first system with an aerial drone, a sea robot and an operations centre” to collect plastic at sea.</p>
+              <p class="fact-url">open.online/2019/08/12/little-hunter-…</p>
+              <span class="stamp stamp--blue stamp--sm">Sourced</span>
+            </div>
+          </li>
+          <li data-start="7.6" data-end="13.3" data-sourced>
+            <button type="button"><span class="tc">0:07</span><span class="scene">The project</span><span class="line"><span lang="it">Il suo progetto Litter Hunter: un drone in volo trova la plastica, uno marino la raccoglie.</span><span class="gloss">Its Litter Hunter project: a flying drone finds the plastic, a sea drone collects it.</span></span></button>
+            <div class="fact-tag" aria-label="The fact behind this line, from facts.json">
+              <span class="eyelet eyelet--sm" aria-hidden="true"></span>
+              <p class="fact-path">facts.json › research[11]</p>
+              <p class="fact-text">DronEzine, 22/1/2019: aerial drones send the plastic's GPS coordinates to a boat or a sea drone that compacts and stores it.</p>
+              <p class="fact-url">dronezine.it/?p=71135</p>
+              <span class="stamp stamp--blue stamp--sm">Sourced</span>
+            </div>
+          </li>
+          <li data-start="16.5" data-end="23.4" data-sourced>
+            <button type="button"><span class="tc">0:16</span><span class="scene">What it does</span><span class="line"><span lang="it">Green Tech Solution progetta droni, rover e barche senza pilota, per il mare, le spiagge e i campi.</span><span class="gloss">It designs uncrewed drones, rovers and boats, for the sea, beaches and fields.</span></span></button>
+            <div class="fact-tag" aria-label="The fact behind this line, from facts.json">
+              <span class="eyelet eyelet--sm" aria-hidden="true"></span>
+              <p class="fact-path">facts.json › research[0]</p>
+              <p class="fact-text">The site: «Sviluppiamo robot collaborativi attraverso l'utilizzo di droni, rover e natanti automatizzati».</p>
+              <p class="fact-url">greentechsolution.it</p>
+              <span class="stamp stamp--blue stamp--sm">Sourced</span>
+            </div>
+          </li>
+          <li data-start="23.4" data-end="32.7" data-sourced>
+            <button type="button"><span class="tc">0:23</span><span class="scene">Who it hires</span><span class="line"><span lang="it">Sul sito ha tre posizioni, senza data: un commerciale ad Arzano, in ibrido, e due ingegneri, automazione e informatica, col remoto tra i benefit.</span><span class="gloss">Three open roles on its site, undated: a hybrid sales role in Arzano and two engineers, with remote work among the benefits.</span></span></button>
+            <div class="fact-tag" aria-label="The fact behind this line, from facts.json">
+              <span class="eyelet eyelet--sm" aria-hidden="true"></span>
+              <p class="fact-path">facts.json › research[1]</p>
+              <p class="fact-text">Open positions page, read 1/12/2026, no dates: commercial clerk, automation engineer, software engineer.</p>
+              <p class="fact-url">greentechsolution.it/posizioniaperte</p>
+              <span class="stamp stamp--blue stamp--sm">Sourced</span>
+            </div>
+          </li>
+          <li data-start="32.7" data-end="37">
+            <button type="button"><span class="tc">0:32</span><span class="scene">Close</span><span class="line"><span lang="it">Trovi tutto su Auxio, con la pagina carriere.</span><span class="gloss">Everything is on Auxio, with the careers page.</span></span></button>
+          </li>
+        </ol>
+      </div>
+      <p class="sources-rule">A figure's source has to be one of the research facts in <code>facts.json</code>. If it is not, <code>reelforge check</code> stops the post before anything renders. <span>The closing line states no fact, so it carries no source. This post is in Italian; the English under each line is a translation.</span></p>
+    </section>
+
+    <!-- The inspection line -->
+    <section class="inspect" id="line" aria-labelledby="line-title">
+      <div class="line-intro">
+        <h2 id="line-title">Agents critique. You stamp the last tag.</h2>
+        <p>The Claude Code plugin walks each post down the line. Every station is a separate skill or agent with its own verdict, and the post stops at your approval: publishing stays yours.</p>
+      </div>
+      <ol class="tags">
+        <li class="tag" id="st-facts">
+          <div class="tag-card">
+          <h3>Facts</h3>
+          <p class="who"><code>post-writer</code> · <code>reelforge facts</code></p>
+          <p>Researches the subject on the web and writes each fact with its URL into <code>facts.json</code>.</p></div>
+        </li>
+        <li class="tag" id="st-check">
+          <div class="tag-card">
+          <h3>Check</h3>
+          <p class="who">plugin hook · <code>reelforge check</code></p>
+          <p>Runs after every edit of <code>copy.json</code> or <code>facts.json</code>. Broken rules go straight back to the writer.</p></div>
+        </li>
+        <li class="tag" id="st-copy">
+          <div class="tag-card">
+          <h3>Copywriter</h3>
+          <p class="who"><code>copywriter</code></p>
+          <p>A strict copy chief: scores the hook, names the tests it fails, hands back rewrites ready to paste.</p></div>
+        </li>
+        <li class="tag" id="st-substance">
+          <div class="tag-card">
+          <h3>Substance</h3>
+          <p class="who"><code>substance</code></p>
+          <p>Judges what the post says, not how: true, precise, logical, useful, as someone in the field would read it.</p></div>
+        </li>
+        <li class="tag" id="st-render">
+          <div class="tag-card">
+          <h3>Render</h3>
+          <p class="who"><code>director</code> · <code>reel-critic</code></p>
+          <p>Directs the reel scene by scene, renders it, then watches it the way someone scrolling the feed would.</p></div>
+        </li>
+        <li class="tag tag--final" id="st-approve">
+          <div class="tag-card">
+          <h3>Approve</h3>
+          <p class="who"><code>reelforge approve</code></p>
+          <p>Your stamp. The engine stops at the Handoff; when and where to post is up to you.</p>
+          <span class="stamp stamp--red stamp--sm">Approved</span></div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Voice -->
+    <section class="voice" id="voice" aria-labelledby="voice-title">
+      <div class="voice-text">
+        <h2 id="voice-title">A voice from ElevenLabs, or from your own machine.</h2>
+        <p>The <code>voice</code> skill writes the script with expressive tags and sends it to your Speech Provider: ElevenLabs, or any OpenAI-compatible speech server, such as a local model on <code>localhost</code>. Optionally, a Transcription Provider listens back to each take and checks it against the script.</p>
+        <p>Out come <code>voice.wav</code> and <code>timings.json</code>, and the reel lines up on the words.</p>
+        <ol class="voice-steps" aria-label="How a voice is made">
+          <li><span class="stamp stamp--blue stamp--sm">Script</span>tags for tone</li>
+          <li><span class="stamp stamp--blue stamp--sm">Speech</span>ElevenLabs or local</li>
+          <li><span class="stamp stamp--blue stamp--sm">Listen back</span>optional take check</li>
+          <li><span class="stamp stamp--red stamp--sm">Synced</span>the reel follows the words</li>
+        </ol>
+      </div>
+      <figure class="slip slip--pink">
+        <figcaption>reelforge.toml <span>pick one, switch any time</span></figcaption>
+<pre><code>[providers]
+speech = "elevenlabs"         # or "openai-compatible"
+transcription = "openai-compatible"
+
+# a local speech model:
+# reelforge provider set speech openai-compatible</code></pre>
+      </figure>
+    </section>
+
+    <!-- Images -->
+    <section class="images" id="images" aria-labelledby="images-title">
+      <div class="images-board" aria-label="Illustrations drawn by Codex for the Green Tech Solution reel">
+        <figure class="cel cel--a"><span class="eyelet eyelet--sm" aria-hidden="true"></span><img src="assets/media/cel-robot-saluta.webp" width="520" height="772" alt="A small beach-cleaning robot waving" loading="lazy"><figcaption>robot-saluta.png</figcaption></figure>
+        <figure class="cel cel--b"><span class="eyelet eyelet--sm" aria-hidden="true"></span><img src="assets/media/cel-drone-fronte.webp" width="520" height="289" alt="A quadcopter drone seen from the front" loading="lazy"><figcaption>drone-fronte.png</figcaption></figure>
+        <figure class="cel cel--c"><span class="eyelet eyelet--sm" aria-hidden="true"></span><img src="assets/media/cel-barca.webp" width="520" height="314" alt="An uncrewed boat collecting plastic" loading="lazy"><figcaption>barca.png</figcaption></figure>
+        <figure class="cel cel--d"><span class="eyelet eyelet--sm" aria-hidden="true"></span><img src="assets/media/cel-robot-rastrella.webp" width="520" height="586" alt="The robot raking plastic off the sand" loading="lazy"><figcaption>robot-rastrella.png</figcaption><span class="stamp stamp--red stamp--sm">Approved</span></figure>
+      </div>
+      <div class="images-text">
+        <h2 id="images-title">Illustrations drawn on the subscriptions you already pay for.</h2>
+        <p>The Image Provider draws the illustrations, the memes and the presenter's sheets. You approve each one, and it goes into the page's image library for the next post.</p>
+        <dl class="providers">
+          <div><dt><code>codex</code></dt><dd>Codex with your ChatGPT account. No image is paid for through an API.</dd></div>
+          <div><dt><code>agy</code></dt><dd>The Antigravity CLI with your Google AI subscription.</dd></div>
+          <div><dt><code>openai-compatible</code></dt><dd>Any server with the OpenAI images API, a model on your own machine included.</dd></div>
+        </dl>
+        <p class="providers-note">List several in order of preference; <code>--provider</code> picks another one for a single run.</p>
+        <p class="images-credit">Left: cut-outs Codex drew for the Green Tech Solution reel of @auxio.it.</p>
+      </div>
+    </section>
+
+    <!-- Page types and brand -->
+    <section class="presets" id="presets" aria-labelledby="presets-title">
+      <div class="presets-intro">
+        <h2 id="presets-title">Four kinds of page, one engine.</h2>
+        <p>Pick a page type and the engine sets the model, the formats, the critiques and the number to watch.</p>
+      </div>
+      <div class="ledger-wrap">
+        <table class="types">
+          <caption class="visually-hidden">Page Type Presets of the engine</caption>
+          <thead>
+            <tr><th scope="col">Page type</th><th scope="col">One post is</th><th scope="col">Formats</th><th scope="col">Watch</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">educational</th><td>One subject explained: the hook opens a question, the slides answer it with sourced facts.</td><td>reel, carousel</td><td><span class="metric">saves</span></td></tr>
+            <tr><th scope="row">meme</th><td>One joke: a setup and its punchline on one image, with no facts to check.</td><td>image, reel</td><td><span class="metric">shares</span></td></tr>
+            <tr><th scope="row">promotional</th><td>One offer: the hook opens on it, a checked proof holds it up, a call to action closes it.</td><td>reel, carousel</td><td><span class="metric">profile visits</span></td></tr>
+            <tr><th scope="row">news-recap</th><td>The week's news: 3 to 5 items, a headline and one line each, every one with its source.</td><td>reel, carousel</td><td><span class="metric">follows</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="brand">
+        <div class="brand-text">
+          <h3>The engine knows nothing about your brand.</h3>
+          <p>Colours, fonts, logo, presenter, voice, hashtags and phrases to avoid live in your brand pack, a folder in your project. Swap the pack and the same <code>copy.json</code> comes out as a different page.</p>
+          <p>Posts speak English or Italian; the engine speaks English.</p>
+        </div>
+        <figure class="slip">
+          <figcaption>brand/tokens.css <span>from the example pack</span></figcaption>
+<pre><code>:root {
+  --color-bg: #f4f6f1;
+  --color-accent: #2f9e5b;
+  --color-action: #14231b;
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-body: 'Inter', sans-serif;
+}</code></pre>
+        </figure>
+      </div>
+    </section>
+
+    <!-- In production -->
+    <section class="production" aria-labelledby="production-title">
+      <div class="production-text">
+        <h2 id="production-title">Already on the line.</h2>
+        <p><a href="https://www.instagram.com/auxio.it/">@auxio.it</a>, a page on Italian startups and the jobs they offer, makes its posts with reelforge, from the research to the presenter's voice, and animates the scenes with Lemo-Opuscar. Three from the same week.</p>
+      </div>
+      <ul class="reels">
+        <li><video data-lazy-src="assets/media/green-tech-reel.mp4" poster="assets/media/green-tech-poster.webp" muted loop playsinline preload="none" aria-label="Auxio reel about Green Tech Solution, no sound"></video></li>
+        <li><video data-lazy-src="assets/media/auxio-nebuly.mp4" poster="assets/media/auxio-nebuly-poster.webp" muted loop playsinline preload="none" aria-label="Auxio reel about Nebuly, first 12 seconds, no sound"></video></li>
+        <li><video data-lazy-src="assets/media/auxio-t4i.mp4" poster="assets/media/auxio-t4i-poster.webp" muted loop playsinline preload="none" aria-label="Auxio reel about T4I, first 12 seconds, no sound"></video></li>
+      </ul>
+    </section>
+
+    <!-- Install -->
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="form">
+        <h2 id="install-title">Render the bundled example.</h2>
+        <p class="form-lede">No Claude Code, no brand assets, no AI keys: the example uses sourced sample facts and copy, and calls no image or voice service.</p>
+        <p class="needs"><strong>Needs</strong> Python 3.14+, <a href="https://docs.astral.sh/uv/">uv</a>, Git, Node.js with npx, FFmpeg. The first render downloads the HyperFrames renderer.</p>
+
+        <ol class="steps">
+          <li>
+            <div class="cmd-head"><h3>Install the command</h3><button class="btn-copy" type="button" data-copy="cmd-1"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-label>Copy</span></button></div>
+<pre class="cmd-pre"><code id="cmd-1">uv tool install "git+https://github.com/SpatariuRares/instagram-reel-forge@v0.4.0"</code></pre>
+          </li>
+          <li>
+            <div class="cmd-head"><h3>Render the example, in one go</h3><button class="btn-copy" type="button" data-copy="cmd-2"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-label>Copy</span></button></div>
+<pre class="cmd-pre"><code id="cmd-2">git clone --branch v0.4.0 --depth 1 https://github.com/SpatariuRares/instagram-reel-forge.git engine
+ENGINE="$(pwd)/engine"
+mkdir my-page &amp;&amp; cd my-page
+reelforge init --language en --page-type educational --formats reel,carousel \
+  --brand-from "$ENGINE/examples/brand" --post-type explainer \
+  --facts-command "explainer=python3 '$ENGINE/examples/facts/from_file.py' '$ENGINE/examples/facts/facts.json'"
+reelforge facts explainer compound-interest
+cp "$ENGINE/examples/posts/compound-interest/copy.json" content/drafts/compound-interest/
+reelforge check compound-interest
+reelforge fill compound-interest
+reelforge render compound-interest</code></pre>
+            <p class="step-out">In <code>out/compound-interest/</code>: <code>reel.mp4</code>, <code>post-1.jpg</code> … <code>post-4.jpg</code>, <code>caption.txt</code>, <code>handoff.json</code>. The example renders with the sample brand pack's plain blocks. The illustrated reels on this page add scenes animated with Lemo-Opuscar.</p>
+          </li>
+        </ol>
+
+        <div class="plugin">
+          <div class="cmd-head"><h3>Optional: the Claude Code plugin</h3><button class="btn-copy" type="button" data-copy="cmd-5"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-label>Copy</span></button></div>
+          <p>The skills and agents of the line above, and the hook that checks every edit. <a href="skills.html">See all the skills</a>.</p>
+<pre class="cmd-pre"><code id="cmd-5">claude plugin marketplace add "SpatariuRares/instagram-reel-forge#v0.4.0"
+claude plugin install instagram-reel-forge@instagram-reel-forge</code></pre>
+        </div>
+        <p class="form-foot"><a class="btn-primary" href="https://github.com/SpatariuRares/instagram-reel-forge">Read the full README on GitHub <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p class="wordmark wordmark--sm">reel<span>forge</span></p>
+    <p>v0.4.0 · MIT License · <a href="https://github.com/SpatariuRares/instagram-reel-forge">GitHub</a></p>
+    <p class="foot-small">Set in Archivo and Courier Prime (SIL Open Font License). Renders by HyperFrames.</p>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

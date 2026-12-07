@@ -2,8 +2,9 @@
 presenter. Like outfit.py it needs numpy and Pillow (the `outfit` extra), which the rest of the
 engine does not use; it needs neither magick nor rembg.
 
-The mouth sheet is a 4×2 grid of equal cells on a white background, one front-facing head per
-cell, the same head at the same size in every cell, only the mouth changing:
+The mouth sheet is a 4×2 grid of equal cells on a white background, one head per cell at the
+angle of the pose (not front-facing), the same head at the same size in every cell, only the
+mouth changing:
 
     neutral   closed   small   open
     wide      round    fv      (empty)

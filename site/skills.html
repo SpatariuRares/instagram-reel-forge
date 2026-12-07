@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skills and agents of the reelforge Claude Code plugin</title>
+  <meta name="description" content="Every skill and agent of the instagram-reel-forge plugin for Claude Code: set up a page, find what goes viral in your niche, plan a batch, make a post, critique it, learn from the numbers.">
+  <meta name="theme-color" content="#1a2230">
+  <link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page-skills">
+  <svg class="defs" aria-hidden="true" focusable="false">
+    <filter id="ink" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2 0 0 0 1.95" result="mask"/>
+      <feComposite in="SourceGraphic" in2="mask" operator="in" result="speckled"/>
+      <feTurbulence type="turbulence" baseFrequency="0.04" numOctaves="1" seed="3" result="warp"/>
+      <feDisplacementMap in="speckled" in2="warp" scale="0.5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 3.5h8.5v10H7z M4.5 6.5v10H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="bench">
+    <div class="bench-in">
+      <a class="wordmark" href="index.html" aria-label="reelforge, home">reel<span>forge</span></a>
+      <nav class="pages" aria-label="Pages">
+        <a href="index.html">Engine</a>
+        <a href="skills.html" aria-current="page">Skills</a>
+      </nav>
+      <div class="bench-act">
+        <a class="nav-install" href="index.html#install">Install</a>
+        <a class="nav-gh" href="https://github.com/SpatariuRares/instagram-reel-forge" aria-label="GitHub repository"><svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg><span>GitHub</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="sk-hero" aria-labelledby="sk-title">
+      <h1 id="sk-title">Every job of the page, as a skill.</h1>
+      <p class="sk-lede">The Claude Code plugin hangs fourteen skills and one agent next to the engine. Ask for the job in your own words, as in the examples below, or call a skill by name.</p>
+      <div class="sk-hero-row">
+        <div class="cmd sk-cmd">
+          <code id="cmd-viral">/instagram-reel-forge:viral</code>
+          <button class="btn-copy" type="button" data-copy="cmd-viral"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-label>Copy</span></button>
+        </div>
+        <nav class="sk-jump" aria-label="Stages">
+          <a href="#setup">Set up</a><a href="#plan">Plan</a><a href="#make">Make</a><a href="#critique">Critique</a><a href="#learn">Learn</a>
+        </nav>
+      </div>
+    </section>
+
+    <section class="rack" id="setup" aria-labelledby="setup-title">
+      <header class="rack-head">
+        <h2 id="setup-title">Set up</h2>
+        <p>Once per page.</p>
+      </header>
+      <ol class="sk-list">
+          <li class="sk-row">
+            <h3><code>init</code></h3>
+            <p class="sk-what">Asks the page owner the questions one at a time: language, page type, formats, providers. Then runs <code>reelforge init</code>.</p>
+            <p class="sk-ask"><span>Say</span>“Start a new page with reelforge.”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>init-presenter</code></h3>
+            <p class="sk-what">Builds the page's presenter step by step: character, outfit sheet cut into poses, expressions, talking mouths and blinks, voice. Picks up where it stopped.</p>
+            <p class="sk-ask"><span>Say</span>“Where is our presenter at? Carry on.”</p>
+          </li>
+      </ol>
+    </section>
+
+    <section class="rack rack--manila" id="plan" aria-labelledby="plan-title">
+      <header class="rack-head">
+        <h2 id="plan-title">Find what works, then plan</h2>
+        <p>Before writing a single post.</p>
+      </header>
+      <ol class="sk-list">
+          <li class="sk-row sk-row--lead">
+            <h3><code>viral</code></h3>
+            <p class="sk-what">Finds the reels that really work right now in your niche and ranks them by how far they beat the median of their own account, not by raw views. Names the hook formulas and writes the swipe file, with hooks of your own to try. Reading, not scraping: about ten accounts, a dozen reels each, at human speed; it never logs into Instagram for you.</p>
+            <p class="sk-ask"><span>Say</span>“What is going viral in my niche right now?”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>plan-posts</code></h3>
+            <p class="sk-what">Proposes about twice as many candidate posts as you asked for, each with type, format, angle and hook, from the facts, the swipe file and the lessons. You pick; it writes one Batch plan.</p>
+            <p class="sk-ask"><span>Say</span>“Plan next week’s five posts.”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>to-briefs</code></h3>
+            <p class="sk-what">Turns a Batch plan into one Post brief per post and per shared resource, with decisions, acceptance criteria and what blocks it.</p>
+            <p class="sk-ask"><span>Say</span>“Turn the plan into briefs.”</p>
+          </li>
+      </ol>
+    </section>
+
+    <section class="rack" id="make" aria-labelledby="make-title">
+      <header class="rack-head">
+        <h2 id="make-title">Make the post</h2>
+        <p>From facts to an approved render.</p>
+      </header>
+      <ol class="sk-list">
+          <li class="sk-row sk-row--lead">
+            <h3><code>prepare-post</code></h3>
+            <p class="sk-what">One post from start to finish: research and facts, texts, their critiques, the scene-by-scene design, images, render, the reel's critiques, and your approval with <code>reelforge approve</code>.</p>
+            <p class="sk-ask"><span>Say</span>“Make a reel about compound interest.”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>post-writer <em>agent</em></code></h3>
+            <p class="sk-what">Researches the web, writes the facts with their sources into <code>facts.json</code>, then <code>copy.json</code>, until <code>reelforge check</code> passes.</p>
+            <p class="sk-ask"><span>Say</span>Called by <code>prepare-post</code>.</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>images</code></h3>
+            <p class="sk-what">Draws illustrations, cover memes and presenter sheets with your Image Provider: Codex, agy or an OpenAI-compatible server. You approve each one into the image library.</p>
+            <p class="sk-ask"><span>Say</span>“Draw the illustration for slide two.”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>voice</code></h3>
+            <p class="sk-what">Writes a script with expressive tags, synthesizes it with ElevenLabs or an OpenAI-compatible speech model, can check the takes, and writes the timings the reel follows.</p>
+            <p class="sk-ask"><span>Say</span>“Record the voice for this reel.”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>find-meme</code></h3>
+            <p class="sk-what">Three known meme formats where the post's tension becomes the joke, with the presenter as the protagonist, the lettering and the blank template to redraw.</p>
+            <p class="sk-ask"><span>Say</span>“Find a meme for this cover.”</p>
+          </li>
+      </ol>
+    </section>
+
+    <section class="rack rack--white" id="critique" aria-labelledby="critique-title">
+      <header class="rack-head">
+        <h2 id="critique-title">Critique it</h2>
+        <p>Each one a separate verdict, before you stamp.</p>
+      </header>
+      <ol class="sk-list">
+          <li class="sk-row">
+            <h3><code>copywriter</code></h3>
+            <p class="sk-what">A strict copy chief: scores the hook, names the tests it fails, applies the page type's copy rules, hands back rewrites ready to paste.</p>
+            <p class="sk-ask"><span>Say</span>“Is this hook any good?”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>substance</code></h3>
+            <p class="sk-what">Judges what the post says, not how: true, precise, logical and useful, as someone who works in the field would read it.</p>
+            <p class="sk-ask"><span>Say</span>“Does this post make sense?”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>director</code></h3>
+            <p class="sk-what">Proposes framing, camera movement, cut and focus scene by scene, on the plan before images or on the rendered reel.</p>
+            <p class="sk-ask"><span>Say</span>“How do I make this reel nicer to watch?”</p>
+          </li>
+          <li class="sk-row">
+            <h3><code>reel-critic</code></h3>
+            <p class="sk-what">Watches the rendered reel the way someone scrolling the feed does: hook, rhythm, still stretches, text under Instagram's interface. A verdict and the fixes.</p>
+            <p class="sk-ask"><span>Say</span>“Watch the reel before I approve it.”</p>
+          </li>
+      </ol>
+    </section>
+
+    <section class="rack rack--manila" id="learn" aria-labelledby="learn-title">
+      <header class="rack-head">
+        <h2 id="learn-title">Learn from the numbers</h2>
+        <p>Every week.</p>
+      </header>
+      <ol class="sk-list">
+          <li class="sk-row">
+            <h3><code>analyze</code></h3>
+            <p class="sk-what">Reads your published metrics with <code>reelforge report</code>, matches them against each post's creative choices and critiques, and rewrites the page's lessons with evidence, plus one experiment to try next. Never calls Instagram's APIs.</p>
+            <p class="sk-ask"><span>Say</span>“What worked this week?”</p>
+          </li>
+      </ol>
+      <p class="loop-note">The lessons and the swipe file feed <code>plan-posts</code>: the next batch starts from what worked.</p>
+    </section>
+
+    <section class="sk-close" aria-labelledby="close-title">
+      <h2 id="close-title">Ready to hang it on your page?</h2>
+      <p><a class="btn-primary" href="index.html#install">Install the engine and the plugin <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p class="wordmark wordmark--sm">reel<span>forge</span></p>
+    <p>v0.4.0 · MIT License · <a href="https://github.com/SpatariuRares/instagram-reel-forge">GitHub</a></p>
+    <p class="foot-small">Set in Archivo and Courier Prime (SIL Open Font License).</p>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
