@@ -39,6 +39,14 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # reel audio at social level; stops if the reel is slow
     render <name> reel|carousel|image|caption  # only that piece, even when not configured;
                             # refresh handoff.json; immagine = image in this position
+    deliver <name> [--force] [--json]  # a delivery to open with one command: check, render
+                            # again only what changed (texts, facts, logos, brand pack, templates,
+                            # engine version) or is missing, check order, number and size of the
+                            # slides against the template, then <renders>/<name>/delivery/ with
+                            # slides/01.jpg…, caption.txt, preview.html (one page) and
+                            # <name>.zip; prints the preview and the zip, --json every absolute
+                            # path; --force renders everything again. Example:
+                            #   reelforge deliver skydive && open out/skydive/delivery/preview.html
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just
                             # moves)
@@ -95,6 +103,7 @@ illustrazioni), espressioni (expressions), render parts carosello, immagine and 
 and --esempio.
 """
 
+import contextlib
 import json
 import re
 import sys
@@ -106,6 +115,7 @@ from . import (
     blocks,
     brand,
     checks,
+    delivery,
     eyelids,
     handoff,
     hook,
@@ -256,6 +266,11 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             _state(states.approve, name, content)
         case ["mark-published", name]:
             _state(states.mark_published, name, content)
+        case ["deliver", cf, *rest] if not cf.startswith("-") and set(rest) <= {
+            "--force",
+            "--json",
+        }:
+            _deliver(cf, content, out, force="--force" in rest, as_json="--json" in rest)
         case ["record", name, *rest] if not name.startswith("-"):
             _record(name, rest, content)
         case ["handoff", "--approved"] | ["handoff", "--approved", "--json"]:
@@ -343,6 +358,24 @@ def _state(command: Callable[[str, Path], states.Move], name: str, content: Path
     if move.unsaved:
         sys.exit(move.note(name))
     print(move.note(name))
+
+
+def _deliver(cf: str, content: Path, out: Path, *, force: bool, as_json: bool) -> None:
+    """`deliver`: the rules first (as `check`), then the delivery; stops with its problems."""
+    checked(cf, content)
+
+    def again(parts: tuple[str, ...]) -> None:
+        media = tuple(part for part in parts if part != CAPTION)
+        if media:
+            prepare(cf, content, out, formats=media)
+        render(cf, content, out, parts)
+
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            done = delivery.deliver(cf, content, out, render=again, force=force)
+    except delivery.DeliveryError as error:
+        sys.exit(f"{cf}: the delivery is not ready\n{error}")
+    print(json.dumps(done.as_dict(), ensure_ascii=False, indent=2) if as_json else done.text())
 
 
 # The options of `record`, each as --name=value or --name value.

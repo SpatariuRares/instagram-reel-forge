@@ -587,6 +587,7 @@ reelforge reference           # rewrite the reference examples in the configured
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
+reelforge deliver <post> [--force] [--json]  # checked delivery: slides, caption, preview, ZIP
 reelforge record <post> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>] [--formats=a,b] [--json]
                               # a post published by hand, recorded locally (no git, no network)
 reelforge handoff <post> [--json]      # live Handoff contract for one post, with state and readiness
@@ -617,6 +618,32 @@ In the render-piece position, `carosello`, `immagine` and `didascalia` are alias
 Full renders produce only the media selected by the formats of the post: `reel.mp4` for `reel`,
 `post-N.jpg` slides for `carousel`, and `image.jpg` for `image`. Caption and Handoff are always
 written; media from previous renders of other formats stays in place.
+
+### Delivering a post
+
+`reelforge deliver <post>` prepares a delivery to open with one command, without publishing:
+
+```sh
+$ reelforge deliver skydive
+skydive: delivery ready (rendered again: carousel, caption)
+folder: /home/me/page/out/skydive/delivery
+slides: 9
+preview: /home/me/page/out/skydive/delivery/preview.html
+zip: /home/me/page/out/skydive/delivery/skydive.zip
+$ open out/skydive/delivery/preview.html
+```
+
+It runs the rules (as `check`), renders again only what changed or is missing, then checks the
+carousel slides for order (`post-1.jpg` … `post-N.jpg`), number (the slides of the post, no extra
+file) and size (JPEG frame against the `data-width`/`data-height` of the carousel template) before
+writing `delivery/`: `slides/01.jpg` …, `caption.txt`, the reel or image if the post has them,
+`preview.html` (one self-contained page with every slide and the caption) and `<post>.zip`.
+`--json` prints the absolute path of every file, each checked to exist.
+
+The render is reused while the post folder (texts, facts, logos), the brand pack, `reelforge.toml`,
+the engine templates and the engine version are unchanged and the rendered files match their
+hashes in `<renders>/<post>/delivery.json`. A changed source renders the whole post again; a
+deleted or altered slide renders only the carousel. `--force` renders everything again.
 
 ### Recording a post published by hand
 
