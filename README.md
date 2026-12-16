@@ -577,8 +577,8 @@ reelforge info [--json]       # the resolved project, for people or for skills
 reelforge provider            # each kind of work with its Provider and the known ones
 reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
-reelforge fill <post>         # projects for page.formats (reel, carousel, image) in <renders>/<post>/
-reelforge render <post>       # media for page.formats, plus caption.txt and handoff.json
+reelforge fill <post>         # projects for the post formats (reel, carousel, image) in <renders>/<post>/
+reelforge render <post>       # media for the post formats, plus caption.txt and handoff.json
 reelforge render <post> reel|carousel|image|caption  # only that piece (even when not configured);
                               # refresh handoff.json, including for caption-only renders
 reelforge sync                # preview examples in the configured formats, <renders>/preview/
@@ -611,9 +611,38 @@ The command names of the first release still work as aliases: `riferimento` (ref
 In the render-piece position, `carosello`, `immagine` and `didascalia` are aliases for `carousel`,
 `image` and `caption`, respectively.
 
-Full renders produce only the media selected by `page.formats`: `reel.mp4` for `reel`,
+Full renders produce only the media selected by the formats of the post: `reel.mp4` for `reel`,
 `post-N.jpg` slides for `carousel`, and `image.jpg` for `image`. Caption and Handoff are always
 written; media from previous renders of other formats stays in place.
+
+### The formats of one post
+
+A post inherits `page.formats`. To make one post in fewer formats (a carousel on a page that also
+makes reels), name them in its `copy.json`:
+
+```json
+{"format": "explainer", "formats": ["carousel"], "name": "skydive", "...": "..."}
+```
+
+`check`, `fill`, `render` and `handoff` all read the same rule: without the field, the page
+formats; with it, its list, which must be non-empty, without repeats and among `reel`, `carousel`
+and `image` (otherwise they stop with the reason). `render <post> reel` still renders one piece on
+request, but readiness follows the formats of the post. `handoff` reports them as `formats`, and
+the carousel is ready only with every slide `post-1.jpg` … `post-N.jpg` of the post, non-empty and
+without extra files of an older render; `problems` names each missing, empty or extra slide:
+
+```sh
+$ reelforge handoff skydive
+post: skydive
+...
+formats: carousel
+ready: no (missing carousel)
+carousel: slide 5 is missing (/home/me/page/out/skydive/post-5.jpg)
+carousel: post-10.jpg is not one of the 9 slides of the post: render the carousel again
+```
+
+The state (the folder: drafts, approved, published) and readiness (the files in `<renders>`) stay
+separate: a published post stays published when its local files are gone.
 
 `reelforge render <post> image` writes one 1080×1350 JPEG, `<renders>/<post>/image.jpg`, without
 carousel navigation or changes to the existing reel, slides, or caption. In contrast, the

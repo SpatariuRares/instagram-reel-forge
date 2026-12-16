@@ -14,11 +14,11 @@ from pathlib import Path
 from . import (
     brand,
     compose,
-    config,
     handoff,
     media_probe,
     paths,
     plans,
+    post_formats,
     reel_checks,
     renderer,
 )
@@ -61,15 +61,16 @@ def prepare(
     formats: Collection[str] | None = None,
     music: Callable[[float], str | None] | None = None,
 ) -> None:
-    """Prepare the selected formats in out/<cf>/<format>/, defaulting to page.formats.
+    """Prepare the selected formats in out/<cf>/<format>/, defaulting to those of the post
+    (post_formats: `formats` of copy.json, or page.formats without it).
     A trial post reads and writes everything in examples/<name>/. Without folders, use the
     project's (reelforge.toml). The Renderer writes each project from its Scene Plan, after
     the assets of the post are in it. `music` finds the source of the music of the reel for its
     length (plans.of); without it, the brand pack's (scored)."""
     content, out = _folders(content, out)
-    if formats is None:
-        formats = config.project().formats
     post = composed(cf, content)
+    if formats is None:
+        formats = post_formats.required(cf, content)
 
     # Before anything is written: a voiceover or a pose that does not fit stops here.
     planned = plans.of(cf, post, content, formats, music=music or scored(cf))
@@ -134,14 +135,15 @@ def render(
     parts: Collection[str] | None = None,
     probe: MediaProbe | None = None,
 ) -> None:
-    """Render the requested pieces, defaulting to page.formats plus the caption, and refresh
+    """Render the requested pieces, defaulting to the formats of the post (post_formats) plus
+    the caption, and refresh
     Handoff. Files from other pieces of the previous render stay. The probe reads the reel for
     its checks, ffprobe and ffmpeg by default."""
     content, out = _folders(content, out)
-    if parts is None:
-        parts = (*config.project().formats, CAPTION)
-    folder = out / cf
     post = composed(cf, content)
+    if parts is None:
+        parts = (*post_formats.required(cf, content), CAPTION)
+    folder = out / cf
     # The slides, the image and the audio facts of the reel from the plans `prepare` handed the
     # Renderer.
     planned = plans.of(

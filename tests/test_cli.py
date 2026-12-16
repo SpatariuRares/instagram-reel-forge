@@ -90,11 +90,12 @@ class ExampleTest(unittest.TestCase):
         printed = io.StringIO()
         with (
             mock.patch.object(engine, "composed", lambda *a: calls.append(a)),
+            mock.patch.object(engine.post_formats, "required", lambda *a: calls.append(a)),
             mock.patch.object(engine, "prepare", lambda *a: self.fail("check copies no templates")),
             contextlib.redirect_stdout(printed),
         ):
             engine.main(["check", "trial", "--example"])
-        self.assertEqual(calls, [("trial", EXAMPLES)])
+        self.assertEqual(calls, [("trial", EXAMPLES), ("trial", EXAMPLES)])
         self.assertEqual(printed.getvalue(), "trial: the rules hold\n")
 
 

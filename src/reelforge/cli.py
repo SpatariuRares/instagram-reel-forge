@@ -26,8 +26,11 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # changes on the word timings of timings.json), which
                             # render reads to lip sync the talking poses; without it she stays
                             # still; run it again when the audio is redone
-    fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)
-    render <name>           # fill, check and render page.formats (reel.mp4, post-N.jpg, image.jpg);
+    fill <name>             # projects in <renders>/<name>/ for page.formats (reel, carousel, image)
+                            # or, if copy.json has it, the `formats` of the post, e.g.
+                            # {"formats": ["carousel"]} for a carousel-only post
+    render <name>           # fill, check and render page.formats or the post formats (reel.mp4,
+                            # post-N.jpg, image.jpg);
                             # always write caption.txt and handoff.json
                             # reel audio at social level; stops if the reel is slow
     render <name> reel|carousel|image|caption  # only that piece, even when not configured;
@@ -36,7 +39,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # commit and push in the content repo (without a git repo it just
                             # moves)
     mark-published <name>   # the published post among the published, with commit and push
-    handoff <post> [--json]  # live Handoff contract for one post, with state and readiness
+    handoff <post> [--json]  # live Handoff contract for one post, with state, its formats and
+                            # readiness; `problems` names each missing, empty or extra slide
     handoff --approved [--json]  # live Handoff contract for every approved post
     report [checkpoint] [--json]  # metrics from insights.json joined with post creative choices
     motion <reel.mp4>       # still stretches, beats and thresholds of a reel
@@ -101,6 +105,7 @@ from . import (
     mouths,
     outfit,
     paths,
+    post_formats,
     provider,
     report,
     states,
@@ -166,8 +171,10 @@ def options(argv: list[str]) -> tuple[list[str], Path, Path]:
 
 def checked(cf: str, content: Path) -> str:
     """`check`: the rules on copy.json and facts.json of the post, without composing the projects,
-    followed by any project check commands in [checks]; stops with the reason if any fail."""
+    followed by any project check commands in [checks]; stops with the reason if any fail.
+    The formats of the post (`formats` of copy.json) are checked with them."""
     composed(cf, content)
+    post_formats.required(cf, content)
     config = project()
     if config.checks:
         report = checks.run(config.checks, cf, config.root)
