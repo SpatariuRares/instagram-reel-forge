@@ -19,11 +19,11 @@ Branch: `feat/post-formats-record-delivery` (from `develop`, worktree `../instag
 
 ## Tasks
 
-- [ ] T1 S1,S0 post formats rule + per-slide readiness — inline
-- [ ] T2 S2,S0 `record` command + `publication` in handoff — inline
-- [ ] T3 S4,S0 brand required assets + post slide assets + inspiration vs research — inline
-- [ ] T4 S3,S0 `deliver` command (folder, preview, zip, cache, --force) — inline
-- [ ] T5 docs/CLI help, full suite, report
+- [x] T1 S1,S0 post formats rule + per-slide readiness — inline — cfd5c8b
+- [x] T2 S2,S0 `record` command + `publication` in handoff — inline — 794151d
+- [x] T3 S4,S0 brand required assets + post slide assets + inspiration vs research — inline — e818e01
+- [x] T4 S3,S0 `deliver` command (folder, preview, zip, cache, --force) — inline — 5d12142
+- [x] T5 docs/CLI help (with each task), full suite, report
 
 Route evidence: one parent session, units depend on T1 (formats rule) and T3 feeds T4 fingerprint; no writer trigger (not parallel-independent, context fine).
 
@@ -31,3 +31,8 @@ Route evidence: one parent session, units depend on T1 (formats rule) and T3 fee
 
 - L1 (2026-12-16) user request: pasted "ReelForge — richieste per Claude Code dal progetto Spati" (sections 1–4, local read-only references in /Users/raresspatariu/dev/spAttI/).
 - L2 baseline on feat/content-manager: 908 tests OK. ReelForge 0.5.0 covers none of S1–S4: handoff/render/fill use only page.formats; no record (mark-published commits and pushes); no delivery; no asset declaration; no inspiration/research split.
+- L3 RED observed before each task (test_post_formats 24 failures, test_record 15, test_assets_sources 15; test_delivery written with the command). GREEN per task; full suite 886 OK (38 skipped: web extra not installed in the worktree); ruff check/format clean.
+- L4 Decisions: post formats in `post_formats.py`; handoff adds `formats`, `problems`, `publication` (additive); `record` adds optional `page.account`; `[[assets.required]]` in brand.toml + per-post `assets.json`; `facts.json` `inspiration` never cited; `deliver` preview is a self-contained HTML page (engine stays stdlib-only, no ffmpeg/Pillow for the contact sheet).
+- L5 Differential check (base develop vs branch, scratch project): check, fill, approve, handoff --approved identical; handoff differs only by the added fields and lines.
+- L6 RDD on (default). Assess develop..HEAD committed-only: risk medium, review_due false (under_budget). Risk: none (requested contract additions; stricter carousel readiness is requested by S1).
+- L7 Engram mirror pending: mem_save refused by the auto mode classifier (a hook rewrites the call).
