@@ -12,7 +12,7 @@ from pathlib import Path
 from reelforge.blocks import CATALOG, RENAMED_BLOCKS, Check, renamed_block
 
 from .. import brand
-from ..rules import caption_problems
+from ..rules import caption_problems, reference_problems
 from ..texts import by_source, hook_text
 
 # The block of a slide of an explainer that does not pick one (`kind`).
@@ -115,6 +115,7 @@ def with_slides(
     research = found.get("research", [])
     problems = slide_problems(model, slides, research, max_seconds, copy)
     problems += caption_problems(copy["caption"], found)
+    problems += reference_problems(found, slides)
     images = [saved / str(slide["image"]) for slide in slides if "image" in slide]
     stop_on(copy, problems + not_beside(saved, images))
     return copy | {"research": research, "hook_text": hook_text(copy["hook"]), "images": images}

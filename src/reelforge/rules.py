@@ -4,6 +4,8 @@ the explainer's slides and reel length, or the meme's image) or from the brand p
 neighbouring backgrounds, the caption, the slide limit and the reel cover. Each one stops with
 the list of those that do not hold."""
 
+import re
+
 from reelforge.blocks import CATALOG, THEME_CLASSES
 
 from . import brand_texts
@@ -72,7 +74,58 @@ def caption_problems(caption: str, facts: dict | None = None) -> list[str]:
         problems.append(
             f"the caption has {tags} hashtags, more than {MAX_HASHTAGS} (the Instagram limit)"
         )
+    for url in inspiration_mentions(caption, facts or {}):
+        problems.append(
+            f"the caption names the inspiration of facts.json ({url}): only research is cited"
+        )
     return problems + texts.caption_problems(caption, facts or {})
+
+
+def inspiration(facts: dict) -> list[dict]:
+    """The references of facts.json used only as inspiration (`inspiration`: a video, a post, a
+    page with its `url` and optional `author` and `title`): never cited, unlike `research`."""
+    found = facts.get("inspiration", [])
+    return [item for item in found if isinstance(item, dict)] if isinstance(found, list) else []
+
+
+def inspiration_mentions(text: str, facts: dict) -> list[str]:
+    """The URLs of the inspiration references `text` names, by URL or by author, ignoring
+    case."""
+    folded = text.casefold()
+    found = []
+    for item in inspiration(facts):
+        url, author = str(item.get("url") or ""), str(item.get("author") or "").strip()
+        by_author = author and re.search(rf"(?<!\w){re.escape(author.casefold())}(?!\w)", folded)
+        if (url and url.casefold() in folded) or by_author:
+            found.append(url)
+    return found
+
+
+def reference_problems(facts: dict, slides: list[dict]) -> list[str]:
+    """What is wrong in the references of facts.json: an inspiration without its URL, or also
+    among the research, and a slide citing an inspiration as its source."""
+    found = facts.get("inspiration")
+    if found is None:
+        return []
+    if not isinstance(found, list):
+        return ["facts.json: inspiration is a list of references with their url"]
+    problems = []
+    for n, item in enumerate(found):
+        if not isinstance(item, dict) or not str(item.get("url") or "").strip():
+            problems.append(f"facts.json: inspiration[{n}].url is missing or not a string")
+    research = {fact.get("url") for fact in facts.get("research", []) if isinstance(fact, dict)}
+    urls = {str(item.get("url")) for item in inspiration(facts) if item.get("url")}
+    problems += [
+        f"{url} is both research and inspiration in facts.json: keep it in one of them"
+        for url in sorted(urls & research)
+    ]
+    for n, slide in enumerate(slides, 1):
+        if slide.get("source") in urls:
+            problems.append(
+                f"slide {n}: the source {slide['source']} is an inspiration of facts.json: only "
+                "research is cited"
+            )
+    return problems
 
 
 __all__ = ["THEME_CLASSES"]

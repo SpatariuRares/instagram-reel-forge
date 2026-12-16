@@ -6,7 +6,7 @@ import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from . import compose, config, facts, plans
+from . import compose, config, facts, plans, post_formats, publication
 from .content import composed, creative_summary
 from .models import model_of
 from .rules import cover_ms
@@ -62,7 +62,7 @@ def build(
     model = model_of(post)
     project = config.project()
     if formats is None:
-        formats = project.formats
+        formats = post_formats.of(post)
     # An explicit image variant can have valid copy without the carousel's required fields.
     carousel_optional = model.image is not None and "image" in formats and "carousel" not in formats
     summary = creative_summary(post, model, carousel_optional=carousel_optional)
@@ -142,12 +142,47 @@ def locate(cf: str, content: Path) -> tuple[str | None, Path]:
     return state, folder
 
 
-def missing_pieces(out_folder: Path, formats: Sequence[str]) -> list[str]:
-    """Return the missing configured media and caption, which is always required."""
+def carousel_problems(out_folder: Path, count: int) -> list[str]:
+    """Why the slides in `out_folder` are not the carousel of a post of `count` slides (0: a
+    count the model cannot give, then any slide will do), slide by slide: a missing or empty
+    slide, and a file of an older render beyond the slides of the post, which a tool loading
+    every post-N.jpg would publish."""
+    found = {
+        int(match[1]): path
+        for path in slide_files(out_folder)
+        if (match := SLIDE_FILE.match(path.name))
+    }
+    if not found:
+        return [f"carousel: no slides in {out_folder.resolve()}"]
+    problems: list[str] = []
+    for number in range(1, count + 1):
+        path = (out_folder / f"post-{number}.jpg").resolve()
+        if number not in found:
+            problems.append(f"carousel: slide {number} is missing ({path})")
+        elif not path.stat().st_size:
+            problems.append(f"carousel: slide {number} is empty ({path})")
+    for number, path in sorted(found.items()):
+        if count and not 1 <= number <= count:
+            problems.append(
+                f"carousel: {path.name} is not one of the {count} slides of the post: render "
+                "the carousel again"
+            )
+        elif not count and not path.stat().st_size:
+            problems.append(f"carousel: slide {number} is empty ({path.resolve()})")
+    return problems
+
+
+def missing_pieces(
+    out_folder: Path, formats: Sequence[str], slides: int | None = None
+) -> list[str]:
+    """Return the missing configured media and caption, which is always required. With the
+    number of `slides` of the post, the carousel also needs each of them (carousel_problems)."""
     missing: list[str] = []
     if "reel" in formats and not (out_folder / "reel.mp4").is_file():
         missing.append("reel")
-    if "carousel" in formats and not slide_files(out_folder):
+    if "carousel" in formats and (
+        not slide_files(out_folder) if slides is None else carousel_problems(out_folder, slides)
+    ):
         missing.append("carousel")
     if "image" in formats and not (out_folder / "image.jpg").is_file():
         missing.append("image")
@@ -157,15 +192,31 @@ def missing_pieces(out_folder: Path, formats: Sequence[str]) -> list[str]:
 
 
 def inspect(cf: str, content: Path, out: Path) -> dict:
-    """Build the live Handoff contract for post `cf` with state and readiness."""
+    """Build the live Handoff contract for post `cf` with state and readiness: the formats of
+    the post (post_formats), the pieces it misses and, slide by slide, why its carousel is not
+    complete. The state (the folder of the post) and the readiness (the files in `out`) are
+    separate: a published post stays published without its local files."""
     state, folder = locate(cf, content)
     try:
         post = composed(cf, content)
+        formats = post_formats.of_folder(folder)
+        published = publication.read(folder)
     except (OSError, json.JSONDecodeError) as error:
         raise HandoffError(f"{folder / 'copy.json'}: {error}") from None
-    payload = build(cf, post, content, out / cf)
-    missing = missing_pieces(out / cf, config.project().formats)
-    return payload | {"state": state, "ready": not missing, "missing": missing}
+    except post_formats.FormatsError as error:
+        raise HandoffError(f"{cf}: {error}") from None
+    payload = build(cf, post, content, out / cf, formats=formats)
+    slides = len(payload["creative"]["slides"])
+    missing = missing_pieces(out / cf, formats, slides)
+    problems = carousel_problems(out / cf, slides) if "carousel" in missing else []
+    return payload | {
+        "state": state,
+        "formats": list(formats),
+        "ready": not missing,
+        "missing": missing,
+        "problems": problems,
+        "publication": published,
+    }
 
 
 def text(item: dict) -> str:
@@ -176,8 +227,12 @@ def text(item: dict) -> str:
         f"name: {item['name']}",
         f"state: {item['state'] or 'none'}",
         f"model: {item['model']}, in {item['language']}",
+        f"formats: {', '.join(item['formats'])}",
         f"ready: {readiness}",
+        *item["problems"],
     ]
+    if item.get("publication"):
+        lines.append(f"published: {publication.describe(item['publication'])}")
     if item["reel"]:
         lines.append(f"reel: {item['reel']['file']}")
     if item["carousel"]:

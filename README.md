@@ -124,6 +124,7 @@ published = "published"
 type = "educational"            # a Page Type Preset: what the page type switches, below
 language = "en"                 # required: the content language of the posts, "en" or "it"
 formats = ["reel", "carousel", "image"]  # optional: without, the formats of the preset
+account = "my.page"           # optional: the Instagram account `reelforge record` writes
 
 [post_types.explainer]          # optional: the post types
 model = "explainer"
@@ -577,8 +578,8 @@ reelforge info [--json]       # the resolved project, for people or for skills
 reelforge provider            # each kind of work with its Provider and the known ones
 reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
-reelforge fill <post>         # projects for page.formats (reel, carousel, image) in <renders>/<post>/
-reelforge render <post>       # media for page.formats, plus caption.txt and handoff.json
+reelforge fill <post>         # projects for the post formats (reel, carousel, image) in <renders>/<post>/
+reelforge render <post>       # media for the post formats, plus caption.txt and handoff.json
 reelforge render <post> reel|carousel|image|caption  # only that piece (even when not configured);
                               # refresh handoff.json, including for caption-only renders
 reelforge sync                # preview examples in the configured formats, <renders>/preview/
@@ -586,6 +587,9 @@ reelforge reference           # rewrite the reference examples in the configured
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
+reelforge deliver <post> [--force] [--json]  # checked delivery: slides, caption, preview, ZIP
+reelforge record <post> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>] [--formats=a,b] [--json]
+                              # a post published by hand, recorded locally (no git, no network)
 reelforge handoff <post> [--json]      # live Handoff contract for one post, with state and readiness
 reelforge handoff --approved [--json]  # live Handoff contract for every approved post
 reelforge report [checkpoint] [--json]  # metrics from insights.json joined with creative choices
@@ -611,9 +615,119 @@ The command names of the first release still work as aliases: `riferimento` (ref
 In the render-piece position, `carosello`, `immagine` and `didascalia` are aliases for `carousel`,
 `image` and `caption`, respectively.
 
-Full renders produce only the media selected by `page.formats`: `reel.mp4` for `reel`,
+Full renders produce only the media selected by the formats of the post: `reel.mp4` for `reel`,
 `post-N.jpg` slides for `carousel`, and `image.jpg` for `image`. Caption and Handoff are always
 written; media from previous renders of other formats stays in place.
+
+### Delivering a post
+
+`reelforge deliver <post>` prepares a delivery to open with one command, without publishing:
+
+```sh
+$ reelforge deliver skydive
+skydive: delivery ready (rendered again: carousel, caption)
+folder: /home/me/page/out/skydive/delivery
+slides: 9
+preview: /home/me/page/out/skydive/delivery/preview.html
+zip: /home/me/page/out/skydive/delivery/skydive.zip
+$ open out/skydive/delivery/preview.html
+```
+
+It runs the rules (as `check`), renders again only what changed or is missing, then checks the
+carousel slides for order (`post-1.jpg` … `post-N.jpg`), number (the slides of the post, no extra
+file) and size (JPEG frame against the `data-width`/`data-height` of the carousel template) before
+writing `delivery/`: `slides/01.jpg` …, `caption.txt`, the reel or image if the post has them,
+`preview.html` (one self-contained page with every slide and the caption) and `<post>.zip`.
+`--json` prints the absolute path of every file, each checked to exist.
+
+The render is reused while the post folder (texts, facts, logos), the brand pack, `reelforge.toml`,
+the engine templates and the engine version are unchanged and the rendered files match their
+hashes in `<renders>/<post>/delivery.json`. A changed source renders the whole post again; a
+deleted or altered slide renders only the carousel. `--force` renders everything again.
+
+### Recording a post published by hand
+
+`reelforge record` registers a post that is already on Instagram without any remote effect: no
+network, no commit or push, no Instagram call.
+
+```sh
+reelforge record skydive --url https://www.instagram.com/p/EXAMPLE/ --date 2026-12-16 --account=my.page
+```
+
+It checks the permalink (made canonical: `https://www.instagram.com/p/<code>/` or `/reel/<code>/`),
+the date (`YYYY-MM-DD`), the account (`--account`, or `page.account` of `reelforge.toml`) and the
+formats (`--formats=carousel,reel`, or those of the post), then writes `publication.json` beside
+`copy.json` and moves the whole post folder, logos and graphics files included, to
+`content/<published>/<post>/`. Running it again with the same data does nothing; other data for a
+recorded post, or a permalink already recorded for another post, stops with the reason and keeps
+the original file. `handoff` shows the record as `publication` (and `published: <url> on <date> by
+<account>` in the text summary). `mark-published` stays the command that moves and also commits and
+pushes.
+
+### Required assets and cited sources
+
+A brand pack declares the files its template needs; `check`, `fill` and `render` stop before the
+render, naming the slides and the file, when one is missing or empty. Fonts, colours and logos stay
+the brand pack's choice: the engine only checks presence.
+
+```toml
+# brand.toml
+[[assets.required]]
+file = "brand/assets/logo.png"   # from the project root
+blocks = ["cover"]               # optional: the block kinds of the slides that show it (all without)
+```
+
+A post lists the files each carousel slide uses (logos, icons) in `assets.json` beside its
+`copy.json`, relative to the post folder:
+
+```json
+{"slides": {"2": ["logos/openai.com.png"], "3": ["logos/alter.png"]}}
+```
+
+```sh
+$ reelforge check skydive
+skydive: slide 3 needs logos/alter.png, which is missing in /home/me/page/content/drafts/skydive
+```
+
+`facts.json` keeps citable sources in `research` and references used only as inspiration (a video
+seen, a post that gave the idea) in `inspiration`, never cited:
+
+```json
+{"research": [{"url": "https://openai.com/index/skydive/", "fact": "Skydive replaces 15 apps."}],
+ "inspiration": [{"url": "https://www.youtube.com/watch?v=...", "author": "Some Creator", "title": "Ten AI apps"}]}
+```
+
+Slide credits come only from `research`. `check` stops when the caption names an inspiration (its
+URL or its author), when a slide takes one as its `source`, or when a URL is in both lists.
+
+### The formats of one post
+
+A post inherits `page.formats`. To make one post in fewer formats (a carousel on a page that also
+makes reels), name them in its `copy.json`:
+
+```json
+{"format": "explainer", "formats": ["carousel"], "name": "skydive", "...": "..."}
+```
+
+`check`, `fill`, `render` and `handoff` all read the same rule: without the field, the page
+formats; with it, its list, which must be non-empty, without repeats and among `reel`, `carousel`
+and `image` (otherwise they stop with the reason). `render <post> reel` still renders one piece on
+request, but readiness follows the formats of the post. `handoff` reports them as `formats`, and
+the carousel is ready only with every slide `post-1.jpg` … `post-N.jpg` of the post, non-empty and
+without extra files of an older render; `problems` names each missing, empty or extra slide:
+
+```sh
+$ reelforge handoff skydive
+post: skydive
+...
+formats: carousel
+ready: no (missing carousel)
+carousel: slide 5 is missing (/home/me/page/out/skydive/post-5.jpg)
+carousel: post-10.jpg is not one of the 9 slides of the post: render the carousel again
+```
+
+The state (the folder: drafts, approved, published) and readiness (the files in `<renders>`) stay
+separate: a published post stays published when its local files are gone.
 
 `reelforge render <post> image` writes one 1080×1350 JPEG, `<renders>/<post>/image.jpg`, without
 carousel navigation or changes to the existing reel, slides, or caption. In contrast, the

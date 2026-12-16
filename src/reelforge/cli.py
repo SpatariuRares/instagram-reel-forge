@@ -20,23 +20,48 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # <renders>/preview/<model>/
     reference               # rewrite folders.reference with example projects for page.formats
     check <name>            # the rules on copy.json and facts.json, without composing, then any
-                            # project checks declared in [checks] of reelforge.toml
+                            # project checks declared in [checks] of reelforge.toml; also the
+                            # formats of the post, the carousel assets ([[assets.required]] of
+                            # brand.toml, assets.json of the post), and that the caption and the
+                            # slide sources never cite facts.json `inspiration`, e.g.
+                            #   skydive: slide 3 needs logos/alter.png, which is missing in …
     presenter-track <name>  # (extra dependencies) after the final audio: voice.wav analysed once
                             # into voices/presenter-track.json (visemes, talking bob, pose
                             # changes on the word timings of timings.json), which
                             # render reads to lip sync the talking poses; without it she stays
                             # still; run it again when the audio is redone
-    fill <name>             # projects for page.formats in <renders>/<name>/ (reel, carousel, image)
-    render <name>           # fill, check and render page.formats (reel.mp4, post-N.jpg, image.jpg);
+    fill <name>             # projects in <renders>/<name>/ for page.formats (reel, carousel, image)
+                            # or, if copy.json has it, the `formats` of the post, e.g.
+                            # {"formats": ["carousel"]} for a carousel-only post
+    render <name>           # fill, check and render page.formats or the post formats (reel.mp4,
+                            # post-N.jpg, image.jpg);
                             # always write caption.txt and handoff.json
                             # reel audio at social level; stops if the reel is slow
     render <name> reel|carousel|image|caption  # only that piece, even when not configured;
                             # refresh handoff.json; immagine = image in this position
+    deliver <name> [--force] [--json]  # a delivery to open with one command: check, render
+                            # again only what changed (texts, facts, logos, brand pack, templates,
+                            # engine version) or is missing, check order, number and size of the
+                            # slides against the template, then <renders>/<name>/delivery/ with
+                            # slides/01.jpg…, caption.txt, preview.html (one page) and
+                            # <name>.zip; prints the preview and the zip, --json every absolute
+                            # path; --force renders everything again. Example:
+                            #   reelforge deliver skydive && open out/skydive/delivery/preview.html
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (without a git repo it just
                             # moves)
     mark-published <name>   # the published post among the published, with commit and push
-    handoff <post> [--json]  # live Handoff contract for one post, with state and readiness
+    record <name> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>] [--formats=a,b]
+                            # [--json]: a post already published by hand, recorded locally:
+                            # publication.json (permalink, date, account, formats; account from
+                            # page.account and formats from the post without them) and the folder
+                            # moved to the published, every file kept; no network, no commit or
+                            # push, no Instagram; the same record again does nothing, other data
+                            # stops and keeps the original. Example:
+                            #   reelforge record skydive --url https://www.instagram.com/p/EXAMPLE/
+                            #     --date 2026-12-16 --account=my.page
+    handoff <post> [--json]  # live Handoff contract for one post, with state, its formats and
+                            # readiness; `problems` names each missing, empty or extra slide
     handoff --approved [--json]  # live Handoff contract for every approved post
     report [checkpoint] [--json]  # metrics from insights.json joined with post creative choices
     motion <reel.mp4>       # still stretches, beats and thresholds of a reel
@@ -78,6 +103,7 @@ illustrazioni), espressioni (expressions), render parts carosello, immagine and 
 and --esempio.
 """
 
+import contextlib
 import json
 import re
 import sys
@@ -85,9 +111,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import (
+    assets_check,
     blocks,
     brand,
     checks,
+    delivery,
     eyelids,
     handoff,
     hook,
@@ -101,7 +129,9 @@ from . import (
     mouths,
     outfit,
     paths,
+    post_formats,
     provider,
+    publication,
     report,
     states,
     visemes,
@@ -166,8 +196,12 @@ def options(argv: list[str]) -> tuple[list[str], Path, Path]:
 
 def checked(cf: str, content: Path) -> str:
     """`check`: the rules on copy.json and facts.json of the post, without composing the projects,
-    followed by any project check commands in [checks]; stops with the reason if any fail."""
-    composed(cf, content)
+    followed by any project check commands in [checks]; stops with the reason if any fail.
+    The formats of the post (`formats` of copy.json) are checked with them, and the assets of
+    its carousel (assets_check) if it has one."""
+    post = composed(cf, content)
+    if "carousel" in (post_formats.required(cf, content) or ()):
+        assets_check.required(cf, post, content)
     config = project()
     if config.checks:
         report = checks.run(config.checks, cf, config.root)
@@ -232,6 +266,13 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             _state(states.approve, name, content)
         case ["mark-published", name]:
             _state(states.mark_published, name, content)
+        case ["deliver", cf, *rest] if not cf.startswith("-") and set(rest) <= {
+            "--force",
+            "--json",
+        }:
+            _deliver(cf, content, out, force="--force" in rest, as_json="--json" in rest)
+        case ["record", name, *rest] if not name.startswith("-"):
+            _record(name, rest, content)
         case ["handoff", "--approved"] | ["handoff", "--approved", "--json"]:
             _handoff(None, as_json=args[2:] == ["--json"], content=content, out=out)
         case ["handoff", cf] | ["handoff", cf, "--json"] if not cf.startswith("-"):
@@ -317,6 +358,68 @@ def _state(command: Callable[[str, Path], states.Move], name: str, content: Path
     if move.unsaved:
         sys.exit(move.note(name))
     print(move.note(name))
+
+
+def _deliver(cf: str, content: Path, out: Path, *, force: bool, as_json: bool) -> None:
+    """`deliver`: the rules first (as `check`), then the delivery; stops with its problems."""
+    checked(cf, content)
+
+    def again(parts: tuple[str, ...]) -> None:
+        media = tuple(part for part in parts if part != CAPTION)
+        if media:
+            prepare(cf, content, out, formats=media)
+        render(cf, content, out, parts)
+
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            done = delivery.deliver(cf, content, out, render=again, force=force)
+    except delivery.DeliveryError as error:
+        sys.exit(f"{cf}: the delivery is not ready\n{error}")
+    print(json.dumps(done.as_dict(), ensure_ascii=False, indent=2) if as_json else done.text())
+
+
+# The options of `record`, each as --name=value or --name value.
+RECORD_OPTIONS = ("url", "date", "account", "formats")
+
+
+def _record(name: str, argv: list[str], content: Path) -> None:
+    """`record`: the local record of a post published by hand; one line, or JSON with --json.
+    Wrong options or data stop with `<name>: <reason>` before anything moves."""
+    given: dict[str, str] = {}
+    as_json = False
+    rest = list(argv)
+    while rest:
+        arg = rest.pop(0)
+        key, has_value, value = arg.removeprefix("--").partition("=")
+        if arg == "--json":
+            as_json = True
+        elif arg.startswith("--") and key in RECORD_OPTIONS and key not in given:
+            if not has_value:
+                if not rest:
+                    sys.exit(f"{name}: --{key} needs a value")
+                value = rest.pop(0)
+            given[key] = value
+        else:
+            sys.exit(f"{name}: record does not know {arg}")
+    if "url" not in given or "date" not in given:
+        sys.exit(f"{name}: record needs --url=<permalink> and --date=YYYY-MM-DD")
+    formats = given.get("formats")
+    try:
+        done = publication.record(
+            name,
+            given["url"],
+            given["date"],
+            account=given.get("account"),
+            formats=None if formats is None else [f.strip() for f in formats.split(",")],
+            content=content,
+        )
+    except publication.PublicationError as error:
+        sys.exit(f"{name}: {error}")
+    if as_json:
+        found = {"post": name, "folder": str(done.folder.resolve()), "done": done.done}
+        print(json.dumps(found | {"publication": done.publication}, ensure_ascii=False, indent=2))
+    else:
+        print(done.note(name))
 
 
 def _handoff(cf: str | None, *, as_json: bool, content: Path, out: Path) -> None:

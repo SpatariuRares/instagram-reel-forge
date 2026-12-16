@@ -57,6 +57,11 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     lessons = "content/lessons.md"       # a key, a file or folder relative to the project root
     swipe = "content/swipe.md"           # (KNOWLEDGE lists the known keys; others are allowed)
 
+    [[assets.required]]                  # optional: an asset the template needs, checked by
+    file = "brand/assets/logo.png"       # check, fill and render before the render; one table
+    blocks = ["cover"]                   # per file, `blocks` the block kinds of the carousel
+                                         # slides that show it (every slide without)
+
     [preset]                             # optional: the Page Type Preset fields to override
     model = "card"                       # a field of page_types.OVERRIDABLE; a list replaces the
     critiques = ["copywriter", "director"]  # whole engine list
@@ -213,6 +218,15 @@ class Presenter:
 
 
 @dataclass(frozen=True)
+class RequiredAsset:
+    """A file the template of the brand pack needs, and the block kinds of the slides that show
+    it (empty: every slide)."""
+
+    file: Path
+    blocks: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Brand:
     folder: Path
     name: str
@@ -239,6 +253,9 @@ class Brand:
     # The project files the skills read ([knowledge]), by key, resolved from the project root.
     knowledge: Mapping[str, Path] = field(default_factory=lambda: MappingProxyType({}))
     sfx_roles: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    # The assets its template needs ([[assets.required]]), checked slide by slide before a render
+    # (assets_check.py).
+    required_assets: tuple[RequiredAsset, ...] = ()
 
     @property
     def header(self) -> str:
@@ -370,7 +387,36 @@ def load(folder: Path, root: Path) -> Brand:
         art=_art(file, optional(("cover",), "art")),
         facts=_facts(file, table("facts") or {}),
         knowledge=_knowledge(file, data.get("knowledge", {}), root),
+        required_assets=_required_assets(file, data.get("assets"), root),
     )
+
+
+def _required_assets(file: Path, data: object, root: Path) -> tuple[RequiredAsset, ...]:
+    """The [[assets.required]] tables of brand.toml `file`, with the paths from `root`."""
+    if data is None:
+        return ()
+    if not isinstance(data, dict) or set(data) - {"required"}:
+        raise BrandError(f"{file}: assets is a table with only `required`, a list of tables")
+    tables = data.get("required", [])
+    if not isinstance(tables, list) or not all(isinstance(table, dict) for table in tables):
+        raise BrandError(f"{file}: assets.required is a list of tables ([[assets.required]])")
+    found = []
+    for n, table in enumerate(tables):
+        where = f"{file}: assets.required[{n}]"
+        if unknown := sorted(set(table) - {"file", "blocks"}):
+            raise BrandError(f"{where}.{unknown[0]} is not a field: they are file and blocks")
+        name = table.get("file")
+        if not isinstance(name, str) or not name.strip():
+            raise BrandError(
+                f"{where}.file is missing, the path of the asset from the project root"
+            )
+        blocks = table.get("blocks", [])
+        if not isinstance(blocks, list) or not all(
+            isinstance(block, str) and block.strip() for block in blocks
+        ):
+            raise BrandError(f"{where}.blocks is a list of block names (every slide without)")
+        found.append(RequiredAsset(root / name, tuple(blocks)))
+    return tuple(found)
 
 
 def _knowledge(file: Path, data: object, root: Path) -> Mapping[str, Path]:
