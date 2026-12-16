@@ -22,6 +22,7 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     type = "educational"          # a Page Type Preset of reelforge/page_types/
     language = "en"               # the language of the posts, a code of reelforge/language.py
     formats = ["reel", "carousel", "image"]  # optional: without, those of the preset
+    account = "my.page"           # optional: the Instagram account `reelforge record` writes
 
     [post_types.startup]           # optional: the post types, with their default model
     model = "startup"
@@ -200,6 +201,8 @@ class Config:
     preset: Preset | None = None
     # The project check commands run by `reelforge check` after the engine rules pass.
     checks: tuple[tuple[str, ...], ...] = ()
+    # The Instagram account of the page (page.account), the default of `reelforge record`.
+    account: str | None = None
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -291,6 +294,12 @@ def parse(file: Path, content: str) -> Config:
             f"{file}: page.formats (the formats usually produced), if present, is a list without "
             f"repeats among {', '.join(FORMATS)}"
         )
+    account = data["page"].get("account")
+    if account is not None and (not isinstance(account, str) or not account.strip()):
+        raise ConfigError(
+            f"{file}: page.account (the Instagram account of the page), if present, is a "
+            "non-empty string"
+        )
     declared = _providers(file, data.get("providers", {}))
     image_providers = declared["images"]
     image_settings_of = {
@@ -313,6 +322,7 @@ def parse(file: Path, content: str) -> Config:
         python_path=_python_path(file, data.get("python_path")),
         preset=preset,
         checks=_checks(file, data.get("checks")),
+        account=account.strip().removeprefix("@") if account else None,
     )
 
 

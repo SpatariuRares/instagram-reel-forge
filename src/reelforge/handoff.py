@@ -6,7 +6,7 @@ import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from . import compose, config, facts, plans, post_formats
+from . import compose, config, facts, plans, post_formats, publication
 from .content import composed, creative_summary
 from .models import model_of
 from .rules import cover_ms
@@ -200,6 +200,7 @@ def inspect(cf: str, content: Path, out: Path) -> dict:
     try:
         post = composed(cf, content)
         formats = post_formats.of_folder(folder)
+        published = publication.read(folder)
     except (OSError, json.JSONDecodeError) as error:
         raise HandoffError(f"{folder / 'copy.json'}: {error}") from None
     except post_formats.FormatsError as error:
@@ -214,6 +215,7 @@ def inspect(cf: str, content: Path, out: Path) -> dict:
         "ready": not missing,
         "missing": missing,
         "problems": problems,
+        "publication": published,
     }
 
 
@@ -229,6 +231,8 @@ def text(item: dict) -> str:
         f"ready: {readiness}",
         *item["problems"],
     ]
+    if item.get("publication"):
+        lines.append(f"published: {publication.describe(item['publication'])}")
     if item["reel"]:
         lines.append(f"reel: {item['reel']['file']}")
     if item["carousel"]:

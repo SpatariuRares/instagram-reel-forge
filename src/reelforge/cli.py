@@ -39,6 +39,15 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # commit and push in the content repo (without a git repo it just
                             # moves)
     mark-published <name>   # the published post among the published, with commit and push
+    record <name> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>] [--formats=a,b]
+                            # [--json]: a post already published by hand, recorded locally:
+                            # publication.json (permalink, date, account, formats; account from
+                            # page.account and formats from the post without them) and the folder
+                            # moved to the published, every file kept; no network, no commit or
+                            # push, no Instagram; the same record again does nothing, other data
+                            # stops and keeps the original. Example:
+                            #   reelforge record skydive --url https://www.instagram.com/p/EXAMPLE/
+                            #     --date 2026-12-16 --account=my.page
     handoff <post> [--json]  # live Handoff contract for one post, with state, its formats and
                             # readiness; `problems` names each missing, empty or extra slide
     handoff --approved [--json]  # live Handoff contract for every approved post
@@ -107,6 +116,7 @@ from . import (
     paths,
     post_formats,
     provider,
+    publication,
     report,
     states,
     visemes,
@@ -239,6 +249,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             _state(states.approve, name, content)
         case ["mark-published", name]:
             _state(states.mark_published, name, content)
+        case ["record", name, *rest] if not name.startswith("-"):
+            _record(name, rest, content)
         case ["handoff", "--approved"] | ["handoff", "--approved", "--json"]:
             _handoff(None, as_json=args[2:] == ["--json"], content=content, out=out)
         case ["handoff", cf] | ["handoff", cf, "--json"] if not cf.startswith("-"):
@@ -324,6 +336,50 @@ def _state(command: Callable[[str, Path], states.Move], name: str, content: Path
     if move.unsaved:
         sys.exit(move.note(name))
     print(move.note(name))
+
+
+# The options of `record`, each as --name=value or --name value.
+RECORD_OPTIONS = ("url", "date", "account", "formats")
+
+
+def _record(name: str, argv: list[str], content: Path) -> None:
+    """`record`: the local record of a post published by hand; one line, or JSON with --json.
+    Wrong options or data stop with `<name>: <reason>` before anything moves."""
+    given: dict[str, str] = {}
+    as_json = False
+    rest = list(argv)
+    while rest:
+        arg = rest.pop(0)
+        key, has_value, value = arg.removeprefix("--").partition("=")
+        if arg == "--json":
+            as_json = True
+        elif arg.startswith("--") and key in RECORD_OPTIONS and key not in given:
+            if not has_value:
+                if not rest:
+                    sys.exit(f"{name}: --{key} needs a value")
+                value = rest.pop(0)
+            given[key] = value
+        else:
+            sys.exit(f"{name}: record does not know {arg}")
+    if "url" not in given or "date" not in given:
+        sys.exit(f"{name}: record needs --url=<permalink> and --date=YYYY-MM-DD")
+    formats = given.get("formats")
+    try:
+        done = publication.record(
+            name,
+            given["url"],
+            given["date"],
+            account=given.get("account"),
+            formats=None if formats is None else [f.strip() for f in formats.split(",")],
+            content=content,
+        )
+    except publication.PublicationError as error:
+        sys.exit(f"{name}: {error}")
+    if as_json:
+        found = {"post": name, "folder": str(done.folder.resolve()), "done": done.done}
+        print(json.dumps(found | {"publication": done.publication}, ensure_ascii=False, indent=2))
+    else:
+        print(done.note(name))
 
 
 def _handoff(cf: str | None, *, as_json: bool, content: Path, out: Path) -> None:

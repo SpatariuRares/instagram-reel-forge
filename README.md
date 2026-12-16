@@ -124,6 +124,7 @@ published = "published"
 type = "educational"            # a Page Type Preset: what the page type switches, below
 language = "en"                 # required: the content language of the posts, "en" or "it"
 formats = ["reel", "carousel", "image"]  # optional: without, the formats of the preset
+account = "my.page"           # optional: the Instagram account `reelforge record` writes
 
 [post_types.explainer]          # optional: the post types
 model = "explainer"
@@ -586,6 +587,8 @@ reelforge reference           # rewrite the reference examples in the configured
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
+reelforge record <post> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>] [--formats=a,b] [--json]
+                              # a post published by hand, recorded locally (no git, no network)
 reelforge handoff <post> [--json]      # live Handoff contract for one post, with state and readiness
 reelforge handoff --approved [--json]  # live Handoff contract for every approved post
 reelforge report [checkpoint] [--json]  # metrics from insights.json joined with creative choices
@@ -614,6 +617,25 @@ In the render-piece position, `carosello`, `immagine` and `didascalia` are alias
 Full renders produce only the media selected by the formats of the post: `reel.mp4` for `reel`,
 `post-N.jpg` slides for `carousel`, and `image.jpg` for `image`. Caption and Handoff are always
 written; media from previous renders of other formats stays in place.
+
+### Recording a post published by hand
+
+`reelforge record` registers a post that is already on Instagram without any remote effect: no
+network, no commit or push, no Instagram call.
+
+```sh
+reelforge record skydive --url https://www.instagram.com/p/EXAMPLE/ --date 2026-12-16 --account=my.page
+```
+
+It checks the permalink (made canonical: `https://www.instagram.com/p/<code>/` or `/reel/<code>/`),
+the date (`YYYY-MM-DD`), the account (`--account`, or `page.account` of `reelforge.toml`) and the
+formats (`--formats=carousel,reel`, or those of the post), then writes `publication.json` beside
+`copy.json` and moves the whole post folder, logos and graphics files included, to
+`content/<published>/<post>/`. Running it again with the same data does nothing; other data for a
+recorded post, or a permalink already recorded for another post, stops with the reason and keeps
+the original file. `handoff` shows the record as `publication` (and `published: <url> on <date> by
+<account>` in the text summary). `mark-published` stays the command that moves and also commits and
+pushes.
 
 ### The formats of one post
 
