@@ -637,6 +637,42 @@ the original file. `handoff` shows the record as `publication` (and `published: 
 <account>` in the text summary). `mark-published` stays the command that moves and also commits and
 pushes.
 
+### Required assets and cited sources
+
+A brand pack declares the files its template needs; `check`, `fill` and `render` stop before the
+render, naming the slides and the file, when one is missing or empty. Fonts, colours and logos stay
+the brand pack's choice: the engine only checks presence.
+
+```toml
+# brand.toml
+[[assets.required]]
+file = "brand/assets/logo.png"   # from the project root
+blocks = ["cover"]               # optional: the block kinds of the slides that show it (all without)
+```
+
+A post lists the files each carousel slide uses (logos, icons) in `assets.json` beside its
+`copy.json`, relative to the post folder:
+
+```json
+{"slides": {"2": ["logos/openai.com.png"], "3": ["logos/alter.png"]}}
+```
+
+```sh
+$ reelforge check skydive
+skydive: slide 3 needs logos/alter.png, which is missing in /home/me/page/content/drafts/skydive
+```
+
+`facts.json` keeps citable sources in `research` and references used only as inspiration (a video
+seen, a post that gave the idea) in `inspiration`, never cited:
+
+```json
+{"research": [{"url": "https://openai.com/index/skydive/", "fact": "Skydive replaces 15 apps."}],
+ "inspiration": [{"url": "https://www.youtube.com/watch?v=...", "author": "Some Creator", "title": "Ten AI apps"}]}
+```
+
+Slide credits come only from `research`. `check` stops when the caption names an inspiration (its
+URL or its author), when a slide takes one as its `source`, or when a URL is in both lists.
+
 ### The formats of one post
 
 A post inherits `page.formats`. To make one post in fewer formats (a carousel on a page that also

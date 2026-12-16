@@ -12,6 +12,7 @@ from collections.abc import Callable, Collection
 from pathlib import Path
 
 from . import (
+    assets_check,
     brand,
     compose,
     handoff,
@@ -71,6 +72,8 @@ def prepare(
     post = composed(cf, content)
     if formats is None:
         formats = post_formats.required(cf, content)
+    if CAROUSEL in formats:
+        assets_check.required(cf, post, content)
 
     # Before anything is written: a voiceover or a pose that does not fit stops here.
     planned = plans.of(cf, post, content, formats, music=music or scored(cf))

@@ -2,11 +2,13 @@
 
 The source is a command of the project: the engine runs it from the project root with the post
 identifier appended, reads the facts as JSON on stdout and checks their **core**: `name`,
-`research[]` of `{fact, url}`, and the optional `site`, `photos[]` (URLs) and the Instagram
-profile (`instagram`, `instagram_site` of `{handle, url}`). The extra fields read by the blocks
-and the models of the brand pack are declared by the brand pack, with their type (`[facts]` of
-brand.toml, brand.py): if present, the engine checks those too. Those nobody declares pass
-unchecked. A type without a source starts with empty facts.
+`research[]` of `{fact, url}` (the sources a post may cite), the optional `inspiration[]` of
+`{url, author, title}` (references used only as inspiration, never cited: rules.py keeps them
+out of the caption and of the slide sources), and the optional `site`, `photos[]` (URLs) and the
+Instagram profile (`instagram`, `instagram_site` of `{handle, url}`). The extra fields read by the
+blocks and the models of the brand pack are declared by the brand pack, with their type
+(`[facts]` of brand.toml, brand.py): if present, the engine checks those too. Those nobody
+declares pass unchecked. A type without a source starts with empty facts.
 
 What the research adds by hand (`research`, `instagram_site`) is kept from a previous facts.json.
 A new post starts among the drafts; one already written is rewritten in the folder of its state.
@@ -26,7 +28,7 @@ from .config import Config
 FILE = "facts.json"
 # The fields the research writes by hand in facts.json: a source that rewrites the facts keeps
 # them.
-KEPT = ("research", "instagram_site")
+KEPT = ("research", "inspiration", "instagram_site")
 # How long the source may take, in seconds: one may ask an API.
 TIMEOUT = 300
 # A safe identifier as a folder name and as an argument: letters, digits, «.», «_» and «-», with
@@ -47,7 +49,7 @@ FIELD_TYPES = {
     "mapping": "a table of strings (or null)",
 }
 # The core fields: a brand pack does not declare them again.
-CORE = ("name", "research", "site", "photos", "instagram", "instagram_site")
+CORE = ("name", "research", "inspiration", "site", "photos", "instagram", "instagram_site")
 
 
 def write(
@@ -147,6 +149,12 @@ def core_problem(facts: dict) -> str | None:
         for key in ("fact", "url"):
             if not isinstance(found, dict) or not text(found.get(key)):
                 return f"research[{n}].{key} is missing or not a string"
+    inspiration = facts.get("inspiration", [])
+    if not isinstance(inspiration, list):
+        return "inspiration is a list of references with their url (never cited)"
+    for n, found in enumerate(inspiration):
+        if not isinstance(found, dict) or not text(found.get("url")):
+            return f"inspiration[{n}].url is missing or not a string"
     if "site" in facts and not text(facts["site"]):
         return "site is the address of the website, a string"
     photos = facts.get("photos", [])

@@ -20,7 +20,11 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # <renders>/preview/<model>/
     reference               # rewrite folders.reference with example projects for page.formats
     check <name>            # the rules on copy.json and facts.json, without composing, then any
-                            # project checks declared in [checks] of reelforge.toml
+                            # project checks declared in [checks] of reelforge.toml; also the
+                            # formats of the post, the carousel assets ([[assets.required]] of
+                            # brand.toml, assets.json of the post), and that the caption and the
+                            # slide sources never cite facts.json `inspiration`, e.g.
+                            #   skydive: slide 3 needs logos/alter.png, which is missing in …
     presenter-track <name>  # (extra dependencies) after the final audio: voice.wav analysed once
                             # into voices/presenter-track.json (visemes, talking bob, pose
                             # changes on the word timings of timings.json), which
@@ -98,6 +102,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import (
+    assets_check,
     blocks,
     brand,
     checks,
@@ -182,9 +187,11 @@ def options(argv: list[str]) -> tuple[list[str], Path, Path]:
 def checked(cf: str, content: Path) -> str:
     """`check`: the rules on copy.json and facts.json of the post, without composing the projects,
     followed by any project check commands in [checks]; stops with the reason if any fail.
-    The formats of the post (`formats` of copy.json) are checked with them."""
-    composed(cf, content)
-    post_formats.required(cf, content)
+    The formats of the post (`formats` of copy.json) are checked with them, and the assets of
+    its carousel (assets_check) if it has one."""
+    post = composed(cf, content)
+    if "carousel" in (post_formats.required(cf, content) or ()):
+        assets_check.required(cf, post, content)
     config = project()
     if config.checks:
         report = checks.run(config.checks, cf, config.root)
