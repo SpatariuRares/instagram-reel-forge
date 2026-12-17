@@ -8,10 +8,11 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from reelforge import compose, content, delivery, handoff, hyperframes, media_probe, render
+from reelforge import blocks, compose, content, delivery, handoff, hyperframes, media_probe, render
 
 from .test_handoff import FakeRenderer
 from .test_meme import COPY
@@ -96,6 +97,21 @@ class AnimatedMemeTest(unittest.TestCase):
         render.prepare("lunedi", self.folder, out, formats=[render.CAROUSEL])
         self.assertFalse((project / "animated").exists())
         self.assertIn('src="assets/illustrations/meme.png"', (project / "index.html").read_text())
+
+    def test_a_brand_block_built_on_image_under_another_name_is_animated_too(self) -> None:
+        # A brand pack block «meme», the engine «image» with its own name and rules.
+        meme(self.folder, "meme.gif")
+        out = self.folder / "out"
+        render.prepare("lunedi", self.folder, out, formats=[render.CAROUSEL])
+        project = out / "lunedi/carousel"
+        catalog = dict(blocks.CATALOG)
+        catalog["meme"] = replace(catalog["image"], name="meme")
+        slide = {"kind": "meme", "image": "meme.gif", "title": "Lunedì mattina"}
+        plan = compose.CarouselPlan(slides=(compose.CarouselSlide(slide, "meme", 1, 0),))
+        with mock.patch.object(hyperframes, "CATALOG", catalog):
+            hyperframes.write_carousel(project, COPY, plan)
+        page = (project / "animated/1/index.html").read_text()
+        self.assertIn('src="assets/illustrations/meme.gif.loop.mp4" muted playsinline', page)
 
     def test_delivery_checks_the_size_of_an_mp4_slide_and_packs_it_in_its_place(self) -> None:
         out = self.folder / "out"
