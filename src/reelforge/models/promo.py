@@ -33,7 +33,7 @@ def compose(cf: str, saved: Path, copy: dict) -> dict:
     if wrong := [part for part in PARTS if not isinstance(copy[part], dict)]:
         sys.exit(f"copy.json of {cf}: {', '.join(wrong)} is not a slide (an object)")
     slides = [copy[part] for part in PARTS]
-    return with_slides(MODEL, saved, copy, slides, copy["reel_seconds"])
+    return with_slides(MODEL, saved, copy, slides, copy.get("reel_seconds"))
 
 
 MODEL = Model(

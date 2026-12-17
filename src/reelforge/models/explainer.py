@@ -18,9 +18,9 @@ FIELDS = ("name", "hook", "emoji", "slides", "caption", "reel_seconds")
 
 def compose(cf: str, saved: Path, copy: dict) -> dict:
     """An explainer, from its folder `saved`: it already has everything in copy.json; the facts
-    are only the research, if any."""
+    are only the research, if any. Without a reel among its formats, no reel_seconds."""
     require(cf, copy, FIELDS)
-    return with_slides(MODEL, saved, copy, copy["slides"], copy["reel_seconds"])
+    return with_slides(MODEL, saved, copy, copy["slides"], copy.get("reel_seconds"))
 
 
 def problems(slides: list[dict], facts: list[dict], max_seconds: int | None) -> list[str]:
