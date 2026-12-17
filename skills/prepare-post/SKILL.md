@@ -142,9 +142,9 @@ If `page.formats` includes `reel` and the model uses `reel_seconds` (such as the
 or promo; not a news recap, whose reel lasts as long as its news), ask the user the maximum length of the reel (for example 30, 40 or 60 seconds) in one
 direct question and wait. Pass that length to the post-writer.
 
-If `page.formats` omits `reel`, skip the question. When the model requires the field, the
-post-writer still keeps a valid `reel_seconds` in `copy.json`: reuse the existing value if valid,
-or choose a limit that passes `reelforge check`.
+If the post makes no reel (`page.formats`, or the `formats` of its `copy.json`, omits `reel`),
+skip the question: a post without a reel has no `reel_seconds`, and `reelforge check` neither
+requires nor checks it.
 
 ## 2. Facts and texts: the `post-writer` agent
 

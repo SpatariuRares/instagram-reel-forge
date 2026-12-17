@@ -96,8 +96,8 @@ class PreparePostTest(unittest.TestCase):
         skill = (ROOT / "skills" / "prepare-post" / "SKILL.md").read_text()
         length = skill.split("## 1. Length", 1)[1].split("## 2.", 1)[0]
         self.assertRegex(length, r"(?s)If `page\.formats` includes `reel`.*ask.*wait")
-        self.assertRegex(length, r"If `page\.formats` omits `reel`, skip the question")
-        self.assertIn("a valid `reel_seconds`", length)
+        self.assertRegex(length, r"(?s)omits `reel`\),\s+skip the question")
+        self.assertIn("a post without a reel has no `reel_seconds`", length)
 
     def test_prepare_post_documents_full_render_and_single_image_redo(self) -> None:
         skill = (ROOT / "skills" / "prepare-post" / "SKILL.md").read_text()

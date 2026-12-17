@@ -181,6 +181,10 @@ of them. The explainer model was called `spiegazione` before: a configuration st
 (`[post_types.*].model`, `[models].default`, `[preset].model`) stops with a one-line error that
 gives the new name, and the example folder of the model is now `examples/explainer/`.
 
+`reel_seconds`, in an explainer or a promo, is the most the reel may last. A post without a reel
+among its formats (for example `"formats": ["carousel"]`) has no length: it needs no
+`reel_seconds`, and `reelforge check` ignores one that is there.
+
 The blocks have English names too: `who`, `cover`, `question`, `fact`, `photo`, `image`, `list`,
 `number` and `point` (they were `chi`, `copertina`, `domanda`, `fatto`, `foto`, `immagine`,
 `lista`, `numero` and `punto`). An old name in a slide's `kind` of copy.json or in `closing` of

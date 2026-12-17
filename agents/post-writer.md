@@ -78,7 +78,8 @@ slides, in place of `slides`. A news recap (`"format": "news-recap"`) is an expl
 `news` in place of `slides`: 3 to 5 news items, each with `headline`, `line` (one line on what
 happened), `source` (the URL of a research fact of `facts.json`) and `tag`, with a presenter a `pose`;
 no `reel_seconds`: the reel lasts as long as its news. The engine explainer (`"format": "explainer"`) has
-`name`, `hook`, `emoji`, `tag_hook`, `reel_seconds` (the length you were given), the whole
+`name`, `hook`, `emoji`, `tag_hook`, `reel_seconds` (the length you were given; none for a post
+without a reel, such as `"formats": ["carousel"]`), the whole
 `caption` with its sources, and `slides`. Each slide has `tag`, `title`, with a presenter a `pose`
 (a full pose or a half-length expression that gives the mood of the text, among those of the
 brand pack; expressions only with an outfit that has them) and one content: `text`; `items`

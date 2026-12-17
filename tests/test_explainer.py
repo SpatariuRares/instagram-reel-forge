@@ -251,6 +251,33 @@ class ComposeTest(unittest.TestCase):
             stop.exception.code, "copy.json of stock-option without slides, reel_seconds"
         )
 
+    def test_a_post_without_a_reel_has_no_reel_seconds_nor_its_length(self) -> None:
+        # A carousel-only post: reel_seconds is neither required nor checked, even if present.
+        text = {"tag": "Cos'è", "title": "Un bollino", "text": "Una legge.", "pose": "spiega"}
+        slides = [FIGURE, text, dict(FIGURE, pose="pensa")]
+        for reel_seconds in (None, 5):
+            with self.subTest(reel_seconds=reel_seconds), tempfile.TemporaryDirectory() as tmp:
+                copy = explainer_copy(slides) | {"formats": ["carousel"]}
+                if reel_seconds is None:
+                    del copy["reel_seconds"]
+                else:
+                    copy["reel_seconds"] = reel_seconds
+                folder = Path(tmp) / "stock-option"
+                write_explainer(folder, copy, FACTS)
+                post = EXPLAINER_MODEL.compose("stock-option", folder, copy)
+                self.assertEqual(post["slides"], slides)
+                # A brand pack model that passes its reel_seconds to with_slides: not checked.
+                if reel_seconds is not None:
+                    post = with_slides(EXPLAINER_MODEL, folder, copy, slides, reel_seconds)
+                    self.assertEqual(post["slides"], slides)
+
+    def test_a_post_with_a_reel_still_needs_reel_seconds_and_keeps_its_length(self) -> None:
+        copy = explainer_copy([FIGURE]) | {"formats": ["carousel", "reel"]}
+        del copy["reel_seconds"]
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as stop:
+            EXPLAINER_MODEL.compose("stock-option", Path(tmp), copy)
+        self.assertEqual(stop.exception.code, "copy.json of stock-option without reel_seconds")
+
     def test_the_reel_length_is_the_one_of_the_model_that_composes(self) -> None:
         # A model built like the explainer declares its own reel: its length, not the
         # explainer's, is checked against reel_seconds.

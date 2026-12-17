@@ -11,7 +11,7 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, RENAMED_BLOCKS, Check, renamed_block
 
-from .. import brand
+from .. import brand, post_formats
 from ..rules import caption_problems, reference_problems
 from ..texts import by_source, hook_text
 
@@ -85,8 +85,24 @@ def explained(post: dict) -> list[dict]:
     return [cover, *middle, *closing()]
 
 
+REEL_SECONDS = "reel_seconds"
+
+
+def makes_reel(copy: dict) -> bool:
+    """Whether the post of copy.json `copy` makes a reel: `reel` among its formats
+    (post_formats). A post without one (a carousel or an image only) has no length. A wrong
+    `formats` counts as a reel here: the commands stop on it with its reason."""
+    try:
+        return "reel" in post_formats.of(copy)
+    except post_formats.FormatsError:
+        return True
+
+
 def require(cf: str, copy: dict, fields: tuple[str, ...]) -> None:
-    """Stops if copy.json lacks one of `fields`, naming them."""
+    """Stops if copy.json lacks one of `fields`, naming them. A post that makes no reel
+    (makes_reel) does not need `reel_seconds`."""
+    if not makes_reel(copy):
+        fields = tuple(field for field in fields if field != REEL_SECONDS)
     missing = [field for field in fields if not copy.get(field)]
     if missing:
         sys.exit(f"copy.json of {cf} without {', '.join(missing)}")
@@ -108,11 +124,13 @@ def with_slides(
     model: Model, saved: Path, copy: dict, slides: list[dict], max_seconds: int | None
 ) -> dict:
     """copy.json composed with the research of facts.json, if any, once its `slides`, the length
-    of the reel of `model` (within `max_seconds`, if given) and the caption follow the rules of
-    the models built like the explainer (slide_problems)."""
+    of the reel of `model` (within `max_seconds`, if given and the post makes a reel) and the
+    caption follow the rules of the models built like the explainer (slide_problems)."""
     known = saved / "facts.json"
     found = json.loads(known.read_text()) if known.exists() else {}
     research = found.get("research", [])
+    if not makes_reel(copy):
+        max_seconds = None
     problems = slide_problems(model, slides, research, max_seconds, copy)
     problems += caption_problems(copy["caption"], found)
     problems += reference_problems(found, slides)
