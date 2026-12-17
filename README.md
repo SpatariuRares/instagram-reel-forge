@@ -32,7 +32,7 @@ Start outside any existing ReelForge project, in an empty working directory:
 
 ```sh
 mkdir reelforge-demo && cd reelforge-demo
-export REELFORGE_REF=v0.7.1
+export REELFORGE_REF=v0.7.2
 uv tool install "git+https://github.com/SpatariuRares/instagram-reel-forge@${REELFORGE_REF}"
 reelforge --help
 # If reelforge is not found: run uv tool update-shell, restart the shell, then retry.
