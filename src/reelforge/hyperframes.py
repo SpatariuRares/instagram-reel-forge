@@ -395,7 +395,10 @@ def write_carousel(project: Path, post: dict, plan: CarouselPlan) -> None:
     shutil.rmtree(project / ANIMATED, ignore_errors=True)
     for planned, filled in zip(plan.slides, parts, strict=True):
         image = str(planned.slide.get("image", ""))
-        if planned.block == "image" and is_animated(image):
+        # Any block that shows the first frame of an animated image (the engine «image» or a
+        # brand block built on it, under any name) gets its animated slide.
+        shown = f"{ILLUSTRATIONS}/{html.escape(image)}{POSTER}"
+        if is_animated(image) and shown in filled:
             write_animated(project, post, planned, filled, image)
 
 
