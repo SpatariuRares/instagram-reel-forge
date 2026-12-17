@@ -2,7 +2,9 @@
 presenter, with the title on one line above. Any lettering is already in the image: the block
 shows only that. As the first slide of an explainer it is the cover, in place of `cover`: the
 post tag (`tag_hook`) small, with the brand, and in the carousel the swipe hint at the bottom.
-In the reel it stays 4 seconds, the time to look at it."""
+In the reel it stays 4 seconds, the time to look at it.
+The image can be animated, a GIF or an MP4: in the carousel its slide becomes a video, the image
+looping under the title; the stills (the reel, the standalone image) show its first frame."""
 
 import html
 import re
@@ -18,6 +20,7 @@ from .. import (
     Check,
     Fill,
     image_problems,
+    shown_image,
     slot_html,
     with_theme,
 )
@@ -41,7 +44,9 @@ def image_slide_problems(slide: dict, check: Check) -> list[str]:
     missing = [check.name(name) for name in ("image", "title") if not slide.get(name)]
     if missing:
         return [f"{where}: {', '.join(missing)} missing"]
-    problems = too_long(slide, where, WORDS, check.names) + image_problems(slide, where)
+    problems = too_long(slide, where, WORDS, check.names) + image_problems(
+        slide, where, animated=True
+    )
     if len(slide["title"]) > TITLE_CHARS:
         title = check.name("title")
         problems.append(f"{where}: «{title}» over {TITLE_CHARS} characters, it does not fit a line")
@@ -65,7 +70,7 @@ def fill(source: str, slide: dict, fill: Fill) -> str:
     shown = dict(slide, tag=tag)
     source = SLOT.sub(lambda slot: slot_html(slot[1], shown, slot[2]), source)
     source = with_theme(source, slide).replace(
-        SAMPLE, f"{ILLUSTRATIONS}/{html.escape(slide['image'])}"
+        SAMPLE, f"{ILLUSTRATIONS}/{html.escape(shown_image(slide['image']))}"
     )
     if cover:
         return source.replace("<!-- cover -->", "").replace("<!-- /cover -->", "")
