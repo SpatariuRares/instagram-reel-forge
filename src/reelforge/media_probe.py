@@ -90,13 +90,17 @@ def animation(source: Path, loop: Path, poster: Path) -> float:
 
 
 def video_size(media: Path) -> tuple[int, int] | None:
-    """The width and height of the first video stream of `media`; None if it has none."""
-    found = run(
-        [
-            "ffprobe", "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(media),
-        ]
-    ).stdout.strip()  # fmt: skip
+    """The width and height of the first video stream of `media`; None if it has none or ffprobe
+    cannot read it."""
+    try:
+        found = run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(media),
+            ]
+        ).stdout.strip()  # fmt: skip
+    except subprocess.CalledProcessError:
+        return None
     width, _, height = found.partition("x")
     return (int(width), int(height)) if width.isdigit() and height.isdigit() else None
 

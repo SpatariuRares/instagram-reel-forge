@@ -112,6 +112,13 @@ class AnimatedMemeTest(unittest.TestCase):
         _, _, files = delivery._pack("lunedi", out, ("carousel",), 2, ())
         self.assertEqual([Path(path).name for path in files["slides"]], ["01.jpg", "02.mp4"])
         preview = Path(files["preview"]).read_text()
+        # A broken video is reported, not a traceback.
+        (out / "post-2.mp4").write_bytes(b"garbage")
+        with mock.patch.object(delivery, "jpeg_size", lambda path: (1080, 1350)):
+            self.assertEqual(
+                delivery.slide_problems(out, 2),
+                [f"carousel: slide 2 is not an MP4 video ({(out / 'post-2.mp4').resolve()})"],
+            )
         self.assertIn('<video controls loop muted playsinline src="slides/02.mp4">', preview)
 
 

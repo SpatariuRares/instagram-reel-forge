@@ -232,7 +232,8 @@ An engine block is not changed from a project: if the problem is there, report i
 `reelforge sync` prepares each model's preview in the configured formats under `<renders>/preview/`.
 
 `reelforge render <id>` prepares, checks and renders only the formats in `page.formats`. In
-`<renders>/<id>/`, look for `reel.mp4` for `reel`, `post-N.jpg` slides for `carousel`, and
+`<renders>/<id>/`, look for `reel.mp4` for `reel`, `post-N.jpg` slides for `carousel` (`post-N.mp4` for an animated slide, a GIF or
+MP4 image), and
 `image.jpg` for `image`. It always writes `caption.txt` and `handoff.json`. The `image` render
 composes the finished post from approved assets; the top-level `reelforge image` command
 generates an asset with the Image Provider instead.
