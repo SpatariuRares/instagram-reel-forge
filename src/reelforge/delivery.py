@@ -2,7 +2,7 @@
 <renders>/<post>/delivery/, ready to open or to hand over, with nothing published.
 
     delivery/
-      slides/01.jpg … slides/NN.jpg   # the carousel, in order
+      slides/01.jpg … slides/NN.jpg   # the carousel, in order (an animated slide is NN.mp4)
       reel.mp4, image.jpg             # the other formats of the post, if it has them
       caption.txt
       preview.html                    # one self-contained page: every slide and the caption
@@ -28,7 +28,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import brand, config, handoff, paths, post_formats
+from . import brand, config, handoff, media_probe, paths, post_formats
 from .content import composed
 
 RECEIPT = "delivery.json"
@@ -108,7 +108,7 @@ def media_of(out_folder: Path, formats: Iterable[str], slides: int) -> dict[str,
     found = {CAPTION: [out_folder / "caption.txt"]}
     for format in formats:
         if format == "carousel":
-            found[format] = [out_folder / f"post-{n}.jpg" for n in range(1, slides + 1)]
+            found[format] = [handoff.slide_path(out_folder, n) for n in range(1, slides + 1)]
         elif format == "reel":
             found[format] = [out_folder / "reel.mp4"]
         else:
@@ -172,10 +172,12 @@ def slide_problems(out_folder: Path, count: int) -> list[str]:
     if size is None:
         return ["carousel: the size of the template cannot be read"]
     for number in range(1, count + 1):
-        path = out_folder / f"post-{number}.jpg"
-        found = jpeg_size(path)
+        path = handoff.slide_path(out_folder, number)
+        animated = path.suffix == ".mp4"
+        found = media_probe.video_size(path) if animated else jpeg_size(path)
         if found is None:
-            problems.append(f"carousel: slide {number} is not a JPEG ({path.resolve()})")
+            kind = "an MP4 video" if animated else "a JPEG"
+            problems.append(f"carousel: slide {number} is not {kind} ({path.resolve()})")
         elif found != size:
             problems.append(
                 f"carousel: slide {number} is {found[0]}×{found[1]}, the template is "
@@ -186,8 +188,14 @@ def slide_problems(out_folder: Path, count: int) -> list[str]:
 
 def _preview(target: Path, name: str, slides: list[Path], caption: str, others: list[Path]):
     figures = "\n".join(
-        f'<figure><img alt="Slide {n}" src="data:image/jpeg;base64,'
-        f'{base64.b64encode(path.read_bytes()).decode()}"><figcaption>{n}</figcaption></figure>'
+        "<figure>"
+        + (
+            f'<video controls loop muted playsinline src="slides/{path.name}"></video>'
+            if path.suffix == ".mp4"
+            else f'<img alt="Slide {n}" src="data:image/jpeg;base64,'
+            f'{base64.b64encode(path.read_bytes()).decode()}">'
+        )
+        + f"<figcaption>{n}</figcaption></figure>"
         for n, path in enumerate(slides, 1)
     )
     media = "\n".join(
@@ -303,8 +311,9 @@ def _pack(
     slides = []
     if "carousel" in formats:
         for n in range(1, count + 1):
-            copy = target / "slides" / f"{n:0{width}}.jpg"
-            shutil.copyfile(out_folder / f"post-{n}.jpg", copy)
+            source = handoff.slide_path(out_folder, n)
+            copy = target / "slides" / f"{n:0{width}}{source.suffix}"
+            shutil.copyfile(source, copy)
             slides.append(copy)
     else:
         (target / "slides").rmdir()

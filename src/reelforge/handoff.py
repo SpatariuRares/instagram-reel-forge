@@ -13,7 +13,8 @@ from .rules import cover_ms
 
 HANDOFF_VERSION = 1
 FILE = "handoff.json"
-SLIDE_FILE = re.compile(r"^post-(\d+)\.jpg$")
+# A slide of the carousel: a JPEG or, for an animated one, an MP4.
+SLIDE_FILE = re.compile(r"^post-(\d+)\.(jpg|mp4)$")
 
 
 class HandoffError(Exception):
@@ -21,7 +22,8 @@ class HandoffError(Exception):
 
 
 def slide_files(folder: Path) -> list[Path]:
-    """Carousel JPEG files (`post-N.jpg`) in `folder`, sorted numerically by slide number."""
+    """Carousel slide files (`post-N.jpg`, or `post-N.mp4` for an animated slide) in `folder`,
+    sorted numerically by slide number."""
     if not folder.is_dir():
         return []
     found: list[tuple[int, Path]] = []
@@ -30,6 +32,13 @@ def slide_files(folder: Path) -> list[Path]:
             found.append((int(match[1]), path))
     found.sort(key=lambda item: item[0])
     return [path for _, path in found]
+
+
+def slide_path(folder: Path, number: int) -> Path:
+    """The file of slide `number` in `folder`: its MP4 if the slide is animated, else its JPEG
+    (which may not exist yet)."""
+    video = folder / f"post-{number}.mp4"
+    return video if video.is_file() else folder / f"post-{number}.jpg"
 
 
 def _first_scene_seconds(
@@ -147,16 +156,20 @@ def carousel_problems(out_folder: Path, count: int) -> list[str]:
     count the model cannot give, then any slide will do), slide by slide: a missing or empty
     slide, and a file of an older render beyond the slides of the post, which a tool loading
     every post-N.jpg would publish."""
-    found = {
-        int(match[1]): path
-        for path in slide_files(out_folder)
-        if (match := SLIDE_FILE.match(path.name))
-    }
+    found: dict[int, Path] = {}
+    problems: list[str] = []
+    for path in slide_files(out_folder):
+        number = int(SLIDE_FILE.match(path.name)[1])
+        if number in found:
+            problems.append(
+                f"carousel: slide {number} is both post-{number}.jpg and post-{number}.mp4: "
+                "render the carousel again"
+            )
+        found[number] = path
     if not found:
         return [f"carousel: no slides in {out_folder.resolve()}"]
-    problems: list[str] = []
     for number in range(1, count + 1):
-        path = (out_folder / f"post-{number}.jpg").resolve()
+        path = slide_path(out_folder, number).resolve()
         if number not in found:
             problems.append(f"carousel: slide {number} is missing ({path})")
         elif not path.stat().st_size:

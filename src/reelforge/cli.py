@@ -34,7 +34,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # or, if copy.json has it, the `formats` of the post, e.g.
                             # {"formats": ["carousel"]} for a carousel-only post
     render <name>           # fill, check and render page.formats or the post formats (reel.mp4,
-                            # post-N.jpg, image.jpg);
+                            # post-N.jpg or post-N.mp4 for an animated
+                            # slide, image.jpg);
                             # always write caption.txt and handoff.json
                             # reel audio at social level; stops if the reel is slow
     render <name> reel|carousel|image|caption  # only that piece, even when not configured;
@@ -43,7 +44,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # again only what changed (texts, facts, logos, brand pack, templates,
                             # engine version) or is missing, check order, number and size of the
                             # slides against the template, then <renders>/<name>/delivery/ with
-                            # slides/01.jpg…, caption.txt, preview.html (one page) and
+                            # slides/01.jpg… (an animated one .mp4), caption.txt,
+                            # preview.html (one page) and
                             # <name>.zip; prints the preview and the zip, --json every absolute
                             # path; --force renders everything again. Example:
                             #   reelforge deliver skydive && open out/skydive/delivery/preview.html

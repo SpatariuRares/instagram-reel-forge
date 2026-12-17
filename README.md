@@ -202,6 +202,15 @@ punchline), `image` (the picture, with its lettering, next to `copy.json`) and `
 image post and the carousel are that one slide, and the reel adds the closing block of the brand
 pack.
 
+The picture of an image block (a meme, or an `{"kind": "image"}` slide of an explainer) can be
+animated: a GIF or an MP4, for example `"image": "meme.gif"`. In the carousel that slide becomes a
+1080×1350 MP4, `post-N.mp4` in place of `post-N.jpg`: the slide as it looks still, title and
+brand included, with the picture looping under the title, silent, in whole loops for at least 6
+seconds and at most 15 (a 4.5 s GIF plays twice, 9 s). The reel and the image post show its first
+frame. Only the `image` block takes an animated picture; crop a watermark out of the file before,
+for example with `ffmpeg -i in.mp4 -vf crop=640:480:0:0 -an meme.mp4`. The render needs ffmpeg,
+which it already uses for the stills.
+
 A news recap has `"format": "news-recap"` in its `copy.json`, with `name`, `hook`, `emoji`,
 `caption` and `news`, 3 to 5 news items, each with `headline`, `line` (one line on what happened)
 and `source`, the URL of one of the research facts of `facts.json` (with a presenter, a `pose`
@@ -616,7 +625,8 @@ In the render-piece position, `carosello`, `immagine` and `didascalia` are alias
 `image` and `caption`, respectively.
 
 Full renders produce only the media selected by the formats of the post: `reel.mp4` for `reel`,
-`post-N.jpg` slides for `carousel`, and `image.jpg` for `image`. Caption and Handoff are always
+`post-N.jpg` slides for `carousel` (`post-N.mp4` for an animated slide), and `image.jpg` for
+`image`. Caption and Handoff are always
 written; media from previous renders of other formats stays in place.
 
 ### Delivering a post
@@ -1000,7 +1010,8 @@ application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). 
 ```
 
 All media and caption paths are resolved absolute paths, and carousel files are ordered numerically
-(`post-2.jpg` before `post-10.jpg`). The `image` field is additive in version 1: an object with
+(`post-2.jpg` before `post-10.jpg`); an animated slide is its `post-N.mp4`, in its place among the
+JPEG slides. The `image` field is additive in version 1: an object with
 the absolute `file` path when `image.jpg` exists, otherwise `null`. Unrendered `reel`, `carousel`
 and `caption_file` are also `null`, as is `creative.outfit` when there is no presenter. `handoff.json`
 intentionally omits mutable folder state (`drafts`/`approved`/`published`) so `approve` and

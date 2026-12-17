@@ -20,7 +20,17 @@ from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path
 
-from reelforge.blocks import CATALOG, ILLUSTRATIONS, PRESENTER_IMAGE, Block, Fill, Sound
+from reelforge.blocks import (
+    CATALOG,
+    ILLUSTRATIONS,
+    LOOP,
+    POSTER,
+    PRESENTER_IMAGE,
+    Block,
+    Fill,
+    Sound,
+    is_animated,
+)
 
 from . import brand, media_probe
 from .brand import Presenter
@@ -88,6 +98,9 @@ FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
 # The brand slot of the blocks; brand pack blocks written before the English engine use the
 # second spelling, which still works.
 HEADERS = ("<!-- brand -->", "<!-- marchio -->")
+# The animated slides of the carousel, one HyperFrames project each (animated/<n>/), rendered as
+# their own video beside the stills of index.html: HyperFrames wants one root page per project.
+ANIMATED = "animated"
 
 
 @dataclass(frozen=True)
@@ -133,9 +146,19 @@ class HyperFrames:
 
     def slides(self, project: Path, plan: CarouselPlan) -> list[Path]:
         """The slides of the carousel as JPEG, in their order: each is captured halfway through
-        its seconds in the Scene Plan, then turned into a JPEG next to its capture."""
+        its seconds in the Scene Plan, then turned into a JPEG next to its capture. A slide with
+        its own project (an animated image, animated/<n>/) is rendered from it as an MP4
+        instead."""
         times = ",".join(f"{slide.start + slide.seconds / 2:g}" for slide in plan.slides)
-        return capture_stills(project, project / ".hyperframes/slides", times)
+        output = project / ".hyperframes/slides"
+        images = capture_stills(project, output, times)
+        for index, planned in enumerate(plan.slides):
+            animated = project / ANIMATED / str(planned.number)
+            if index < len(images) and (animated / "index.html").is_file():
+                video = (output / f"slide-{planned.number}.mp4").resolve()
+                hyperframes(animated, "render", "--output", str(video))
+                images[index] = video
+        return images
 
     def snapshot(self, project: Path, plan: ImagePlan) -> Path:
         """Capture halfway through the standalone frame and convert it to one JPEG."""
@@ -214,6 +237,10 @@ def staged_sources(project: Path, post: dict, sources: Sources | None) -> None:
             illustrations.mkdir(parents=True)
         for image in sources.illustrations:
             shutil.copy(image, illustrations / image.name)
+            if is_animated(image.name):
+                staged = illustrations / image.name
+                loop, poster = (staged.with_name(staged.name + end) for end in (LOOP, POSTER))
+                media_probe.animation(staged, loop, poster)
 
 
 def base(project: Path) -> None:
@@ -365,6 +392,40 @@ def write_carousel(project: Path, post: dict, plan: CarouselPlan) -> None:
     source = with_variables(assemble("carousel", used, parts), used, post)
     source = ROOT_DURATION.sub(lambda m: f'{m[1]}{plan.seconds:g}"', source, count=1)
     _write_page(project, source)
+    shutil.rmtree(project / ANIMATED, ignore_errors=True)
+    for planned, filled in zip(plan.slides, parts, strict=True):
+        image = str(planned.slide.get("image", ""))
+        if planned.block == "image" and is_animated(image):
+            write_animated(project, post, planned, filled, image)
+
+
+def write_animated(
+    project: Path, post: dict, planned: CarouselSlide, filled: str, image: str
+) -> None:
+    """The project of an animated slide (animated/<n>/, with the files and the assets of the
+    carousel): the slide as the carousel shows it, alone, with its image as a looping video in
+    place of the first frame, for as long as the loop."""
+    loop = project / ILLUSTRATIONS / (image + LOOP)
+    seconds = media_probe.duration(loop) if loop.is_file() else media_probe.LOOP_MIN
+    shown = re.escape(f"{ILLUSTRATIONS}/{html.escape(image)}{POSTER}")
+    poster = re.compile(rf'<img\b([^>]*?)\ssrc="{shown}"([^>]*?)\s*/?>')
+    video = (
+        rf'<video\1 id="animated-image" src="{ILLUSTRATIONS}/{html.escape(image)}{LOOP}"'
+        rf' muted playsinline data-start="0" data-duration="{seconds:g}"\2></video>'
+    )
+    frame, found = poster.subn(lambda m: m.expand(video).replace(' alt=""', ""), filled, count=1)
+    if not found:
+        sys.exit(f"{project}: slide {planned.number} has no place for the animated {image}")
+    block = CATALOG[planned.block]
+    frame = _time_frame(frame, planned.block, seconds)
+    source = with_variables(assemble("carousel", [block], [frame]), [block], post)
+    source = ROOT_DURATION.sub(lambda m: f'{m[1]}{seconds:g}"', source, count=1)
+    target = project / ANIMATED / str(planned.number)
+    target.mkdir(parents=True)
+    for name in PROJECT_FILES:
+        shutil.copy(project / name, target / name)
+    shutil.copytree(project / "assets", target / "assets")
+    _write_page(target, source)
 
 
 class _FrameRoot(HTMLParser):

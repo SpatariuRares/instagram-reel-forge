@@ -71,6 +71,11 @@ ILLUSTRATIONS = "assets/illustrations"
 # The image of the presenter in the fragments, by role or by pose.
 PRESENTER_IMAGE = re.compile(r"assets/presenter/([\w-]+)\.png")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+# An animated image (a GIF or a short MP4), which only the `image` block takes: the stills show its
+# first frame (POSTER), the carousel renders its slide as a looping video (LOOP).
+ANIMATED_SUFFIXES = (".gif", ".mp4")
+POSTER = ".poster.png"
+LOOP = ".loop.mp4"
 # An image that already has the presenter inside (a meme): the slide does not show her a second
 # time.
 IMAGE_HAS_PRESENTER = "image_has_presenter"
@@ -108,14 +113,28 @@ def no_problems(slide: dict, check: Check) -> list[str]:
     return []
 
 
-def image_problems(slide: dict, where: str) -> list[str]:
+def is_animated(image: str) -> bool:
+    """Whether the image of a slide is animated: a GIF or an MP4."""
+    return PurePath(image).suffix.lower() in ANIMATED_SUFFIXES
+
+
+def shown_image(image: str) -> str:
+    """The file a still shows for the image of a slide: the image itself or, if animated, its
+    first frame, which the Renderer writes beside it (POSTER)."""
+    return image + POSTER if is_animated(image) else image
+
+
+def image_problems(slide: dict, where: str, *, animated: bool = False) -> list[str]:
     """The rules of the image of a slide (`image`): only the name of a PNG, JPEG or WebP in the
     post folder, where `content.composed` looks for it; the render copies it from there, never
-    from elsewhere."""
+    from elsewhere. With `animated`, a GIF or an MP4 too."""
     image = str(slide["image"])
     if PurePath(image).name != image or image.startswith("."):
         return [f"{where}: «image» is the name of a file in the post folder"]
-    if PurePath(image).suffix.lower() not in IMAGE_SUFFIXES:
+    suffixes = IMAGE_SUFFIXES + (ANIMATED_SUFFIXES if animated else ())
+    if PurePath(image).suffix.lower() not in suffixes:
+        if animated:
+            return [f"{where}: «image» is a PNG, a JPEG, a WebP, a GIF or an MP4"]
         return [f"{where}: «image» is a PNG, a JPEG or a WebP"]
     return []
 

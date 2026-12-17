@@ -4,6 +4,7 @@ runs ffprobe and ffmpeg through `run`, the only place that calls them (the lengt
 and the JPEG of a still go through it too); `MemoryProbe` answers from values set in advance, for
 tests. The analysis and its thresholds stay in loudness.py and motion.py."""
 
+import math
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -56,6 +57,52 @@ def duration(media: Path) -> float:
 def jpeg(png: Path, image: Path) -> None:
     """The PNG `png` as the JPEG `image`."""
     run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(png), "-q:v", "2", str(image)])
+
+
+# An animated slide lasts at least LOOP_MIN seconds, in whole loops of its image, and at most
+# LOOP_MAX: a short GIF plays a few times, a long clip is cut.
+LOOP_MIN = 6.0
+LOOP_MAX = 15.0
+
+
+def loop_seconds(length: float) -> float:
+    """How long the slide of an animated image of `length` seconds lasts: whole loops up to
+    LOOP_MIN, never past LOOP_MAX."""
+    if length <= 0:
+        return LOOP_MIN
+    return min(math.ceil(LOOP_MIN / length - 1e-9) * length, LOOP_MAX)
+
+
+def animation(source: Path, loop: Path, poster: Path) -> float:
+    """The animated image `source` (a GIF or an MP4) as `loop`, a silent H.264 MP4 repeated for
+    loop_seconds, and its first frame as the PNG `poster`; how long the loop lasts."""
+    seconds = loop_seconds(duration(source))
+    run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(source), "-frames:v", "1", str(poster)])
+    run(
+        [
+            "ffmpeg", "-loglevel", "error", "-y", "-stream_loop", "-1", "-i", str(source),
+            "-t", f"{seconds:.3f}", "-an",
+            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+            "-c:v", "libx264", "-movflags", "+faststart", str(loop),
+        ]
+    )  # fmt: skip
+    return seconds
+
+
+def video_size(media: Path) -> tuple[int, int] | None:
+    """The width and height of the first video stream of `media`; None if it has none or ffprobe
+    cannot read it."""
+    try:
+        found = run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(media),
+            ]
+        ).stdout.strip()  # fmt: skip
+    except subprocess.CalledProcessError:
+        return None
+    width, _, height = found.partition("x")
+    return (int(width), int(height)) if width.isdigit() and height.isdigit() else None
 
 
 class FFmpeg:

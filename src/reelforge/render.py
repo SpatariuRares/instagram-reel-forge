@@ -1,5 +1,6 @@
 """From copy.json to one project per format in out/<cf>/ (fill), then the reel as MP4, the
-carousel slides and standalone image as JPEG, and the caption (render). The Engine hands Scene
+carousel slides and standalone image as JPEG (an animated slide of the carousel as MP4), and the
+caption (render). The Engine hands Scene
 Plans to the Renderer, which writes the projects, checks them, renders the video and captures
 the stills. The level and motion checks on the MP4 are reel_checks.py, which reads it through
 the media probe. Sync previews the models from examples.
@@ -126,9 +127,11 @@ def preview() -> None:
 
 def clear_slides(folder: Path) -> None:
     """Removes the slides of the previous render: if the post has fewer, the extra ones would
-    stay, and a tool that loads every post-N.jpg of the folder would pick them up."""
-    for slide in folder.glob("post-*.jpg"):
-        slide.unlink()
+    stay, and a tool that loads every post-N.jpg of the folder would pick them up. The animated
+    ones (post-N.mp4) go too."""
+    for pattern in ("post-*.jpg", "post-*.mp4"):
+        for slide in folder.glob(pattern):
+            slide.unlink()
 
 
 def render(
@@ -195,8 +198,10 @@ def render_reel(
 
 def slides(folder: Path, plan: compose.CarouselPlan) -> None:
     """The slides of the carousel as JPEG, taken by the Renderer from its Scene Plan, in place of
-    the previous ones: post-1.jpg, post-2.jpg, … in the order of the plan."""
+    the previous ones: post-1.jpg, post-2.jpg, … in the order of the plan. An animated slide is
+    an MP4 (post-N.mp4) in its place."""
     images = renderer.current().slides(folder / CAROUSEL, plan)
     clear_slides(folder)
     for number, image in enumerate(images, start=1):
-        shutil.move(image, folder / f"post-{number}.jpg")
+        suffix = ".mp4" if image.suffix.lower() == ".mp4" else ".jpg"
+        shutil.move(image, folder / f"post-{number}{suffix}")
