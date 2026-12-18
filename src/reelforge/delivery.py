@@ -13,7 +13,9 @@ the brand pack (tokens, fonts, assets, blocks, models), reelforge.toml, the engi
 the engine version (the source fingerprint), and the rendered files are intact (one hash per
 format, in <renders>/<post>/delivery.json). Otherwise only the formats concerned are rendered
 again: a changed source renders the whole post, a deleted or altered slide only the carousel.
-`force` renders everything. Before the delivery is declared ready, the slides are checked for
+The slides of the carousel are cached one by one in <renders>/<post>/.slides/ (render.py): a
+render of the carousel takes again only the slides whose key changed. `force` renders everything,
+the cached slides too. Before the delivery is declared ready, the slides are checked for
 order, number and size against the template of the carousel."""
 
 import base64
@@ -32,6 +34,8 @@ from . import brand, config, handoff, media_probe, paths, post_formats
 from .content import composed
 
 RECEIPT = "delivery.json"
+# The cache of the carousel slides, one file per slide key, in <renders>/<post>/.
+SLIDE_CACHE = ".slides"
 FOLDER = "delivery"
 CAPTION = "caption"
 # What a source fingerprint skips in a post folder: the record of the publication and the metrics
@@ -81,9 +85,22 @@ def _digest(files: Iterable[Path], extra: str = "") -> str:
 
 def source_fingerprint(folder: Path, formats: tuple[str, ...]) -> str:
     """The fingerprint of what the render of the post in `folder` depends on."""
+    return _digest(_files(_places(folder)), f"{engine_version()}|{','.join(formats)}")
+
+
+def slide_fingerprint(folder: Path) -> str:
+    """What every slide of the carousel depends on besides its own text: the source fingerprint
+    without the post's copy.json (the texts go into each slide's key, render.slide_keys)."""
+    copy = (folder / "copy.json").resolve()
+    files = [path for path in _files(_places(folder)) if path != copy]
+    return _digest(files, f"{engine_version()}|slides")
+
+
+def _places(folder: Path) -> list[Path | None]:
+    """The files and folders the render of the post in `folder` reads."""
     pack = brand.current()
     presenter = pack.presenter.folder if pack.presenter else None
-    places = [
+    return [
         folder,
         pack.folder,
         pack.tokens,
@@ -103,7 +120,6 @@ def source_fingerprint(folder: Path, formats: tuple[str, ...]) -> str:
         paths.PACKAGE / "three",
         paths.ASSETS,
     ]
-    return _digest(_files(places), f"{engine_version()}|{','.join(formats)}")
 
 
 def media_of(out_folder: Path, formats: Iterable[str], slides: int) -> dict[str, list[Path]]:
@@ -273,6 +289,8 @@ def deliver(
 
     count = slides()
     hashes = media_hashes(media_of(out_folder, formats, count))
+    if force:
+        shutil.rmtree(out_folder / SLIDE_CACHE, ignore_errors=True)
     if force or previous.get("source") != source:
         stale = (*formats, CAPTION)
     else:

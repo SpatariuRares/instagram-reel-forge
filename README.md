@@ -672,6 +672,13 @@ the engine templates and the engine version are unchanged and the rendered files
 hashes in `<renders>/<post>/delivery.json`. A changed source renders the whole post again; a
 deleted or altered slide renders only the carousel. `--force` renders everything again.
 
+Every render of the carousel (`render`, `deliver`) caches each slide in `<renders>/<post>/.slides/`
+under a key: the slide's own fields, its block, its number of the total and its time, the post's
+other drawn fields (the hook, the name: a template may show them on any slide), the files of the
+post but `copy.json`, the brand pack, the engine and the Renderer. The Renderer takes only the
+slides whose key changed: a new text on slide 3 renders slide 3, a new caption no slide, a new hook
+or logo every slide. `deliver --force` empties the cache first.
+
 ### Recording a post published by hand
 
 `reelforge record` registers a post that is already on Instagram without any remote effect: no

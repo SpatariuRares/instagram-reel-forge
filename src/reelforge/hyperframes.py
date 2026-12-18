@@ -154,6 +154,9 @@ class HyperFrames:
         instead."""
         times = ",".join(f"{slide.start + slide.seconds / 2:g}" for slide in plan.slides)
         output = project / ".hyperframes/slides"
+        # A render of a few slides (the others cached) must not pick up an earlier capture.
+        for previous in output.glob("frame-*"):
+            previous.unlink()
         images = capture_stills(project, output, times)
         for index, planned in enumerate(plan.slides):
             animated = project / ANIMATED / str(planned.number)

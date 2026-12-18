@@ -32,7 +32,7 @@ ask-on-risk. Tests: `unset VIRTUAL_ENV && uv run python -m unittest discover -s 
 
 - [x] T1 S2 readings, aggregate, opinions — inline — RED 4 fail+1 error, GREEN 24 OK
 - [x] T2 S1 S3 pick --below, decision, history, revision, unpick — inline — RED 5 fail, GREEN 31 OK
-- [ ] T3 S4 per-slide carousel cache — inline
+- [x] T3 S4 per-slide carousel cache — inline — RED 3 fail, GREEN 43 OK (real HyperFrames check in T5)
 - [ ] T4 S5 reader test in publication.json and report — inline
 - [ ] T5 S6 Astra acceptance, help, README, skills, agent — inline
 
@@ -45,3 +45,8 @@ ask-on-risk. Tests: `unset VIRTUAL_ENV && uv run python -m unittest discover -s 
   readings e cache per slide. … Proponi la minima estensione nativa retrocompatibile …"
 - L2 User: "non fare la minima ma la massima" → maximal proposal (S1–S6). User: "sì fallo".
 - L3 Route: inline for every task; no writer reason (one behaviour chain, shared reader_test.py).
+- L4 T3: the slide key includes the post's top-level drawn fields (template variables of
+  hyperframes.py read any post field), so a new hook renders every slide; a new caption none.
+  `test_a_deleted_slide_renders_only_the_carousel_again` changed to expect the slide back from
+  the cache with no capture (behaviour change, intended). HyperFrames slides() now clears old
+  frames before a partial capture.
