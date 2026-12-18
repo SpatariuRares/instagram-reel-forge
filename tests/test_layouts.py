@@ -127,3 +127,64 @@ class LayoutsDeclarationTest(HandoffProjectTest):
                     self.load(toml)
                 file.write_text(saved)
                 self.assertIn(key, str(error.exception))
+
+
+class VarietyTest(HandoffProjectTest):
+    """`[variety] compositions` of brand.toml: a carousel uses at least that many compositions
+    (block and layout), checked before the render."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write_config(formats=("carousel", "reel"))
+        self.declare(LAYOUTS)
+
+    declare = LayoutsTest.declare
+    post = LayoutsTest.post
+    check = LayoutsTest.check
+
+    def test_too_few_compositions_stop_the_check_and_the_render(self) -> None:
+        self.declare("\n[variety]\ncompositions = 3\n")
+        self.post(s2={"layout": "split"})
+        printed, code = self.check()
+        self.assertIn(
+            "the carousel uses 2 compositions (point, point/split), the brand pack asks for at "
+            "least 3 ([variety] compositions of brand.toml)",
+            str(code),
+        )
+        printed, code = run_cli("render", "skydive")
+        self.assertIn("the carousel uses 2 compositions", str(code))
+        self.assertFalse((self.root / "out/skydive/carousel").exists())
+
+    def test_enough_compositions_pass(self) -> None:
+        self.declare("\n[variety]\ncompositions = 3\n")
+        self.post(s2={"layout": "split"}, s3={"layout": "quote"})
+        printed, code = self.check()
+        self.assertEqual(code, 0, printed)
+
+    def test_without_the_rule_or_without_a_carousel_nothing_changes(self) -> None:
+        self.post()
+        printed, code = self.check()
+        self.assertEqual(code, 0, printed)
+        self.declare("\n[variety]\ncompositions = 3\n")
+        folder = self.write_explainer("skydive", slide_count=7, formats=["reel"])
+        self.assertTrue(folder.is_dir())
+        printed, code = self.check()
+        self.assertEqual(code, 0, printed)
+
+    def test_a_wrong_variety_table_stops_with_one_line(self) -> None:
+        for toml, message in (
+            ("compositions = 1", "variety.compositions is a whole number from 2"),
+            ("count = 3", "variety is a table with only compositions"),
+        ):
+            with self.subTest(toml):
+                file = self.brand_dir / "brand.toml"
+                original = file.read_text()
+                self.declare(f"\n[variety]\n{toml}\n")
+                with self.assertRaisesRegex(BrandError, re.escape(message)):
+                    brand.current()
+                file.write_text(original)
+                brand.current.cache_clear()
+
+    def test_info_names_the_rule(self) -> None:
+        self.declare("\n[variety]\ncompositions = 3\n")
+        self.assertEqual(info.describe()["brand"]["min_compositions"], 3)

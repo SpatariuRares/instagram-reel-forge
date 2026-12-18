@@ -132,11 +132,38 @@ def with_slides(
     if not makes_reel(copy):
         max_seconds = None
     problems = slide_problems(model, slides, research, max_seconds, copy)
+    problems += variety_problems(slides, copy)
     problems += caption_problems(copy["caption"], found)
     problems += reference_problems(found, slides)
     images = [saved / str(slide["image"]) for slide in slides if "image" in slide]
     stop_on(copy, problems + not_beside(saved, images))
     return copy | {"research": research, "hook_text": hook_text(copy["hook"]), "images": images}
+
+
+def variety_problems(slides: list[dict], copy: dict) -> list[str]:
+    """The variety the brand pack asks of a carousel ([variety] compositions): at least that many
+    different compositions, a block with its layout, among the slides of copy.json. Only for a
+    post that makes a carousel."""
+    least = brand.current().min_compositions
+    try:
+        makes_carousel = "carousel" in post_formats.of(copy)
+    except post_formats.FormatsError:
+        makes_carousel = True
+    if least is None or not makes_carousel or not slides:
+        return []
+    used = sorted(
+        {
+            str(slide.get("kind", POINT)) + (f"/{slide['layout']}" if slide.get("layout") else "")
+            for slide in slides
+        }
+    )
+    if len(used) >= least:
+        return []
+    return [
+        f"the carousel uses {len(used)} compositions ({', '.join(used)}), the brand pack asks "
+        f"for at least {least} ([variety] compositions of brand.toml): change the block (kind) "
+        "or the layout of some slides"
+    ]
 
 
 def slide_problems(

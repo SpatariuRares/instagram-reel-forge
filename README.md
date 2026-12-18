@@ -714,6 +714,133 @@ carousel and in the reel, and the brand pack's CSS draws it:
 that CSS a layout changes nothing. `reelforge info --json` lists them as `brand.layouts`, for
 the writer.
 
+A brand pack that wants varied carousels asks for a minimum of compositions, a block with its
+layout, among the slides:
+
+```toml
+# brand.toml
+[variety]
+compositions = 3   # e.g. point, point/number and image
+```
+
+`check`, `fill` and `render` stop before the render when the slides of a post that makes a
+carousel use fewer, naming those they use (`the carousel uses 2 compositions (point,
+point/split), the brand pack asks for at least 3 …`). It reads only `kind` and `layout` of the
+slides in `copy.json`; `reelforge info --json` gives it as `brand.min_compositions`.
+
+**Checking the layout before the export.** `reelforge fill <post>` writes the carousel project,
+`<renders>/<post>/carousel/index.html` with its fonts and assets, without exporting a single
+image: a project layout check can open that page in a browser, wait for the fonts and report
+overlapping elements by slide, then `reelforge render <post>` exports only once it passes. The
+`after_render` check stays the final one at phone size. A sketch with Playwright (the project's,
+not the engine's):
+
+```python
+# layout_check.py <renders>/<post>/carousel: overlapping texts, figures and images per slide
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+PAGE = """() => [...document.querySelectorAll('.slide')].map((slide, n) => {
+  const boxes = [...slide.querySelectorAll('h1, h2, p, li, img, .figure, .bubble')]
+    .map(e => [e.className || e.tagName, e.getBoundingClientRect()]);
+  const hits = [];
+  boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, q]) => {
+    if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom
+        && !(r.left >= q.left && r.right <= q.right && r.top >= q.top && r.bottom <= q.bottom)
+        && !(q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom))
+      hits.push(`${a} over ${b}`);
+  }));
+  return hits.length ? `slide ${n + 1}: ${hits.join(', ')}` : null;
+}).filter(Boolean)"""
+
+with sync_playwright() as play:
+    page = play.chromium.launch().new_page()
+    page.goto((Path(sys.argv[1]) / "index.html").resolve().as_uri())
+    page.evaluate("document.fonts.ready")
+    problems = page.evaluate(PAGE)
+print("\n".join(problems) or "no overlaps")
+sys.exit(1 if problems else 0)
+```
+
+```sh
+reelforge fill skydive && python3 layout_check.py out/skydive/carousel && reelforge render skydive
+```
+
+It catches a long cover hook running into the presenter, a bubble over the text or an image
+over a figure before any export; nested elements (a text inside its card) do not count.
+
+### Reader test
+
+A page can choose the text of a carousel after seeing what its ideal reader understood, before
+spending a render on it. Agents write several text variants of the same post; a fresh agent per
+variant and per profile reads each one as the ideal follower; the engine checks the variants,
+keeps the readings, scores and ranks them, zips the finalists and puts the one the owner picks in
+the post. It is optional: without `[reader_test]` nothing changes.
+
+```toml
+# reelforge.toml
+[reader_test]
+variants = 10
+criteria = ["clear", "useful", "new", "concrete", "worth saving"]
+scale = { min = 0, max = 2, step = 0.5 }
+threshold = 8                 # a finalist scores strictly more
+compare = "sum"               # optional: "sum" (default) or "mean"
+language = "it"               # optional: the reading language, else page.language
+hidden = ["note"]             # optional: slide fields no reader sees
+
+[reader_test.profiles.dev-senior]   # one table per ideal reader of the page
+file = "readers/dev-senior.md"
+
+[reader_test.profiles.dev-junior]
+file = "readers/dev-junior.md"
+criteria = ["clear", "doable"]      # optional: its own grid, scale, threshold, compare
+threshold = 3
+```
+
+A Post brief changes them for one post with a `[reader_test]` table at the end of its header:
+`profiles = ["dev-junior"]` picks the readers (without it, every profile), and `variants`,
+`criteria`, `scale`, `threshold`, `compare` and `language` win over the profile's and the
+page's. The `reader-profile` skill writes a profile from the owner's answers; the `prepare-post`
+skill runs the test (its `reader-test.md`). The commands:
+
+```sh
+reelforge variants check skydive        # the effective settings, then each variant
+reelforge variants record skydive 03 dev-junior reply.json   # one reader's answer
+reelforge variants rank skydive         # the finalists and finalists.zip
+reelforge variants pick skydive 04      # «la 04»: into the post's copy.json
+```
+
+Everything lives in `<renders>/<post>/variants/`: the agents write `01/copy.json`, `02/`, …;
+`check` checks each one with the rules of `reelforge check` and against exact duplicates of
+visible text, writes what its reader sees (`reader.json`: the cover's `tag_hook` and `hook`,
+then every slide in order with its visible fields, numbers, labels and bubbles included; never
+the caption, the sources, the images, the layout or the `hidden` fields) and the whole request
+to a fresh reader of each profile (`01/<profile>.md`: the profile, the reading instructions and
+that JSON, with no threshold), then lists the readings still missing. A reader answers with a
+JSON reading: what they would tell a colleague (`story`), one score per criterion, the main
+`doubt` and its slide (`doubt_slide`, the cover is 1). `record` keeps it only when every score is
+on the scale; otherwise the reading stays missing and only those readers run again.
+
+Each reading is kept under the hash of the text read, the profile and its grid: a variant changed
+after the reading, or a changed profile or grid, needs a new one, and the old one stays with the
+old text. `rank` sums (or averages) each grid, keeps the variants strictly above the threshold of
+**every** profile and orders them by their score (with several profiles, the lowest share of
+each profile's maximum), then by id; it prints for each finalist the hook, the scores, what each
+reader understood, the main doubt and its `copy.json`, and writes `finalists.zip` with the
+finalists alone. With no finalist it prints the recurring problems (each criterion's mean and the
+slides the doubts fall on) and exits 1: the post stops before the render, and the threshold
+stays. Simulated readers are neither feedback from real people nor a forecast of saves, and
+`rank` says so.
+
+`pick` never chooses on its own, not even with one finalist. It copies the chosen variant into
+the post's `copy.json` among the drafts (an earlier `copy.json` goes to
+`variants/replaced/`), never over an approved or published post, and records the text read in
+`choice.json`. From then on `check`, `fill`, `render` and `deliver` stop when the visible text of
+the post is no longer the one read, with the difference; a new image, layout or caption needs no
+new reading. `--prune` removes the other variants, their readings, the ranking and the zip of
+that post only. Picking a text is not approving the post (`reelforge approve`) nor publishing it.
+
 ### Required assets and cited sources
 
 A brand pack declares the files its template needs; `check`, `fill` and `render` stop before the
@@ -1104,7 +1231,9 @@ with `scripts/presenter_status.py` to say which steps are done, missing or broke
 the first missing one, and `scripts/hear_voice.py` to hear her voice before it is declared
 in `[knowledge]`), `prepare-post` (one post from facts to an approved render,
 with the `post-writer` agent and the critiques `copywriter`, `substance`, `find-meme`, `director`
-and `reel-critic`), `images`, `voice`, `viral` (the swipe file), `analyze` (the lessons),
+and `reel-critic`, and, with `[reader_test]`, the reader test of the texts with one fresh
+`ideal-reader` agent per variant and profile), `reader-profile` (an ideal follower of the page for
+the reader test, asked to the owner and declared in `[reader_test]`), `images`, `voice`, `viral` (the swipe file), `analyze` (the lessons),
 `plan-posts` (a batch of posts at once: candidates to pick from, then one Batch plan in
 `<renders>/plans/` with the posts chosen, the shared resources and the candidates discarded) and
 `to-briefs` (one Post brief per post of a Batch plan, or of a batch agreed in the conversation, and

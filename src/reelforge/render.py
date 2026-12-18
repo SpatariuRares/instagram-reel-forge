@@ -22,6 +22,7 @@ from . import (
     paths,
     plans,
     post_formats,
+    reader_test,
     reel_checks,
     renderer,
 )
@@ -73,6 +74,10 @@ def prepare(
     length (plans.of); without it, the brand pack's (scored)."""
     content, out = _folders(content, out)
     post = composed(cf, content)
+    try:
+        reader_test.guard(cf, content, out)
+    except reader_test.ReaderTestError as error:
+        sys.exit(str(error))
     if formats is None:
         formats = post_formats.required(cf, content)
     if CAROUSEL in formats:

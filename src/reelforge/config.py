@@ -45,6 +45,14 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
     after_render = [["python3", "layout.py"]]  # run by `reelforge render` once the media are
                                    # written, with the rendered folder of the post appended
 
+    [reader_test]                  # optional: the reader test of carousel texts before the
+    variants = 10                  # render (reader_settings.py has every key)
+    criteria = ["clear", "useful"]
+    scale = { min = 0, max = 2, step = 0.5 }
+    threshold = 3
+    [reader_test.profiles.dev-junior]  # one table per ideal reader of the page
+    file = "readers/dev-junior.md"
+
 `python_path` lists the folders where the Python modules the brand pack names live (`[cover] art`
 and `[texts] rules` of brand.toml): they go in front of `sys.path`, in the order given, before the
 brand pack is loaded, so a plain `uv tool install` of the engine imports them. Only the folders
@@ -84,7 +92,7 @@ from dataclasses import MISSING, Field, dataclass, field, fields
 from functools import cache
 from pathlib import Path
 
-from . import page_types
+from . import page_types, reader_settings
 from .language import LANGUAGES
 from .page_types import FORMATS, Preset, known_formats
 from .registry import REGISTRIES, VOICE_SECTIONS, Names, required_settings
@@ -211,6 +219,8 @@ class Config:
     after_render_checks: tuple[tuple[str, ...], ...] = ()
     # The Instagram account of the page (page.account), the default of `reelforge record`.
     account: str | None = None
+    # The [reader_test] table, checked in shape (reader_settings.declared), or None without it.
+    reader_test: dict | None = None
 
     @property
     def states(self) -> tuple[str, str, str]:
@@ -332,7 +342,16 @@ def parse(file: Path, content: str) -> Config:
         checks=_checks(file, data.get("checks")),
         after_render_checks=_checks(file, data.get("checks"), "after_render"),
         account=account.strip().removeprefix("@") if account else None,
+        reader_test=_reader_test(file, data.get("reader_test")),
     )
+
+
+def _reader_test(file: Path, table: object) -> dict | None:
+    """The [reader_test] table of `file`, checked by reader_settings, or None without one."""
+    try:
+        return reader_settings.declared(file, table)
+    except reader_settings.SettingsError as error:
+        raise ConfigError(str(error)) from error
 
 
 def _override(file: Path) -> object:
