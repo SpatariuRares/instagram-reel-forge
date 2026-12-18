@@ -285,9 +285,14 @@ def slides(
     if missing:
         subset = replace(plan, slides=tuple(slide for slide, _ in missing))
         images = renderer.current().slides(folder / CAROUSEL, subset)
+        if len(images) != len(missing):
+            # Which slide each image is cannot be known: nothing is cached, and the carousel is
+            # taken whole as before the cache, for the checks to name what is missing.
+            shutil.rmtree(cache, ignore_errors=True)
+            slides(folder, plan)
+            return
         cache.mkdir(parents=True, exist_ok=True)
-        # A Renderer that took fewer slides leaves the others missing, for the checks to name.
-        for (_, key), image in zip(missing, images, strict=False):
+        for (_, key), image in zip(missing, images, strict=True):
             suffix = ".mp4" if image.suffix.lower() == ".mp4" else ".jpg"
             shutil.move(image, cache / f"{key}{suffix}")
     clear_slides(folder)

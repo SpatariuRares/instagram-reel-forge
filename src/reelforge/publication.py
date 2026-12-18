@@ -114,8 +114,14 @@ def reader_summary(name: str, out: Path) -> dict | None:
     file = reader_test.variants_folder(name, out) / reader_test.CHOICE
     if not file.is_file():
         return None
-    choice = json.loads(file.read_text())
-    decision = choice.get("decision", {})
+    try:
+        choice = json.loads(file.read_text())
+    except json.JSONDecodeError as error:
+        raise PublicationError(f"{file} is not JSON ({error}): nothing was recorded") from None
+    if not isinstance(choice, dict):
+        raise PublicationError(f"{file} is not a JSON object: nothing was recorded")
+    decision = choice.get("decision")
+    decision = decision if isinstance(decision, dict) else {}
     below = decision.get("below_threshold")
     if below is None and isinstance(decision.get("finalist"), bool):
         # A decision written by hand before the engine kept one: `finalist: false`.

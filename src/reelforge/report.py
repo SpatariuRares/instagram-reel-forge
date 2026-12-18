@@ -250,7 +250,11 @@ def _reader_test(folder: Path) -> dict:
     """The simulated reader score of the post in `folder` and whether its text was picked below
     the threshold, from the `reader_test` of its publication.json; empty without one."""
     file = folder / "publication.json"
-    data = json.loads(file.read_text()).get("reader_test") if file.is_file() else None
+    try:
+        found = json.loads(file.read_text()) if file.is_file() else None
+    except json.JSONDecodeError:
+        found = None
+    data = found.get("reader_test") if isinstance(found, dict) else None
     if not isinstance(data, dict):
         return {"reader_score": None, "reader_below": None}
     return {"reader_score": data.get("score"), "reader_below": data.get("below_threshold")}

@@ -152,6 +152,20 @@ class DeliveryTest(HandoffProjectTest):
             self.assertEqual((self.out / f"post-{n}.jpg").read_bytes(), data)
         self.assertEqual(len(list((self.out / "carousel/.slides").iterdir())), 9)
 
+    def test_a_renderer_that_takes_fewer_slides_caches_none(self):
+        self.deliver()
+        copy = self.copy()
+        copy["slides"][2]["text"] = "Another detail for testing."
+        self.write_copy(copy)
+
+        def none(self, project, plan):
+            return []
+
+        short = mock.patch.object(JpegRenderer, "slides", none)
+        with short, contextlib.redirect_stderr(io.StringIO()):
+            run_cli("deliver", "skydive")
+        self.assertFalse((self.out / "carousel/.slides").exists())
+
     def test_a_changed_caption_renders_no_slide(self):
         self.deliver()
         copy = self.copy()

@@ -301,6 +301,10 @@ class ReportTsvAndJoinTest(unittest.TestCase):
         self.assertEqual((row["reader_score"], row["reader_below"]), (8, True))
         tsv_out, code = run_cli("report")
         self.assertEqual(tsv_out.splitlines()[1].split("\t")[-2:], ["8", "yes"])
+        (folder / "publication.json").write_text("[not an object]")
+        json_out, code = run_cli("report", "--json")
+        self.assertEqual(code, 0)
+        self.assertIsNone(json.loads(json_out)[0]["reader_score"])
 
     def test_checkpoint_filtering_and_json_output(self) -> None:
         write_explainer(

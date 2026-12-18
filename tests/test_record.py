@@ -250,6 +250,23 @@ class RecordReaderTestTest(RecordProject):
             (True, "The new cover", "author"),
         )
 
+    def test_a_broken_choice_file_stops_the_record_before_anything_moves(self):
+        folder = self.root / "out/skydive/variants"
+        folder.mkdir(parents=True)
+        for text, message in (("{broken", "is not JSON"), ("[1]", "is not a JSON object")):
+            with self.subTest(message):
+                (folder / "choice.json").write_text(text)
+                printed, code = self.record(
+                    "skydive", "--url", URL, "--date", DAY, "--account=spat.i00"
+                )
+                self.assertIn(message, str(code))
+                self.assertTrue(self.draft.is_dir())
+        (folder / "choice.json").write_text(
+            json.dumps({"variant": "05", "read": {}, "hidden": [], "decision": "by hand"})
+        )
+        printed, code = self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        self.assertEqual(code, 0, code)
+
     def test_a_publication_recorded_before_keeps_its_data(self):
         self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
         self.choice()

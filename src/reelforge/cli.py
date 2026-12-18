@@ -516,7 +516,12 @@ def _pick_options(flags: list[str]) -> dict:
         flag = rest.pop(0)
         if flag == "--prune" and "prune" not in options:
             options["prune"] = True
-        elif flag in ("--below", "--by") and rest and flag[2:] not in options:
+        elif (
+            flag in ("--below", "--by")
+            and rest
+            and not rest[0].startswith("--")
+            and flag[2:] not in options
+        ):
             options[flag[2:]] = rest.pop(0)
         else:
             sys.exit(

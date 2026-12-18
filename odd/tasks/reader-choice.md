@@ -61,3 +61,10 @@ ask-on-risk. Tests: `unset VIRTUAL_ENV && uv run python -m unittest discover -s 
   Full suite first run: 8 failures (old slides() call, a Renderer returning fewer images, the
   `.slides` folder in <renders>/<post>/): cache moved into carousel/.slides, slides() without
   post keeps the old path, fewer images leave slides missing as before. Rerun 974 OK.
+- L6 Independent verifier (risk item 3): S1–S6 pass, no blockers. One correction batch for its
+  notes: broken choice.json stops `record` with a PublicationError, a broken publication.json
+  no longer stops `report`, the history numbers after the highest file, `--below`/`--by` never
+  take a flag as value, the slide key includes the engine's code, a Renderer returning fewer
+  images caches nothing and takes the carousel whole. Documented: reader_score scale with
+  several profiles; readings/aggregate re-rank recorded readings. Not changed: a cache rebuild
+  of every slide when another file of the post changes (conservative). Full suite 977 OK.

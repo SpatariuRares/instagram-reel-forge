@@ -862,7 +862,8 @@ def _to_history(folder: Path) -> Path | None:
         return None
     history = folder / CHOICES
     history.mkdir(exist_ok=True)
-    target = history / f"{len(list(history.glob('*.json'))) + 1:02d}.json"
+    numbers = [int(path.stem) for path in history.glob("*.json") if path.stem.isdigit()]
+    target = history / f"{max(numbers, default=0) + 1:02d}.json"
     current.replace(target)
     return target
 

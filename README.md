@@ -921,7 +921,8 @@ old text. A profile with `readings = 2` or more asks that many fresh readers of 
 scores as `aggregate` says (`first`, `mean`, `median` or `min`). Once a profile has every reading
 it asks, `record` stops instead of replacing one: a better score never comes from reading again.
 `--opinion` keeps one more reader's view (`….o1.json`), shown by `rank` and in its JSON
-(`opinions`), never in the score. `rank` sums (or averages) each grid, keeps the variants strictly above the threshold of
+(`opinions`), never in the score. `readings` and `aggregate` are not part of the reading's key:
+changing them ranks the readings already recorded again (with `readings = 1`, the first only). `rank` sums (or averages) each grid, keeps the variants strictly above the threshold of
 **every** profile and orders them by their score (with several profiles, the lowest share of
 each profile's maximum), then by id; it prints for each finalist the hook, the scores, what each
 reader understood, the main doubt and its `copy.json`, and writes `finalists.zip` with the
@@ -1163,8 +1164,10 @@ from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_
 avoids, for example) is still reported: its creative choices come from its `copy.json` as it is,
 with a one-line warning on stderr naming the post and the reason. The last two columns,
 `reader_score` and `reader_below` (`yes`/`no` in the TSV), come from the `reader_test` of the
-post's `publication.json`: the simulated readers' score of the text published and whether the
-author picked it under the threshold; empty for a post without a reader test.
+post's `publication.json`: the simulated readers' score of the text published (the score of the
+grid with one profile, the lowest share of each profile's maximum with several, as `rank`
+orders them) and whether the author picked it under the threshold; empty for a post without a
+reader test.
 
 ### Public Python imports
 

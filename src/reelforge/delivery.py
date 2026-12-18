@@ -92,9 +92,11 @@ def source_fingerprint(folder: Path, formats: tuple[str, ...]) -> str:
 
 def slide_fingerprint(folder: Path) -> str:
     """What every slide of the carousel depends on besides its own text: the source fingerprint
-    without the post's copy.json (the texts go into each slide's key, render.slide_keys)."""
+    without the post's copy.json (the texts go into each slide's key, render.slide_keys), with
+    the engine's own code: a cached slide outlives renders, so an engine edited within one
+    version must not serve it."""
     copy = (folder / "copy.json").resolve()
-    files = [path for path in _files(_places(folder)) if path != copy]
+    files = [path for path in _files([*_places(folder), paths.PACKAGE]) if path != copy]
     return _digest(files, f"{engine_version()}|slides")
 
 

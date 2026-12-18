@@ -610,3 +610,18 @@ class ExplicitChoiceTest(ReaderProject):
         printed, code = run_cli("variants", "pick", "post", "01", "--force")
         self.assertIn("«--force» is not an option, they are --prune", str(code))
         self.assertFalse((self.root / "out/post/variants/choice.json").exists())
+
+    def test_a_reason_is_never_an_option_and_the_history_never_overwrites(self) -> None:
+        self.variant(1)
+        self.variant(5)
+        self.read_all({1: 9, 5: 8})
+        printed, code = run_cli("variants", "pick", "post", "05", "--below", "--prune")
+        self.assertIn("«--below» is not an option", str(code))
+        run_cli("variants", "pick", "post", "01")
+        run_cli("variants", "pick", "post", "05", "--below", self.REASON)
+        run_cli("variants", "pick", "post", "01")
+        history = self.root / "out/post/variants/choices"
+        (history / "01.json").unlink()
+        run_cli("variants", "pick", "post", "05", "--below", self.REASON)
+        self.assertEqual(sorted(p.name for p in history.iterdir()), ["02.json", "03.json"])
+        self.assertEqual(json.loads((history / "03.json").read_text())["variant"], "01")
