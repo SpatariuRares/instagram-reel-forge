@@ -319,7 +319,7 @@ def run(args: list[str], content: Path, out: Path) -> bool:
         }:
             _deliver(cf, content, out, force="--force" in rest, as_json="--json" in rest)
         case ["record", name, *rest] if not name.startswith("-"):
-            _record(name, rest, content)
+            _record(name, rest, content, out)
         case ["handoff", "--approved"] | ["handoff", "--approved", "--json"]:
             _handoff(None, as_json=args[2:] == ["--json"], content=content, out=out)
         case ["handoff", cf] | ["handoff", cf, "--json"] if not cf.startswith("-"):
@@ -548,7 +548,7 @@ def _deliver(cf: str, content: Path, out: Path, *, force: bool, as_json: bool) -
 RECORD_OPTIONS = ("url", "date", "account", "formats")
 
 
-def _record(name: str, argv: list[str], content: Path) -> None:
+def _record(name: str, argv: list[str], content: Path, out: Path) -> None:
     """`record`: the local record of a post published by hand; one line, or JSON with --json.
     Wrong options or data stop with `<name>: <reason>` before anything moves."""
     given: dict[str, str] = {}
@@ -578,6 +578,7 @@ def _record(name: str, argv: list[str], content: Path) -> None:
             account=given.get("account"),
             formats=None if formats is None else [f.strip() for f in formats.split(",")],
             content=content,
+            out=out,
         )
     except publication.PublicationError as error:
         sys.exit(f"{name}: {error}")

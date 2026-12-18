@@ -4,7 +4,16 @@ the published state. Everything is local: no network, no commit or push, no Inst
 publishing stays outside the Engine, docs/adr/0002). Every file of the post folder moves with it.
 
     {"url": "https://www.instagram.com/p/EXAMPLE/", "date": "2026-12-16",
-     "account": "my.page", "formats": ["carousel"]}
+     "account": "my.page", "formats": ["carousel"],
+     "reader_test": {"variant": "05", "revision": "…", "below_threshold": true,
+                     "reason": "the new cover", "by": "spati", "score": 8,
+                     "scores": {"dev": 8}, "thresholds": {"dev": 8}, "simulated": true}}
+
+`reader_test` is there only when a variant of the reader test was picked (choice.json in
+<renders>/<post>/variants/, reader_test.py): the variant, the revision of its text and the
+decision, so the analysis can set the simulated scores beside the real metrics. A choice.json of
+an earlier engine gives the variant and the revision alone. It is written with the first record
+and never compared: recording the same publication again leaves the file as it is.
 
 The data is checked before anything moves. Recording the same data again does nothing; other data
 for a post already recorded, or a permalink recorded for another post, stops with the reason and
@@ -16,7 +25,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from . import post_formats
+from . import post_formats, reader_test
 from .config import project
 from .facts import post_id_problem
 
@@ -99,6 +108,27 @@ def describe(data: dict) -> str:
     return f"{data.get('url')} on {data.get('date')} by {data.get('account')}"
 
 
+def reader_summary(name: str, out: Path) -> dict | None:
+    """The reader test of post `name` for its publication record, from the choice.json in `out`,
+    None without one."""
+    file = reader_test.variants_folder(name, out) / reader_test.CHOICE
+    if not file.is_file():
+        return None
+    choice = json.loads(file.read_text())
+    decision = choice.get("decision", {})
+    return {
+        "variant": choice.get("variant"),
+        "revision": choice.get("revision") or reader_test.revision(choice.get("read", {})),
+        "below_threshold": decision.get("below_threshold"),
+        "reason": decision.get("reason"),
+        "by": decision.get("by"),
+        "score": decision.get("score"),
+        "scores": decision.get("scores"),
+        "thresholds": decision.get("thresholds"),
+        "simulated": True,
+    }
+
+
 def record(
     name: str,
     url: str,
@@ -107,12 +137,15 @@ def record(
     account: str | None = None,
     formats: list[str] | None = None,
     content: Path | None = None,
+    out: Path | None = None,
 ) -> Recorded:
     """Records the post `name` (in `content`, the project's without) as published at `url` on
-    `day`, by `account` (page.account without) in `formats` (those of the post without), and moves
+    `day`, by `account` (page.account without) in `formats` (those of the post without), with its
+    reader test when a variant was picked (in `out`, the project's renders without), and moves
     its folder to the published state. Stops with PublicationError before moving anything."""
     config = project()
     content = config.content if content is None else content
+    out = config.renders if out is None else out
     if problem := post_id_problem(name):
         raise PublicationError(problem)
     found = [state for state in config.states if (content / state / name).is_dir()]
@@ -139,6 +172,8 @@ def record(
         "formats": list(chosen),
     }
     existing = read(folder)
+    if existing is not None:
+        existing = {key: value for key, value in existing.items() if key != "reader_test"}
     if existing is not None and existing != data:
         raise PublicationError(
             f"already recorded as {describe(existing)}, not as {describe(data)}: {FILE} is kept "
@@ -153,6 +188,8 @@ def record(
         return Recorded(folder, data, done=False)
     written = existing is None
     if written:
+        if summary := reader_summary(name, out):
+            data["reader_test"] = summary
         draft = folder / f".{FILE}.tmp"
         draft.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
         draft.replace(folder / FILE)

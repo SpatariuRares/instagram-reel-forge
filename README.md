@@ -692,7 +692,11 @@ It checks the permalink (made canonical: `https://www.instagram.com/p/<code>/` o
 the date (`YYYY-MM-DD`), the account (`--account`, or `page.account` of `reelforge.toml`) and the
 formats (`--formats=carousel,reel`, or those of the post), then writes `publication.json` beside
 `copy.json` and moves the whole post folder, logos and graphics files included, to
-`content/<published>/<post>/`. Running it again with the same data does nothing; other data for a
+`content/<published>/<post>/`. When a variant of the reader test was picked (`choice.json`), the
+first record adds `reader_test` to `publication.json`: the variant, the revision of its text, and
+from the decision `below_threshold`, `reason`, `by`, `score`, `scores` and `thresholds`, with
+`simulated: true`; `reelforge report` shows the score beside the metrics. Running it again with
+the same data does nothing; other data for a
 recorded post, or a permalink already recorded for another post, stops with the reason and keeps
 the original file. `handoff` shows the record as `publication` (and `published: <url> on <date> by
 <account>` in the text summary). `mark-published` stays the command that moves and also commits and
@@ -1157,7 +1161,10 @@ from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_
 `copy.json` is still reported, with the entry's `hook` (without its emoji), empty `model`,
 `outfit` and `slides`, and a one-line warning on stderr. A published post whose texts no longer pass today's rules (a phrase the brand pack now
 avoids, for example) is still reported: its creative choices come from its `copy.json` as it is,
-with a one-line warning on stderr naming the post and the reason.
+with a one-line warning on stderr naming the post and the reason. The last two columns,
+`reader_score` and `reader_below` (`yes`/`no` in the TSV), come from the `reader_test` of the
+post's `publication.json`: the simulated readers' score of the text published and whether the
+author picked it under the threshold; empty for a post without a reader test.
 
 ### Public Python imports
 
