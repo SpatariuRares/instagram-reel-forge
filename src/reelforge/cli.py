@@ -50,9 +50,10 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # path; --force renders everything again. Example:
                             #   reelforge deliver skydive && open out/skydive/delivery/preview.html
     approve <name>          # after the texts are approved: from the drafts to the approved, with
-                            # commit and push in the content repo (without a git repo it just
-                            # moves)
+                            # commit and push in the content repo (when content/ is not a git
+                            # repo of its own, it just moves and says nothing was committed)
     mark-published <name>   # the published post among the published, with commit and push
+                            # (the same without a repo of its own)
     record <name> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>] [--formats=a,b]
                             # [--json]: a post already published by hand, recorded locally:
                             # publication.json (permalink, date, account, formats; account from

@@ -263,10 +263,12 @@ of her details, add it to what the file lists as already used.
 ## 8. Approval: where the flow stops
 
 After the user's explicit yes, run `reelforge approve <id>`: it moves the post from the drafts to
-the approved and, when the content folder is a git repo, commits and pushes the move. On a post
-already approved or published it moves nothing: then commit only that post's changed files in
-the content repo and push them, as approve would. If approve stops or prints that the move is
-unsaved, show its line.
+the approved and, when the content folder is a git repo of its own, commits and pushes the move.
+When it is not (a plain folder, or a folder inside the project's repo), approve only moves the post
+and prints `not committed: …`: then commit that post's move in the project's repo as the project
+does, or tell the owner it is not committed. On a post already approved or published it moves
+nothing: then commit only that post's changed files in the content repo and push them, as approve
+would. If approve stops or prints that the move is unsaved, show its line.
 
 With a brief that is not `done` yet, set it to done once approve has run (the same script as in
 "The brief", with `done`); its frontier then frees the posts it blocked.

@@ -600,6 +600,9 @@ reelforge reference           # rewrite the reference examples in the configured
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
+                              # content/ not a git repo of its own (a plain folder, or a folder
+                              # inside the project's repo): they only move the post and print
+                              # "not committed: …"; commit it by hand
 reelforge deliver <post> [--force] [--json]  # checked delivery: slides, caption, preview, ZIP
 reelforge record <post> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>] [--formats=a,b] [--json]
                               # a post published by hand, recorded locally (no git, no network)

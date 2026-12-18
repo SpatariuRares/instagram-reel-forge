@@ -348,7 +348,9 @@ class StateCommandTest(unittest.TestCase):
 
     def test_approve_then_mark_published_move_the_post_and_say_so(self) -> None:
         self.assertEqual(
-            self.run_command("approve", "00000000001"), "00000000001: moved to approvati/\n"
+            self.run_command("approve", "00000000001"),
+            "00000000001: moved to approvati/, not committed: the content folder is not a git repo"
+            " of its own, commit it by hand\n",
         )
         self.assertEqual(
             self.run_command("approve", "00000000001"),
@@ -356,7 +358,8 @@ class StateCommandTest(unittest.TestCase):
         )
         self.assertEqual(
             self.run_command("mark-published", "00000000001"),
-            "00000000001: moved to pubblicati/\n",
+            "00000000001: moved to pubblicati/, not committed: the content folder is not a git"
+            " repo of its own, commit it by hand\n",
         )
         self.assertTrue((self.content / "pubblicati/00000000001").is_dir())
 
