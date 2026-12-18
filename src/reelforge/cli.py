@@ -67,11 +67,17 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # by the lowest score then the id, with what each reader understood
                             # and the opinions, and finalists.zip; none: the recurring problems,
                             # exit 1
-    variants pick <name> <id> [--prune]  # the finalist chosen into the post's copy.json among
-                            # the drafts (never an approved post); `check` and `render` then
-                            # stop if its visible text changes; --prune removes the other
-                            # variants, their readings and the zip. Example:
+    variants pick <name> <id> [--prune] [--below "<reason>"] [--by <name>]  # the finalist
+                            # chosen into the post's copy.json among the drafts (never an
+                            # approved post), with the decision in choice.json (who, when, the
+                            # scores, the finalists); --below picks a variant every reader read
+                            # that is not a finalist, with the author's reason; an earlier choice
+                            # goes to variants/choices/; `check` and `render` then stop if its
+                            # visible text changes; --prune removes the other variants, their
+                            # readings and the zip. Examples:
                             #   reelforge variants pick skydive 04
+                            #   reelforge variants pick astra 05 --below "the new cover"
+    variants unpick <name>  # the choice undone (kept in variants/choices/), copy.json as it is
     three check             # the Three.js models of the brand pack ([three] of brand.toml, the
                             # catalog): each model with its revision and its controls
     three preview <model> [control=value…]  # a still of one model (the catalog's defaults for
@@ -487,15 +493,37 @@ def _variants(args: list[str], content: Path, out: Path) -> None:
                     print(reader_test.rank_report(cf, out, state, ranked, finalists))
                 if not finalists:
                     sys.exit(1)
-            case ["pick", cf, variant] | ["pick", cf, variant, "--prune"]:
-                print(reader_test.pick(cf, variant, content, out, prune=args[3:] == ["--prune"]))
+            case ["pick", cf, variant, *flags]:
+                options = _pick_options(flags)
+                print(reader_test.pick(cf, variant, content, out, **options))
+            case ["unpick", cf]:
+                print(reader_test.unpick(cf, content, out))
             case _:
                 sys.exit(
                     "variants check|rank <name> [--json], variants record <name> <id> <profile> "
-                    "<answer.json|-> [--opinion], variants pick <name> <id> [--prune]"
+                    "<answer.json|-> [--opinion], variants pick <name> <id> [--prune] [--below "
+                    '"<reason>"] [--by <name>], variants unpick <name>'
                 )
     except reader_test.ReaderTestError as error:
         sys.exit(str(error))
+
+
+def _pick_options(flags: list[str]) -> dict:
+    """The options of `variants pick`: --prune, --below "<reason>", --by <name>."""
+    options: dict = {}
+    rest = list(flags)
+    while rest:
+        flag = rest.pop(0)
+        if flag == "--prune" and "prune" not in options:
+            options["prune"] = True
+        elif flag in ("--below", "--by") and rest and flag[2:] not in options:
+            options[flag[2:]] = rest.pop(0)
+        else:
+            sys.exit(
+                f"variants pick: «{flag}» is not an option, they are --prune, "
+                '--below "<reason>", --by <name>'
+            )
+    return options
 
 
 def _deliver(cf: str, content: Path, out: Path, *, force: bool, as_json: bool) -> None:

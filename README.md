@@ -888,6 +888,8 @@ reelforge variants record skydive 03 dev-junior reply.json   # one reader's answ
 reelforge variants record skydive 03 dev-junior more.json --opinion   # shown, never counted
 reelforge variants rank skydive         # the finalists and finalists.zip
 reelforge variants pick skydive 04      # «la 04»: into the post's copy.json
+reelforge variants pick astra 05 --below "the new cover" --by spati   # under the threshold
+reelforge variants unpick skydive       # the choice undone, the text kept
 ```
 
 Everything lives in `<renders>/<post>/variants/`: the agents write `01/copy.json`, `02/`, …;
@@ -919,8 +921,15 @@ stays. Simulated readers are neither feedback from real people nor a forecast of
 
 `pick` never chooses on its own, not even with one finalist. It copies the chosen variant into
 the post's `copy.json` among the drafts (an earlier `copy.json` goes to
-`variants/replaced/`), never over an approved or published post, and records the text read in
-`choice.json`. From then on `check`, `fill`, `render` and `deliver` stop when the visible text of
+`variants/replaced/`), never over an approved or published post, and records in `choice.json`
+the text read, its `revision` (the hash of that text) and the `decision`: `by` (`--by`), `at`,
+`below_threshold`, `reason`, the scores, the thresholds, the readings and the finalists of that
+moment. A variant every reader read that is not a finalist (an 8 when a finalist needs more than
+8) is picked only with `--below "<reason>"`, the author's explicit choice; a finalist never takes
+`--below`. A new pick moves the earlier `choice.json` to `variants/choices/01.json`, `02.json`,
+…, and `unpick` moves it there too, with `undone`, leaving `copy.json` as it is. A `choice.json`
+written by an earlier engine (no `version`) still guards the text; one whose `revision` is not
+the text it records stops `check` and `render`. From then on `check`, `fill`, `render` and `deliver` stop when the visible text of
 the post is no longer the one read, with the difference; a new image, layout or caption needs no
 new reading. `--prune` removes the other variants, their readings, the ranking and the zip of
 that post only. Picking a text is not approving the post (`reelforge approve`) nor publishing it.

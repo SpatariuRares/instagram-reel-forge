@@ -15,14 +15,21 @@ Everything lives in <renders>/<post>/variants/, never in the post until the pick
                         asks `readings = 2` or more (.r3, …)
     readings/01.<profile>.<key>.o1.json  an opinion: one more reader, shown, never counted
     ranking.json        the last ranking; finalists.zip the finalists alone
-    choice.json         the picked variant and the text it was read with
+    choice.json         the picked variant, the text it was read with and its revision (the hash
+                        of that text), and the decision: who, when, whether below the threshold
+                        and why, the scores, the thresholds and the finalists of that moment
+    choices/01.json     the earlier choices, oldest first: a new pick or an unpick moves the
+                        current one here, nothing is lost
 
 The commands: `variants check` (the effective settings, the variants that cannot be read and why,
 the readings still missing), `variants record` (one reading, checked, or with `--opinion` one
 that never counts), `variants rank` (the finalists by the readings combined as the profile's
-`aggregate` says, or the recurring doubts when there are none) and `variants pick` (the chosen
-variant into the post's copy.json). Once a variant is picked, `check` and `render` stop when the
-visible text of the post is not the one read.
+`aggregate` says, or the recurring doubts when there are none), `variants pick` (the chosen
+variant into the post's copy.json: a finalist, or with `--below "<reason>"` a variant every reader
+read that stays at or under the threshold) and `variants unpick` (the choice undone, the text
+kept). Once a variant is picked, `check` and `render` stop when the visible text of the post is
+not the one read. A choice.json without `version`, written before the decision existed, guards
+the same.
 
 The readers are simulated: their scores are neither feedback from real people nor a forecast of
 saves on Instagram, and every message that shows them says so.
@@ -36,6 +43,7 @@ import shutil
 import zipfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import config as config_module
@@ -45,6 +53,11 @@ from .reader_settings import Profile, Settings, SettingsError, brief_table, effe
 
 FOLDER = "variants"
 READINGS = "readings"
+CHOICE = "choice.json"
+CHOICES = "choices"
+# The format of choice.json written by pick: 2 has the revision and the decision; a file without
+# `version` is the first format (variant, read, hidden), still guarded.
+CHOICE_VERSION = 2
 VARIANT = re.compile(r"\d{2,}")
 # The fields of copy.json a reader sees on top of the slides, when a model has them.
 TOP_VISIBLE = ("tag_hook", "hook", "setup", "offer", "proof", "cta")
@@ -731,22 +744,46 @@ def rank_json(cf: str, out: Path, state: Status, ranked: list, finalists: list) 
     }
 
 
-def pick(cf: str, given: str, content: Path, out: Path, *, prune: bool = False) -> str:
-    """`variants pick`: the finalist the author chose (`given`, «04» or «la 04») into the post's
-    copy.json among the drafts, with the text it was read with in choice.json. Never over an
-    approved or published post; a copy.json already there is kept in variants/replaced/. With
-    `prune`, the other variants, their readings, the ranking and the zip go: nothing else."""
-    state, _, finalists = rank(cf, content, out)
+def revision(read: dict) -> str:
+    """The revision of a text read: the hash of what its reader saw."""
+    return hashlib.sha256(canonical(read).encode()).hexdigest()[:16]
+
+
+def pick(
+    cf: str,
+    given: str,
+    content: Path,
+    out: Path,
+    *,
+    prune: bool = False,
+    below: str | None = None,
+    by: str | None = None,
+) -> str:
+    """`variants pick`: the variant the author chose (`given`, «04» or «la 04») into the post's
+    copy.json among the drafts, with the text it was read with, its revision and the decision in
+    choice.json. A finalist is picked as it is; a variant every reader read that is not a
+    finalist only with `below`, the author's reason, kept in the decision. An earlier choice
+    moves to choices/. Never over an approved or published post; a copy.json already there is
+    kept in variants/replaced/. With `prune`, the other variants, their readings, the ranking and
+    the zip go: nothing else."""
+    state, ranked, finalists = rank(cf, content, out)
     chosen = _variant(state, given)
-    if chosen.id not in [entry.variant.id for entry in finalists]:
-        ids = ", ".join(entry.variant.id for entry in finalists) or "none"
-        raise ReaderTestError(f"variant {chosen.id} is not a finalist: the finalists are {ids}")
-    saved = post_folder(cf, content)
-    config = config_module.project()
-    if saved.parent.name in (config.approved, config.published) and saved.parent.parent == content:
+    entry = next((item for item in ranked if item.variant.id == chosen.id), None)
+    if entry is None:
+        raise ReaderTestError(f"variant {chosen.id} cannot be read: {check_report(state, cf)}")
+    finalist_ids = [item.variant.id for item in finalists]
+    is_finalist = chosen.id in finalist_ids
+    if below is not None and not below.strip():
+        raise ReaderTestError("--below needs the reason the author picks it under the threshold")
+    if is_finalist and below is not None:
+        raise ReaderTestError(f"variant {chosen.id} is a finalist: pick it without --below")
+    if not is_finalist and below is None:
+        ids = ", ".join(finalist_ids) or "none"
         raise ReaderTestError(
-            f"{cf} is already {saved.parent.name}: picking a text never overwrites it"
+            f"variant {chosen.id} is not a finalist: the finalists are {ids}. To choose it "
+            f'anyway, give the reason: reelforge variants pick {cf} {chosen.id} --below "<reason>"'
         )
+    saved = _not_approved(cf, content, "picking a text never overwrites it")
     folder = variants_folder(cf, out)
     target = saved / "copy.json"
     text = (chosen.folder / "copy.json").read_text()
@@ -756,8 +793,28 @@ def pick(cf: str, given: str, content: Path, out: Path, *, prune: bool = False) 
         count = len(list(replaced.glob("*.json"))) + 1
         shutil.copyfile(target, replaced / f"{count:02d}.json")
     target.write_text(text)
-    choice = {"variant": chosen.id, "read": chosen.reader, "hidden": list(state.settings.hidden)}
-    (folder / "choice.json").write_text(json.dumps(choice, ensure_ascii=False, indent=2) + "\n")
+    _to_history(folder)
+    choice = {
+        "version": CHOICE_VERSION,
+        "variant": chosen.id,
+        "read": chosen.reader,
+        "hidden": list(state.settings.hidden),
+        "revision": revision(chosen.reader),
+        "decision": {
+            "at": _now(),
+            "by": by,
+            "below_threshold": not is_finalist,
+            "reason": below.strip() if below is not None else None,
+            "score": entry.score,
+            "scores": entry.scores,
+            "thresholds": {profile.name: profile.threshold for profile in state.settings.profiles},
+            "readings": {name: len(found) for name, found in entry.readings.items()},
+            "aggregates": {profile.name: profile.aggregate for profile in state.settings.profiles},
+            "finalists": finalist_ids,
+            "simulated": SIMULATED,
+        },
+    }
+    (folder / CHOICE).write_text(json.dumps(choice, ensure_ascii=False, indent=2) + "\n")
     if prune:
         for variant in state.variants:
             if variant.id != chosen.id:
@@ -767,17 +824,67 @@ def pick(cf: str, given: str, content: Path, out: Path, *, prune: bool = False) 
                 reading.unlink()
         for archive in ("finalists.zip", "ranking.json"):
             (folder / archive).unlink(missing_ok=True)
-    return f"{cf}: variant {chosen.id} is the text of the post ({target})"
+    how = f", below the threshold: {below.strip()}" if below is not None else ""
+    return f"{cf}: variant {chosen.id} is the text of the post ({target}){how}"
+
+
+def unpick(cf: str, content: Path, out: Path) -> str:
+    """`variants unpick`: the choice undone, moved to choices/ with when; the post's copy.json
+    stays as it is, and `check` and `render` no longer compare it with a variant."""
+    folder = variants_folder(cf, out)
+    current = folder / CHOICE
+    if not current.is_file():
+        raise ReaderTestError(f"no variant of {cf} is picked: nothing to undo")
+    _not_approved(cf, content, "its choice stays")
+    choice = json.loads(current.read_text())
+    choice["undone"] = _now()
+    current.write_text(json.dumps(choice, ensure_ascii=False, indent=2) + "\n")
+    kept = _to_history(folder)
+    return (
+        f"{cf}: the choice of variant {choice.get('variant')} is undone ({kept}); copy.json "
+        "stays as it is"
+    )
+
+
+def _not_approved(cf: str, content: Path, why: str) -> Path:
+    """The folder of the post, or a stop when it is already approved or published."""
+    saved = post_folder(cf, content)
+    config = config_module.project()
+    if saved.parent.name in (config.approved, config.published) and saved.parent.parent == content:
+        raise ReaderTestError(f"{cf} is already {saved.parent.name}: {why}")
+    return saved
+
+
+def _to_history(folder: Path) -> Path | None:
+    """Moves the current choice.json, if any, to choices/NN.json, the next number."""
+    current = folder / CHOICE
+    if not current.is_file():
+        return None
+    history = folder / CHOICES
+    history.mkdir(exist_ok=True)
+    target = history / f"{len(list(history.glob('*.json'))) + 1:02d}.json"
+    current.replace(target)
+    return target
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def guard(cf: str, content: Path, out: Path) -> None:
     """Once a variant is picked, the visible text of the post must be the one the readers read:
     an image changed is fine, a hook or a slide changed stops with the difference, to be read
-    again as a new variant before the render. Without choice.json, nothing."""
-    choice_file = variants_folder(cf, out) / "choice.json"
+    again as a new variant before the render. A choice.json whose revision is not the text it
+    records stops too. Without choice.json, nothing; one without `version` guards the same."""
+    choice_file = variants_folder(cf, out) / CHOICE
     if not choice_file.is_file():
         return
     choice = json.loads(choice_file.read_text())
+    if "revision" in choice and choice["revision"] != revision(choice["read"]):
+        raise ReaderTestError(
+            f"{choice_file}: choice.json of {cf} does not hold, its revision is not the text it "
+            "records (edited by hand?): pick the variant again (reelforge variants pick)"
+        )
     copy = json.loads((post_folder(cf, content) / "copy.json").read_text())
     now = reader_view(copy, tuple(choice["hidden"]))
     if canonical(now) == canonical(choice["read"]):

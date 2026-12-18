@@ -31,7 +31,7 @@ ask-on-risk. Tests: `unset VIRTUAL_ENV && uv run python -m unittest discover -s 
 ## Tasks
 
 - [x] T1 S2 readings, aggregate, opinions — inline — RED 4 fail+1 error, GREEN 24 OK
-- [ ] T2 S1 S3 pick --below, decision, history, revision, unpick — inline
+- [x] T2 S1 S3 pick --below, decision, history, revision, unpick — inline — RED 5 fail, GREEN 31 OK
 - [ ] T3 S4 per-slide carousel cache — inline
 - [ ] T4 S5 reader test in publication.json and report — inline
 - [ ] T5 S6 Astra acceptance, help, README, skills, agent — inline
