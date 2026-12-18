@@ -50,6 +50,24 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # <name>.zip; prints the preview and the zip, --json every absolute
                             # path; --force renders everything again. Example:
                             #   reelforge deliver skydive && open out/skydive/delivery/preview.html
+    variants check <name> [--json]  # the reader test ([reader_test] of reelforge.toml, the
+                            # brief's [reader_test] over it): the effective settings, the text
+                            # variants in <renders>/<name>/variants/NN/copy.json checked (the
+                            # rules of check, exact duplicates), for each one the JSON its reader
+                            # sees and the request to a fresh reader per profile, the readings
+                            # still missing; e.g. variant 03: to read by dev-junior
+    variants record <name> <id> <profile> <answer.json|->  # one reader's answer, checked (the
+                            # story, a score per criterion on the scale, the doubt and its
+                            # slide) and kept with the text it read; a reading that does not
+                            # hold is not kept
+    variants rank <name> [--json]  # the finalists, strictly above the threshold of every
+                            # profile, by the lowest score then the id, with what each reader
+                            # understood, and finalists.zip; none: the recurring problems, exit 1
+    variants pick <name> <id> [--prune]  # the finalist chosen into the post's copy.json among
+                            # the drafts (never an approved post); `check` and `render` then
+                            # stop if its visible text changes; --prune removes the other
+                            # variants, their readings and the zip. Example:
+                            #   reelforge variants pick skydive 04
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (when content/ is not a git
                             # repo of its own, it just moves and says nothing was committed)
@@ -136,6 +154,7 @@ from . import (
     post_formats,
     provider,
     publication,
+    reader_test,
     report,
     states,
     visemes,
@@ -198,7 +217,7 @@ def options(argv: list[str]) -> tuple[list[str], Path, Path]:
     return rest, paths.CONTENT if content is None else content, paths.OUT if out is None else out
 
 
-def checked(cf: str, content: Path) -> str:
+def checked(cf: str, content: Path, out: Path | None = None) -> str:
     """`check`: the rules on copy.json and facts.json of the post, without composing the projects,
     followed by any project check commands in [checks]; stops with the reason if any fail.
     The formats of the post (`formats` of copy.json) are checked with them, and the assets of
@@ -206,6 +225,7 @@ def checked(cf: str, content: Path) -> str:
     post = composed(cf, content)
     if "carousel" in (post_formats.required(cf, content) or ()):
         assets_check.required(cf, post, content)
+    _chosen_text(cf, content, paths.OUT if out is None else out)
     config = project()
     if config.checks:
         report = checks.run(config.checks, cf, config.root)
@@ -250,7 +270,9 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             except FactsError as error:
                 sys.exit(str(error))
         case ["check", cf]:
-            print(checked(cf, content))
+            print(checked(cf, content, out))
+        case ["variants", *rest]:
+            _variants(rest, content, out)
         case ["presenter-track", cf]:
             print(visemes.presenter_track(cf, content))
         case ["fill", cf]:
@@ -364,9 +386,50 @@ def _state(command: Callable[[str, Path], states.Move], name: str, content: Path
     print(move.note(name))
 
 
+def _chosen_text(cf: str, content: Path, out: Path) -> None:
+    """Stops when the post's visible text is not the variant picked in the reader test."""
+    try:
+        reader_test.guard(cf, content, out)
+    except reader_test.ReaderTestError as error:
+        sys.exit(str(error))
+
+
+def _variants(args: list[str], content: Path, out: Path) -> None:
+    """`variants check|record|rank|pick`: the reader test of one post (reader_test.py)."""
+    try:
+        match args:
+            case ["check", cf] | ["check", cf, "--json"]:
+                state = reader_test.status(cf, content, out)
+                if args[2:] == ["--json"]:
+                    print(json.dumps(reader_test.check_json(state, cf, out), indent=2))
+                else:
+                    print(reader_test.check_report(state, cf))
+            case ["record", cf, variant, profile, answer]:
+                text = sys.stdin.read() if answer == "-" else Path(answer).read_text()
+                print(reader_test.record(cf, variant, profile, text, content, out))
+            case ["rank", cf] | ["rank", cf, "--json"]:
+                state, ranked, finalists = reader_test.rank(cf, content, out)
+                if args[2:] == ["--json"]:
+                    data = reader_test.rank_json(cf, out, state, ranked, finalists)
+                    print(json.dumps(data, ensure_ascii=False, indent=2))
+                else:
+                    print(reader_test.rank_report(cf, out, state, ranked, finalists))
+                if not finalists:
+                    sys.exit(1)
+            case ["pick", cf, variant] | ["pick", cf, variant, "--prune"]:
+                print(reader_test.pick(cf, variant, content, out, prune=args[3:] == ["--prune"]))
+            case _:
+                sys.exit(
+                    "variants check|rank <name> [--json], variants record <name> <id> <profile> "
+                    "<answer.json|->, variants pick <name> <id> [--prune]"
+                )
+    except reader_test.ReaderTestError as error:
+        sys.exit(str(error))
+
+
 def _deliver(cf: str, content: Path, out: Path, *, force: bool, as_json: bool) -> None:
     """`deliver`: the rules first (as `check`), then the delivery; stops with its problems."""
-    checked(cf, content)
+    checked(cf, content, out)
 
     def again(parts: tuple[str, ...]) -> None:
         media = tuple(part for part in parts if part != CAPTION)

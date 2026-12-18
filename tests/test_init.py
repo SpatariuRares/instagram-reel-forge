@@ -586,6 +586,7 @@ class InfoTest(Project):
                 "voice": f"{root}/brand/voice.md",
                 "presenter": False,
                 "layouts": {},
+                "min_compositions": None,
             },
         )
         self.assertEqual(
@@ -653,11 +654,13 @@ class InfoTest(Project):
                     "voice": f"{root}/brand/voice.md",
                     "presenter": False,
                     "layouts": {},
+                    "min_compositions": None,
                 },
                 "knowledge": {
                     "voice": {"path": f"{root}/brand/voice.md", "exists": True},
                     "niche": {"path": f"{root}/brand/knowledge/niche.md", "exists": True},
                 },
+                "reader_test": None,
             },
         )
 

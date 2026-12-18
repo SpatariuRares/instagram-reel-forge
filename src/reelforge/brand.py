@@ -66,6 +66,10 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     number = { needs = ["value"] }       # slide fields it needs; a slide picks one with `layout`
     split = {}                           # and the fill writes it as data-layout for the CSS
 
+    [variety]                            # optional: how varied a carousel must be
+    compositions = 3                     # at least 3 different slide compositions (block and
+                                         # layout) among the slides, checked before the render
+
     [preset]                             # optional: the Page Type Preset fields to override
     model = "card"                       # a field of page_types.OVERRIDABLE; a list replaces the
     critiques = ["copywriter", "director"]  # whole engine list
@@ -265,6 +269,9 @@ class Brand:
     layouts: Mapping[str, Mapping[str, tuple[str, ...]]] = field(
         default_factory=lambda: MappingProxyType({})
     )
+    # The fewest different compositions (block and layout) the slides of a carousel use
+    # ([variety] compositions), or None: no rule.
+    min_compositions: int | None = None
 
     @property
     def header(self) -> str:
@@ -398,7 +405,22 @@ def load(folder: Path, root: Path) -> Brand:
         knowledge=_knowledge(file, data.get("knowledge", {}), root),
         required_assets=_required_assets(file, data.get("assets"), root),
         layouts=_layouts(file, data.get("layouts")),
+        min_compositions=_variety(file, data.get("variety")),
     )
+
+
+def _variety(file: Path, data: object) -> int | None:
+    """The [variety] table of brand.toml `file`: `compositions`, a whole number from 2."""
+    if data is None:
+        return None
+    if not isinstance(data, dict) or set(data) != {"compositions"}:
+        raise BrandError(
+            f"{file}: variety is a table with only compositions, e.g. compositions = 3"
+        )
+    found = data["compositions"]
+    if isinstance(found, bool) or not isinstance(found, int) or found < 2:
+        raise BrandError(f"{file}: variety.compositions is a whole number from 2")
+    return found
 
 
 # The name of a layout variant: it becomes the data-layout attribute the brand pack's CSS selects.

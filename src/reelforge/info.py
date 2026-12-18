@@ -21,9 +21,15 @@ the project files of its `[knowledge]` table, all paths absolute.
       "image_providers": ["codex"],
       "provider_settings": {},
       "brand": {"name": "…", "file": "/abs/brand/brand.toml", "voice": "/abs/brand/voice.md",
-                "presenter": false, "layouts": {"point": {"number": ["value"], "split": []}}},
-      "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …}
+                "presenter": false, "layouts": {"point": {"number": ["value"], "split": []}},
+                "min_compositions": 3},
+      "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …},
+      "reader_test": null
     }
+
+`reader_test` is the [reader_test] table of reelforge.toml as written (reader_settings.py), or
+null: with it, prepare-post runs the reader test of the texts before the render; the effective
+settings of one post, its brief included, come from `reelforge variants check <post>`.
 
 `image_providers` lists the declared Image Providers in order of preference: `providers.images`
 is the first, the default; an image command can pick another of the list for one run.
@@ -111,10 +117,12 @@ def describe() -> dict:
                 block: {name: list(needs) for name, needs in variants.items()}
                 for block, variants in pack.layouts.items()
             },
+            "min_compositions": pack.min_compositions,
         },
         "knowledge": {
             key: {"path": str(path), "exists": path.exists()} for key, path in knowledge().items()
         },
+        "reader_test": config.reader_test,
     }
 
 

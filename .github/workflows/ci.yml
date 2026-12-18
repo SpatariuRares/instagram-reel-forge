@@ -1,7 +1,8 @@
 name: ci
 
 # The engine tests and ruff. Only on pull requests and by hand: the Actions minutes are counted
-# (private repo), and develop and main only get code already tested in a PR.
+# (private repo). Commits made straight on develop get ruff from .githooks/pre-commit and the tests
+# from the release (its preflight, then release.yml).
 on:
   pull_request:
   workflow_dispatch:
