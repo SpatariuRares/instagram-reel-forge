@@ -148,6 +148,10 @@ requires nor checks it.
 
 ## 2. Facts and texts: the `post-writer` agent
 
+**With a reader test** (`reader_test` of `reelforge info --json` is not null and the post makes a
+carousel): read [reader-test.md](reader-test.md) and follow it in place of this step; it ends with
+the owner's pick, then continue at step 3.
+
 Launch the `post-writer` agent with the post id, its type (for a new post), the length
 instructions from step 1 if applicable, and what the user asked to change. It writes `facts.json`
 (the source of the type and the web research, every fact with its URL) and `copy.json`, and returns

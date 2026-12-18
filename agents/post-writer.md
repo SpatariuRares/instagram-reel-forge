@@ -93,7 +93,9 @@ slide right after the cover. Two posts close in the calendar do not have the sam
 When the brand pack declares layout variants (`brand.layouts` of `reelforge info --json`, by
 block, each with the fields it needs), give each slide of those blocks the `layout` that fits its
 content (`"layout": "number"` on a slide with `value`, say) and vary them along the carousel; a
-block with no variants takes no `layout`. A
+block with no variants takes no `layout`; when the brand pack asks for variety
+(`brand.min_compositions`), the slides use at least that many different block and layout
+pairs. A
 model that composes the caption from the facts (with the closing and the hashtags of the brand
 pack) takes only the lines you add; write a whole `caption` only where the model asks for it.
 
@@ -104,6 +106,19 @@ After every Write or Edit of `copy.json` or `facts.json` the plugin hook runs `r
 must be in the facts, phrases to avoid). If it stops, fix `copy.json` as its list says: the check
 runs again by itself. You are done when `reelforge check <id>` (with `--example` for a test post),
 run by hand one last time, passes.
+
+## Variants mode (the reader test)
+
+When the skill asks for N variants instead of one text, do section 1 once, then write each
+variant in `<renders>/<id>/variants/01/copy.json`, `02/`, … (the `renders` folder of `reelforge
+info --json`; `<examples>/<id>/variants/` for a test post), never the post's own `copy.json`.
+Each variant is a different angle on the same brief: change the opening situation, the
+explanation, the proof or the conclusion; a new title alone is not a variant. Every variant
+keeps the brief's decisions and the rules of section 2, and its sources stay where they are
+always kept (`facts.json`, `source` of a figure, the caption), never in a visible text. The hook
+check does not run on variants: you are done when `reelforge variants check <id>` lists none of
+them as not read, unless a duplicate or a rule you cannot meet; then say which. Return the hook
+and the angle of each variant in one line each; never judge or rank them.
 
 ## Answer
 

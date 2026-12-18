@@ -114,6 +114,11 @@ folder of the briefs, such as `"plans/2026-12-01.md"`; `""` when it came from th
 resource brief has the same header without `type` and `formats`, and a body with what to make, its
 acceptance criteria and the log.
 
+With a reader test (`reader_test` of `reelforge info --json`), a post brief may end its header
+with a `[reader_test]` table for this post alone, such as `profiles = ["dev-junior"]` or
+`variants = 3`: the profiles that read it and the page values it changes (the README's "Reader
+test" section has the keys). Write it only when the owner asks for it.
+
 Never overwrite an existing `brief.md`: if one is there, show it and ask.
 
 ## 4. The frontier
