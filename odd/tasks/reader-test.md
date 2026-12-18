@@ -22,10 +22,10 @@ Branch: `feat/reader-test` (from `develop`). Delivery: ask-on-risk. Runner: `uns
 
 ## Tasks
 
-- [ ] T1 S1,S4,S6,S8,S9,S10,S11,S13 engine: `[reader_test]` settings + brief override, `reelforge variants check|record|rank|pick`, reader JSON, readings keyed by text+profile+grid, finalists zip, pick into drafts, chosen-text guard in `check` — inline
-- [ ] T2 S12 brand `min_compositions` checked before the render; document the overlap check on `reelforge fill` HTML — inline
-- [ ] T3 S2,S3,S5,S7 agents/skills: `agents/ideal-reader.md`, reader-test branch of `prepare-post`, post-writer variants mode, profile-creation skill — inline
-- [ ] T4 docs (README, config docstring, CLI help), full suite, example run, report
+- [x] T1 S1,S4,S6,S8,S9,S10,S11,S13 engine: `[reader_test]` settings + brief override, `reelforge variants check|record|rank|pick`, reader JSON, readings keyed by text+profile+grid, finalists zip, pick into drafts, chosen-text guard in `check` — inline — 7907dab
+- [x] T2 S12 brand `[variety] compositions` checked before the render; overlap check on `reelforge fill` HTML documented with a Playwright sketch — inline — 7907dab
+- [x] T3 S2,S3,S5,S7 agents/skills: `agents/ideal-reader.md`, reader-test branch of `prepare-post`, post-writer variants mode, profile-creation skill (`reader-profile`) — inline — 2faf3d3
+- [x] T4 docs (README, config docstring, CLI help), full suite, example run, report — 7907dab
 
 Route evidence: one parent session; units depend on each other (T3 uses T1's commands); no writer trigger.
 
@@ -34,3 +34,5 @@ Route evidence: one parent session; units depend on each other (T3 uses T1's com
 - L1 (2026-12-18, user, pasted brief "ReelForge · Varianti e prova con il follower ideale"): full text in the session transcript; specs S1-S13 quote it verbatim.
 - L2 (2026-12-18, user): "voglio che in reel forge ci sia la possibilita di creare il followe ideale in più versioni ad esempio una pagina potra essere per AI addicted e curiosi generici o per dev esperti + junior"
 - L3 (2026-12-18, user): "si va bene, procedi" — approves the design (variants under `<renders>/<id>/variants/`, commands check/record/rank/pick, ideal-reader agent, min compositions, overlap check documented) and the multi-profile rule.
+- L4 (2026-12-18, evidence): with two profiles on different grids (dev max 10, junior max 4) the raw lowest score always favours the smaller grid; the ranking follows the lowest share of each profile's maximum (one profile: the score itself). Told to the owner.
+- L5 (2026-12-18, evidence): full suite 938 tests OK (skipped=38), ruff clean; tests/test_reader_test.py (19) and VarietyTest (5) cover every row of S13 with simulated answers; demo run on a temp project (check, rank, pick «la 04», check stopping on a changed hook). Not done: no real agent run (needs a real page), no Playwright run of the overlap sketch, no independent verifier (Risk: none), no review (RDD off).
