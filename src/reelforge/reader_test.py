@@ -11,14 +11,18 @@ Everything lives in <renders>/<post>/variants/, never in the post until the pick
     readings/01.<profile>.<key>.json  one recorded reading; the key is the hash of the text read,
                         the profile and its grid, so a changed variant, profile or grid needs a
                         new reading and the old one stays with the old text
+    readings/01.<profile>.<key>.r2.json  the second reading of the same text, when the profile
+                        asks `readings = 2` or more (.r3, …)
+    readings/01.<profile>.<key>.o1.json  an opinion: one more reader, shown, never counted
     ranking.json        the last ranking; finalists.zip the finalists alone
     choice.json         the picked variant and the text it was read with
 
 The commands: `variants check` (the effective settings, the variants that cannot be read and why,
-the readings still missing), `variants record` (one reading, checked), `variants rank` (the
-finalists, or the recurring doubts when there are none) and `variants pick` (the chosen variant
-into the post's copy.json). Once a variant is picked, `check` and `render` stop when the visible
-text of the post is not the one read.
+the readings still missing), `variants record` (one reading, checked, or with `--opinion` one
+that never counts), `variants rank` (the finalists by the readings combined as the profile's
+`aggregate` says, or the recurring doubts when there are none) and `variants pick` (the chosen
+variant into the post's copy.json). Once a variant is picked, `check` and `render` stop when the
+visible text of the post is not the one read.
 
 The readers are simulated: their scores are neither feedback from real people nor a forecast of
 saves on Instagram, and every message that shows them says so.
@@ -116,8 +120,10 @@ class Variant:
 class Status:
     settings: Settings
     variants: list[Variant]
-    # The usable variants without a current reading, per profile.
+    # The usable variants without every reading of the current text, per profile.
     missing: list[tuple[str, str]]
+    # How many readings each of them still needs.
+    needed: dict[tuple[str, str], int] = field(default_factory=dict)
 
 
 def variants_folder(cf: str, out: Path) -> Path:
@@ -222,6 +228,7 @@ def status(cf: str, content: Path, out: Path) -> Status:
         else:
             seen[text] = variant.id
     missing = []
+    needed = {}
     for variant in variants:
         target = variant.folder / "reader.json"
         if not variant.usable:
@@ -233,9 +240,11 @@ def status(cf: str, content: Path, out: Path) -> Status:
         for profile in settings.profiles:
             request = prompt(variant.reader, profile, settings.language)
             (variant.folder / f"{profile.name}.md").write_text(request)
-            if _reading(folder, variant, profile, settings) is None:
+            have = len(_readings(folder, variant, profile, settings))
+            if have < profile.readings:
                 missing.append((variant.id, profile.name))
-    return Status(settings, variants, missing)
+                needed[(variant.id, profile.name)] = profile.readings - have
+    return Status(settings, variants, missing, needed)
 
 
 def _checked(variant: Variant, cf: str, saved: Path, settings: Settings) -> Variant:
@@ -267,14 +276,34 @@ def _checked(variant: Variant, cf: str, saved: Path, settings: Settings) -> Vari
     return variant
 
 
-def _reading_path(folder: Path, variant: str, profile: str, key: str) -> Path:
-    return folder / READINGS / f"{variant}.{profile}.{key}.json"
+def _reading_path(folder: Path, variant: str, profile: str, key: str, n: int = 1) -> Path:
+    """The file of the reading number `n` of a text: the first one without a number, as before
+    several readings existed, then .r2, .r3, …"""
+    suffix = "" if n == 1 else f".r{n}"
+    return folder / READINGS / f"{variant}.{profile}.{key}{suffix}.json"
 
 
-def _reading(folder: Path, variant: Variant, profile: Profile, settings: Settings) -> dict | None:
+def _opinion_path(folder: Path, variant: str, profile: str, key: str, n: int) -> Path:
+    return folder / READINGS / f"{variant}.{profile}.{key}.o{n}.json"
+
+
+def _readings(folder: Path, variant: Variant, profile: Profile, settings: Settings) -> list[dict]:
+    """The readings of the current text of `variant` by `profile`, in the order they were
+    recorded: the first, then .r2, .r3, … up to the first one missing."""
     key = reading_key(variant.reader, profile, settings.language)
-    path = _reading_path(folder, variant.id, profile.name, key)
-    return json.loads(path.read_text()) if path.is_file() else None
+    found = []
+    while (path := _reading_path(folder, variant.id, profile.name, key, len(found) + 1)).is_file():
+        found.append(json.loads(path.read_text()))
+    return found
+
+
+def _opinions(folder: Path, variant: Variant, profile: Profile, settings: Settings) -> list[dict]:
+    """The opinions on the current text of `variant` by `profile`: shown, never counted."""
+    key = reading_key(variant.reader, profile, settings.language)
+    found = []
+    while (path := _opinion_path(folder, variant.id, profile.name, key, len(found) + 1)).is_file():
+        found.append(json.loads(path.read_text()))
+    return found
 
 
 def check_report(state: Status, cf: str) -> str:
@@ -293,7 +322,11 @@ def check_report(state: Status, cf: str) -> str:
                 f"variant {variant.id}: not read, same visible text as {variant.duplicate_of}"
             )
         else:
-            todo = [profile for vid, profile in state.missing if vid == variant.id]
+            todo = [
+                _todo(state, variant.id, profile)
+                for profile in state.settings.profiles
+                if (variant.id, profile.name) in state.missing
+            ]
             lines.append(
                 f"variant {variant.id}: "
                 + (f"to read by {', '.join(todo)}" if todo else "read by every profile")
@@ -301,10 +334,19 @@ def check_report(state: Status, cf: str) -> str:
     if not any(variant.usable for variant in state.variants):
         lines.append("no variant a reader can read yet")
     elif state.missing:
-        lines.append(f"readings missing: {len(state.missing)}, one fresh reader each")
+        lines.append(f"readings missing: {sum(state.needed.values())}, one fresh reader each")
     else:
         lines.append("every reading is there: reelforge variants rank " + cf)
     return "\n".join(lines)
+
+
+def _todo(state: Status, variant: str, profile: Profile) -> str:
+    """A profile still to read a variant, with how many readings it lacks when it asks more
+    than one."""
+    if profile.readings == 1:
+        return profile.name
+    missing = state.needed[(variant, profile.name)]
+    return f"{profile.name} ({missing} of {profile.readings} readings missing)"
 
 
 def check_json(state: Status, cf: str, out: Path) -> dict:
@@ -323,6 +365,8 @@ def check_json(state: Status, cf: str, out: Path) -> dict:
                     "scale": profile.scale.as_dict(),
                     "threshold": profile.threshold,
                     "compare": profile.compare,
+                    "readings": profile.readings,
+                    "aggregate": profile.aggregate,
                 }
                 for profile in state.settings.profiles
             ],
@@ -342,6 +386,7 @@ def check_json(state: Status, cf: str, out: Path) -> dict:
                 "variant": vid,
                 "profile": profile,
                 "prompt": str(folder / vid / f"{profile}.md"),
+                "missing": state.needed[(vid, profile)],
             }
             for vid, profile in state.missing
         ],
@@ -349,11 +394,20 @@ def check_json(state: Status, cf: str, out: Path) -> dict:
 
 
 def record(
-    cf: str, variant_id: str, profile_name: str, answer: str, content: Path, out: Path
+    cf: str,
+    variant_id: str,
+    profile_name: str,
+    answer: str,
+    content: Path,
+    out: Path,
+    *,
+    opinion: bool = False,
 ) -> Path:
     """`variants record`: one reader's answer for a variant and a profile, checked (the story,
     one score per criterion of the grid on the scale, the main doubt and its slide), kept under
-    the key of the text read. Returns the path of the reading."""
+    the key of the text read as its next reading. Once the profile has every reading it asks, a
+    new answer is kept only as an `opinion`: shown by the ranking, never in the score, so a
+    better score never comes from reading again. Returns the path of the reading."""
     state = status(cf, content, out)
     variant = _variant(state, variant_id)
     profile = next((p for p in state.settings.profiles if p.name == profile_name), None)
@@ -364,12 +418,26 @@ def record(
         raise ReaderTestError(f"variant {variant.id} cannot be read: {check_report(state, cf)}")
     reading = _answer(answer, profile, len(variant.reader["slides"]) + 1)
     key = reading_key(variant.reader, profile, state.settings.language)
-    path = _reading_path(variants_folder(cf, out), variant.id, profile.name, key)
+    folder = variants_folder(cf, out)
+    if opinion:
+        n = len(_opinions(folder, variant, profile, state.settings)) + 1
+        path = _opinion_path(folder, variant.id, profile.name, key, n)
+    else:
+        n = len(_readings(folder, variant, profile, state.settings)) + 1
+        if n > profile.readings:
+            asked = f"{profile.readings} reading" + ("s" if profile.readings > 1 else "")
+            raise ReaderTestError(
+                f"variant {variant.id} already has the {asked} {profile.name} asks: a reading "
+                f"is never replaced. To keep this reader's view without counting it, record it "
+                f"with --opinion"
+            )
+        path = _reading_path(folder, variant.id, profile.name, key, n)
     path.parent.mkdir(parents=True, exist_ok=True)
     kept = {
         "variant": variant.id,
         "profile": profile.name,
         "key": key,
+        ("opinion" if opinion else "reading"): n,
         **reading,
         "score": profile.score(reading["scores"]),
         "criteria": list(profile.criteria),
@@ -439,11 +507,14 @@ def _variant(state: Status, given: str) -> Variant:
 @dataclass
 class Ranked:
     variant: Variant
-    readings: dict[str, dict]
-    # The score of each profile.
+    # The readings of each profile, in the order recorded.
+    readings: dict[str, list[dict]]
+    # The score of each profile: its readings combined as its `aggregate` says.
     scores: dict[str, float]
     # The share of its maximum each score is: profiles with other grids compare on it.
     shares: dict[str, float]
+    # The opinions of each profile: shown, never in the scores.
+    opinions: dict[str, list[dict]] = field(default_factory=dict)
 
     @property
     def score(self) -> float:
@@ -473,18 +544,24 @@ def rank(cf: str, content: Path, out: Path) -> tuple[Status, list[Ranked], list[
     ranked = []
     for variant in usable:
         readings = {
-            profile.name: _reading(folder, variant, profile, state.settings)
+            profile.name: _readings(folder, variant, profile, state.settings)[: profile.readings]
+            for profile in state.settings.profiles
+        }
+        opinions = {
+            profile.name: _opinions(folder, variant, profile, state.settings)
             for profile in state.settings.profiles
         }
         scores = {
-            profile.name: profile.score(readings[profile.name]["scores"])
+            profile.name: profile.combined(
+                [profile.score(reading["scores"]) for reading in readings[profile.name]]
+            )
             for profile in state.settings.profiles
         }
         shares = {
             profile.name: scores[profile.name] / profile.maximum()
             for profile in state.settings.profiles
         }
-        ranked.append(Ranked(variant, readings, scores, shares))
+        ranked.append(Ranked(variant, readings, scores, shares, opinions))
     finalists = [
         entry
         for entry in ranked
@@ -501,7 +578,13 @@ def _write_ranking(folder: Path, state: Status, ranked: list[Ranked], finalists:
         "profiles": [profile.describe() for profile in state.settings.profiles],
         "finalists": [entry.variant.id for entry in finalists],
         "variants": [
-            {"id": entry.variant.id, "scores": entry.scores, "score": entry.score}
+            {
+                "id": entry.variant.id,
+                "scores": entry.scores,
+                "score": entry.score,
+                "readings": {name: len(found) for name, found in entry.readings.items()},
+                "opinions": {name: len(found) for name, found in entry.opinions.items()},
+            }
             for entry in ranked
         ],
     }
@@ -514,9 +597,15 @@ def _write_ranking(folder: Path, state: Status, ranked: list[Ranked], finalists:
         for entry in finalists:
             vid = entry.variant.id
             _add(zipped, f"{vid}/copy.json", (entry.variant.folder / "copy.json").read_bytes())
-            for profile, reading in entry.readings.items():
-                text = json.dumps(reading, ensure_ascii=False, indent=2) + "\n"
-                _add(zipped, f"{vid}/reading-{profile}.json", text.encode())
+            for profile, found in entry.readings.items():
+                for n, reading in enumerate(found, start=1):
+                    text = json.dumps(reading, ensure_ascii=False, indent=2) + "\n"
+                    name = f"reading-{profile}" + (f"-{n}" if n > 1 else "")
+                    _add(zipped, f"{vid}/{name}.json", text.encode())
+            for profile, found in entry.opinions.items():
+                for n, reading in enumerate(found, start=1):
+                    text = json.dumps(reading, ensure_ascii=False, indent=2) + "\n"
+                    _add(zipped, f"{vid}/opinion-{profile}-{n}.json", text.encode())
 
 
 def _add(zipped: zipfile.ZipFile, name: str, data: bytes) -> None:
@@ -539,6 +628,7 @@ def rank_report(cf: str, out: Path, state: Status, ranked: list, finalists: list
             "Stop before the render; the threshold stays.",
         )
         lines += recurring(state, ranked)
+        lines += _opinion_lines(state, ranked)
         lines.append(SIMULATED)
         return "\n".join(lines)
     lines.insert(0, f"{cf}: {len(finalists)} finalists of {len(ranked)} read, best first")
@@ -547,9 +637,12 @@ def rank_report(cf: str, out: Path, state: Status, ranked: list, finalists: list
         hook = entry.variant.reader.get("hook", "")
         shown = number(entry.score) if len(entry.scores) == 1 else f"lowest {entry.score:.0%}"
         lines.append(f"\n{entry.variant.id}  {shown}  ({scores})  «{hook}»")
-        for name, reading in entry.readings.items():
-            lines.append(f"  {name} understood: {reading['story']}")
-            lines.append(f"  {name} doubt (slide {reading['doubt_slide']}): {reading['doubt']}")
+        for name, found in entry.readings.items():
+            for n, reading in enumerate(found, start=1):
+                who = name if len(found) == 1 else f"{name} reading {n} ({reading['score']})"
+                lines.append(f"  {who} understood: {reading['story']}")
+                lines.append(f"  {who} doubt (slide {reading['doubt_slide']}): {reading['doubt']}")
+        lines += _opinion_lines(state, [entry])
         lines.append(f"  {entry.variant.folder / 'copy.json'}")
     lines.append(f"\nfinalists: {folder / 'finalists.zip'}")
     lines.append(f"pick one, even the only one: reelforge variants pick {cf} <id>")
@@ -557,16 +650,29 @@ def rank_report(cf: str, out: Path, state: Status, ranked: list, finalists: list
     return "\n".join(lines)
 
 
+def _opinion_lines(state: Status, ranked: list[Ranked]) -> list[str]:
+    """The opinions on the variants in `ranked`: their score and what they understood, never
+    counted."""
+    lines = []
+    for entry in ranked:
+        for name, found in entry.opinions.items():
+            for opinion in found:
+                lines.append(
+                    f"  {entry.variant.id} {name} opinion, not counted: {opinion['score']}: "
+                    f"{opinion['story']} (doubt, slide {opinion['doubt_slide']}: "
+                    f"{opinion['doubt']})"
+                )
+    return lines
+
+
 def recurring(state: Status, ranked: list[Ranked]) -> list[str]:
     """The recurring problems of the variants read: per profile the mean of each criterion,
     lowest first, and the slides the doubts fall on most."""
     lines = ["recurring problems:"]
     for profile in state.settings.profiles:
+        every = [reading for entry in ranked for reading in entry.readings[profile.name]]
         means = {
-            criterion: number(
-                sum(entry.readings[profile.name]["scores"][criterion] for entry in ranked)
-                / len(ranked)
-            )
+            criterion: number(sum(reading["scores"][criterion] for reading in every) / len(every))
             for criterion in profile.criteria
         }
         weakest = sorted(means.items(), key=lambda item: (item[1], item[0]))
@@ -574,11 +680,11 @@ def recurring(state: Status, ranked: list[Ranked]) -> list[str]:
             f"  {profile.name}, mean per criterion: "
             + ", ".join(f"{criterion} {mean}" for criterion, mean in weakest)
         )
-        slides = Counter(entry.readings[profile.name]["doubt_slide"] for entry in ranked)
+        slides = Counter(reading["doubt_slide"] for reading in every)
         doubts = defaultdict(list)
         for entry in ranked:
-            reading = entry.readings[profile.name]
-            doubts[reading["doubt_slide"]].append(f"{entry.variant.id}: {reading['doubt']}")
+            for reading in entry.readings[profile.name]:
+                doubts[reading["doubt_slide"]].append(f"{entry.variant.id}: {reading['doubt']}")
         for slide, count in sorted(slides.items(), key=lambda item: (-item[1], item[0])):
             lines.append(f"  {profile.name}, slide {slide}, {count} doubts:")
             lines += [f"    {doubt}" for doubt in doubts[slide]]
@@ -588,20 +694,30 @@ def recurring(state: Status, ranked: list[Ranked]) -> list[str]:
 def rank_json(cf: str, out: Path, state: Status, ranked: list, finalists: list) -> dict:
     folder = variants_folder(cf, out)
 
+    def reading_json(reading: dict) -> dict:
+        return {
+            "story": reading["story"],
+            "doubt": reading["doubt"],
+            "doubt_slide": reading["doubt_slide"],
+            "scores": reading["scores"],
+            "score": reading["score"],
+        }
+
     def entry_json(entry: Ranked) -> dict:
         return {
             "id": entry.variant.id,
             "hook": entry.variant.reader.get("hook", ""),
             "score": entry.score,
             "scores": entry.scores,
-            "readings": {
-                name: {
-                    "story": reading["story"],
-                    "doubt": reading["doubt"],
-                    "doubt_slide": reading["doubt_slide"],
-                    "scores": reading["scores"],
-                }
-                for name, reading in entry.readings.items()
+            # The first reading of each profile, as before several readings existed.
+            "readings": {name: reading_json(found[0]) for name, found in entry.readings.items()},
+            "every_reading": {
+                name: [reading_json(reading) for reading in found]
+                for name, found in entry.readings.items()
+            },
+            "opinions": {
+                name: [reading_json(opinion) for opinion in found]
+                for name, found in entry.opinions.items()
             },
             "copy": str(entry.variant.folder / "copy.json"),
         }

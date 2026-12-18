@@ -861,6 +861,8 @@ criteria = ["clear", "useful", "new", "concrete", "worth saving"]
 scale = { min = 0, max = 2, step = 0.5 }
 threshold = 8                 # a finalist scores strictly more
 compare = "sum"               # optional: "sum" (default) or "mean"
+readings = 1                  # optional: fresh readers per variant and profile (1)
+aggregate = "mean"            # optional: their scores into one: first, mean, median, min
 language = "it"               # optional: the reading language, else page.language
 hidden = ["note"]             # optional: slide fields no reader sees
 
@@ -869,19 +871,21 @@ file = "readers/dev-senior.md"
 
 [reader_test.profiles.dev-junior]
 file = "readers/dev-junior.md"
-criteria = ["clear", "doable"]      # optional: its own grid, scale, threshold, compare
+criteria = ["clear", "doable"]      # optional: its own grid, scale, threshold, compare,
+                                    # readings, aggregate
 threshold = 3
 ```
 
 A Post brief changes them for one post with a `[reader_test]` table at the end of its header:
 `profiles = ["dev-junior"]` picks the readers (without it, every profile), and `variants`,
-`criteria`, `scale`, `threshold`, `compare` and `language` win over the profile's and the
+`criteria`, `scale`, `threshold`, `compare`, `readings`, `aggregate` and `language` win over the profile's and the
 page's. The `reader-profile` skill writes a profile from the owner's answers; the `prepare-post`
 skill runs the test (its `reader-test.md`). The commands:
 
 ```sh
 reelforge variants check skydive        # the effective settings, then each variant
 reelforge variants record skydive 03 dev-junior reply.json   # one reader's answer
+reelforge variants record skydive 03 dev-junior more.json --opinion   # shown, never counted
 reelforge variants rank skydive         # the finalists and finalists.zip
 reelforge variants pick skydive 04      # «la 04»: into the post's copy.json
 ```
@@ -899,7 +903,12 @@ on the scale; otherwise the reading stays missing and only those readers run aga
 
 Each reading is kept under the hash of the text read, the profile and its grid: a variant changed
 after the reading, or a changed profile or grid, needs a new one, and the old one stays with the
-old text. `rank` sums (or averages) each grid, keeps the variants strictly above the threshold of
+old text. A profile with `readings = 2` or more asks that many fresh readers of the same text
+(`01.<profile>.<key>.r2.json`, …); `check` says how many are missing, and `rank` combines their
+scores as `aggregate` says (`first`, `mean`, `median` or `min`). Once a profile has every reading
+it asks, `record` stops instead of replacing one: a better score never comes from reading again.
+`--opinion` keeps one more reader's view (`….o1.json`), shown by `rank` and in its JSON
+(`opinions`), never in the score. `rank` sums (or averages) each grid, keeps the variants strictly above the threshold of
 **every** profile and orders them by their score (with several profiles, the lowest share of
 each profile's maximum), then by id; it prints for each finalist the hook, the scores, what each
 reader understood, the main doubt and its `copy.json`, and writes `finalists.zip` with the

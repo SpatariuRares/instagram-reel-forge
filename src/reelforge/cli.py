@@ -56,13 +56,17 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # rules of check, exact duplicates), for each one the JSON its reader
                             # sees and the request to a fresh reader per profile, the readings
                             # still missing; e.g. variant 03: to read by dev-junior
-    variants record <name> <id> <profile> <answer.json|->  # one reader's answer, checked (the
-                            # story, a score per criterion on the scale, the doubt and its
-                            # slide) and kept with the text it read; a reading that does not
-                            # hold is not kept
+    variants record <name> <id> <profile> <answer.json|-> [--opinion]  # one reader's answer,
+                            # checked (the story, a score per criterion on the scale, the doubt
+                            # and its slide) and kept with the text it read as its next reading
+                            # (`readings` of the profile, 1 by default); a reading that does not
+                            # hold is not kept, one more than asked stops: --opinion keeps it,
+                            # shown by rank, never counted
     variants rank <name> [--json]  # the finalists, strictly above the threshold of every
-                            # profile, by the lowest score then the id, with what each reader
-                            # understood, and finalists.zip; none: the recurring problems, exit 1
+                            # profile (the readings of a profile combined by its `aggregate`),
+                            # by the lowest score then the id, with what each reader understood
+                            # and the opinions, and finalists.zip; none: the recurring problems,
+                            # exit 1
     variants pick <name> <id> [--prune]  # the finalist chosen into the post's copy.json among
                             # the drafts (never an approved post); `check` and `render` then
                             # stop if its visible text changes; --prune removes the other
@@ -463,9 +467,17 @@ def _variants(args: list[str], content: Path, out: Path) -> None:
                     print(json.dumps(reader_test.check_json(state, cf, out), indent=2))
                 else:
                     print(reader_test.check_report(state, cf))
-            case ["record", cf, variant, profile, answer]:
+            case ["record", cf, variant, profile, answer] | [
+                "record",
+                cf,
+                variant,
+                profile,
+                answer,
+                "--opinion",
+            ]:
                 text = sys.stdin.read() if answer == "-" else Path(answer).read_text()
-                print(reader_test.record(cf, variant, profile, text, content, out))
+                opinion = args[5:] == ["--opinion"]
+                print(reader_test.record(cf, variant, profile, text, content, out, opinion=opinion))
             case ["rank", cf] | ["rank", cf, "--json"]:
                 state, ranked, finalists = reader_test.rank(cf, content, out)
                 if args[2:] == ["--json"]:
@@ -480,7 +492,7 @@ def _variants(args: list[str], content: Path, out: Path) -> None:
             case _:
                 sys.exit(
                     "variants check|rank <name> [--json], variants record <name> <id> <profile> "
-                    "<answer.json|->, variants pick <name> <id> [--prune]"
+                    "<answer.json|-> [--opinion], variants pick <name> <id> [--prune]"
                 )
     except reader_test.ReaderTestError as error:
         sys.exit(str(error))
