@@ -770,6 +770,81 @@ reelforge fill skydive && python3 layout_check.py out/skydive/carousel && reelfo
 It catches a long cover hook running into the presenter, a bubble over the text or an image
 over a figure before any export; nested elements (a text inside its card) do not count.
 
+### Three.js models of the brand pack
+
+A brand pack can keep its 3D objects as Three.js models, written once and placed by id in any
+post: a slide of kind `scene3d` lists the instances it shows, and the engine draws them live in
+the HyperFrames page, so no PNG has to be exported for each pose or expression. The code of the
+models stays in the brand pack; the post holds only data.
+
+```toml
+# brand.toml
+[three]
+folder = "brand/three"                    # the models and the modules they share, copied whole
+                                          # (but node_modules) into the render
+catalog = "catalog.json"                  # optional, relative to folder
+library = "brand/three/node_modules/three/build/three.module.min.js"
+stage = "studio/lights"                   # optional: a module of imports with illuminate(scene)
+
+[three.imports]                           # the bare names the modules import, files of folder
+"studio/lights" = "lights.mjs"
+```
+
+The catalog is a JSON list, one entry per model; keys the engine does not read stay for the
+brand's own tools:
+
+```json
+[{"id": "robot", "revision": 3, "source": "robot.mjs",
+  "defaults": {"expression": "neutro", "gaze": 0, "face": {"pupil": 50}},
+  "limits": {"gaze": [-30, 30], "face.pupil": [0, 100]},
+  "values": {"expression": ["neutro", "felice", "sorpreso"]}}]
+```
+
+A model module exports `createModel(controls)` and returns `{root, update(controls)}`: `root` a
+`THREE.Object3D`, `update` a partial set of controls. A model has no clock of its own: what it
+shows depends only on its controls, so the engine can draw any frame on its own, in any order.
+`reelforge three check` lists the models with their revision and controls; `reelforge three
+preview robot expression=felice gaze=15` writes a transparent still of one model as
+`<renders>/three/robot.png`, after checking the controls against the catalog. The
+`three-model` skill walks through creating a model or registering one the brand already has.
+
+**Carousel (and standalone image): a still.** The slide shows the frame at `at` seconds (0
+when absent). As the first slide it is the cover, with the post tag and the swipe hint:
+
+```json
+{"kind": "scene3d", "title": "Il robot", "at": 0.5,
+ "instances": [
+   {"id": "hero", "model": "robot", "position": [-200, 0, 0], "scale": 0.7,
+    "controls": {"expression": "felice"}},
+   {"id": "seal", "model": "stamp", "position": [260, 120, 0], "rotation": [20, 0, 0]}]}
+```
+
+**Reel: an animation.** The same slide plays its keyframes; the scene lasts `seconds` (1 to 20)
+or the last keyframe plus one second, at least 4. Numbers move in a straight line between two
+keyframes, other values switch at theirs, and the frame at a time is the still of a slide with
+that `at`:
+
+```json
+{"kind": "scene3d", "title": "Lo sguardo",
+ "instances": [
+   {"id": "hero", "model": "robot", "position": [-230, 0, 0],
+    "controls": {"expression": "neutro", "face": {"pupil": 80}},
+    "keyframes": [{"time": 0, "controls": {"gaze": -15}},
+                  {"time": 1, "controls": {"gaze": 15}}]},
+   {"id": "sidekick", "model": "robot", "position": [230, 0, 0], "scale": 0.8,
+    "controls": {"expression": "sorpreso"}}]}
+```
+
+Each instance is a model of its own: the same model can appear more than once and one instance
+never changes another. `position` is in pixels from the centre of the scene (y up), `rotation`
+in degrees around x, y and z. `check`, `fill`, `render` and `deliver` stop before the render on
+an unknown model or control, a value outside its limits or values, or keyframes out of order,
+naming the slide, the instance and the field (`slide 3 (Lo sguardo): instance «hero»,
+keyframes[1].controls.gaze: 45 is outside -30..30`). The canvas is transparent: the slide's
+background is seen around the models. A change of the library or of any file of the folder (a
+model, a shared module, a material, a texture) renders a delivered post again. A post without a
+3D scene gets no import map, runtime or models: its pages are written exactly as before.
+
 ### Reader test
 
 A page can choose the text of a carousel after seeing what its ideal reader understood, before
@@ -1233,7 +1308,9 @@ in `[knowledge]`), `prepare-post` (one post from facts to an approved render,
 with the `post-writer` agent and the critiques `copywriter`, `substance`, `find-meme`, `director`
 and `reel-critic`, and, with `[reader_test]`, the reader test of the texts with one fresh
 `ideal-reader` agent per variant and profile), `reader-profile` (an ideal follower of the page for
-the reader test, asked to the owner and declared in `[reader_test]`), `images`, `voice`, `viral` (the swipe file), `analyze` (the lessons),
+the reader test, asked to the owner and declared in `[reader_test]`), `three-model` (a
+Three.js model of the brand pack, new or already made, registered in its catalog and checked
+with `reelforge three preview`), `images`, `voice`, `viral` (the swipe file), `analyze` (the lessons),
 `plan-posts` (a batch of posts at once: candidates to pick from, then one Batch plan in
 `<renders>/plans/` with the posts chosen, the shared resources and the candidates discarded) and
 `to-briefs` (one Post brief per post of a Batch plan, or of a batch agreed in the conversation, and
