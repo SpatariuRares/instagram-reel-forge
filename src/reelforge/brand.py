@@ -70,6 +70,10 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     compositions = 3                     # at least 3 different slide compositions (block and
                                          # layout) among the slides, checked before the render
 
+    [three]                              # optional: the Three.js models the scene3d slides
+    folder = "brand/three"               # place by id; the table and the catalog are described
+    library = "brand/three/three.module.min.js"  # in reelforge/three/__init__.py
+
     [preset]                             # optional: the Page Type Preset fields to override
     model = "card"                       # a field of page_types.OVERRIDABLE; a list replaces the
     critiques = ["copywriter", "director"]  # whole engine list
@@ -108,7 +112,7 @@ from functools import cache
 from pathlib import Path
 from types import MappingProxyType
 
-from . import config
+from . import config, three
 from .config import ConfigError
 from .facts import CORE, FIELD_TYPES
 
@@ -272,6 +276,8 @@ class Brand:
     # The fewest different compositions (block and layout) the slides of a carousel use
     # ([variety] compositions), or None: no rule.
     min_compositions: int | None = None
+    # The Three.js models ([three]), or None: the scene3d block cannot be used.
+    three: three.Three | None = None
 
     @property
     def header(self) -> str:
@@ -406,6 +412,7 @@ def load(folder: Path, root: Path) -> Brand:
         required_assets=_required_assets(file, data.get("assets"), root),
         layouts=_layouts(file, data.get("layouts")),
         min_compositions=_variety(file, data.get("variety")),
+        three=_three(file, data.get("three"), root),
     )
 
 
@@ -425,6 +432,14 @@ def _variety(file: Path, data: object) -> int | None:
 
 # The name of a layout variant: it becomes the data-layout attribute the brand pack's CSS selects.
 LAYOUT_NAME = re.compile(r"[a-z][a-z0-9-]*")
+
+
+def _three(file: Path, data: object, root: Path) -> three.Three | None:
+    """The [three] table of brand.toml `file` (reelforge.three), as a BrandError if it fails."""
+    try:
+        return three.load(file, data, root)
+    except three.ThreeError as error:
+        raise BrandError(str(error)) from error
 
 
 def _layouts(file: Path, data: object) -> Mapping[str, Mapping[str, tuple[str, ...]]]:

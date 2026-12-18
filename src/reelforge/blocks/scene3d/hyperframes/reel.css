@@ -1,0 +1,24 @@
+/* The scene as wide as the safe zone (65 px from the sides) under the tag and the title, down to
+   where the bottom interface of Instagram starts. */
+.stage-band {
+  left: 65px;
+  right: 65px;
+  gap: 36px;
+  /* The scene fills the band, so the tag sits at its top: turning 3 degrees as it comes in, its
+     right corner rises about 14px, kept inside the clipping band by this room. */
+  padding-top: 24px;
+}
+.tag:empty,
+.title:empty {
+  display: none;
+}
+.title {
+  font-size: 120px;
+  line-height: 1.05;
+}
+/* Only the space left: the size the runtime gives the canvas must not make it taller. */
+.stage3d {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+}

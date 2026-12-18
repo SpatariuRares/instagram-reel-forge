@@ -68,6 +68,12 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # stop if its visible text changes; --prune removes the other
                             # variants, their readings and the zip. Example:
                             #   reelforge variants pick skydive 04
+    three check             # the Three.js models of the brand pack ([three] of brand.toml, the
+                            # catalog): each model with its revision and its controls
+    three preview <model> [control=value…]  # a still of one model (the catalog's defaults for
+                            # the controls not given, `face.pupil=80` for a nested one),
+                            # checked against the catalog, as <renders>/three/<model>.png.
+                            # Example: reelforge three preview robot expression=felice gaze=15
     approve <name>          # after the texts are approved: from the drafts to the approved, with
                             # commit and push in the content repo (when content/ is not a git
                             # repo of its own, it just moves and says nothing was committed)
@@ -128,6 +134,7 @@ and --esempio.
 import contextlib
 import json
 import re
+import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -141,6 +148,7 @@ from . import (
     eyelids,
     handoff,
     hook,
+    hyperframes,
     images,
     import_mascot,
     info,
@@ -157,6 +165,7 @@ from . import (
     reader_test,
     report,
     states,
+    three,
     visemes,
 )
 from .config import ConfigError, project
@@ -273,6 +282,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             print(checked(cf, content, out))
         case ["variants", *rest]:
             _variants(rest, content, out)
+        case ["three", *rest]:
+            _three(rest, out)
         case ["presenter-track", cf]:
             print(visemes.presenter_track(cf, content))
         case ["fill", cf]:
@@ -392,6 +403,54 @@ def _chosen_text(cf: str, content: Path, out: Path) -> None:
         reader_test.guard(cf, content, out)
     except reader_test.ReaderTestError as error:
         sys.exit(str(error))
+
+
+def _three(args: list[str], out: Path) -> None:
+    """`three check|preview`: the Three.js models of the brand pack (reelforge/three)."""
+    models = brand.current().three
+    if models is None:
+        sys.exit("brand.toml has no [three] table: the brand pack has no Three.js models")
+    match args:
+        case ["check"]:
+            print(f"{models.catalog}: {len(models.models)} models")
+            for model in models.models.values():
+                controls = ", ".join(model.controls()) or "no controls"
+                print(f"  {model.id} (revision {model.revision}, {model.source}): {controls}")
+        case ["preview", name, *pairs]:
+            model = models.models.get(name)
+            if model is None:
+                sys.exit(f"unknown model «{name}», the catalog has {', '.join(models.models)}")
+            controls = three_controls(pairs)
+            problems = three.control_problems(model, controls, "controls")
+            if problems:
+                sys.exit("\n".join(problems))
+            folder = out / "three"
+            png = hyperframes.three_preview(folder / name, name, controls)
+            target = folder / f"{name}.png"
+            shutil.copyfile(png, target)
+            print(target)
+        case _:
+            sys.exit("three check, three preview <model> [control=value…]")
+
+
+def three_controls(pairs: list[str]) -> dict:
+    """The controls of `three preview`, `name=value` each: a JSON value (a number, true, false)
+    or else a string; `face.pupil=80` nests."""
+    found: dict = {}
+    for pair in pairs:
+        name, equals, raw = pair.partition("=")
+        if not equals or not name:
+            sys.exit(f"«{pair}»: a control is name=value, e.g. gaze=15")
+        try:
+            value = json.loads(raw)
+        except json.JSONDecodeError:
+            value = raw
+        head, dot, tail = name.partition(".")
+        if dot:
+            found.setdefault(head, {})[tail] = value
+        else:
+            found[name] = value
+    return found
 
 
 def _variants(args: list[str], content: Path, out: Path) -> None:

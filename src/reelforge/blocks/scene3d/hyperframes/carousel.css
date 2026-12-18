@@ -1,0 +1,33 @@
+/* The scene takes the space left under the title, as wide as the image block's picture (34 px
+   from the edge, what the profile grid still shows). The canvas is transparent: the slide's
+   background is seen around the models. */
+&.slide {
+  justify-content: flex-start;
+  gap: 36px;
+}
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.lead .tag {
+  padding: 10px 22px;
+  font-size: 28px;
+}
+.tag:empty,
+.title:empty {
+  display: none;
+}
+.title {
+  line-height: 1.05;
+}
+/* Only the space left: the size the runtime gives the canvas must not make it taller. */
+.stage3d {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 1012px;
+  margin: 0 -62px;
+}
+.foot {
+  margin-top: 0;
+}

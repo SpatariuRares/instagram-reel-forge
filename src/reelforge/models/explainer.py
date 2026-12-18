@@ -41,6 +41,6 @@ MODEL = Model(
     carousel=explained,
     reel=explained,
     compose=compose,
-    kinds=(POINT, "image"),
+    kinds=(POINT, "image", "scene3d"),
     music_after_cuts=True,
 )

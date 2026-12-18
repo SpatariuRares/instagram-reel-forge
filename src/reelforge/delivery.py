@@ -95,9 +95,12 @@ def source_fingerprint(folder: Path, formats: tuple[str, ...]) -> str:
         pack.blocks,
         pack.models,
         *(asset.file for asset in pack.required_assets),
+        # The Three.js models: the library and their folder, wherever the brand pack keeps them.
+        *(pack.three.files() if pack.three else ()),
         config.project().root / config.FILE,
         paths.FORMATS,
         paths.PACKAGE / "blocks",
+        paths.PACKAGE / "three",
         paths.ASSETS,
     ]
     return _digest(_files(places), f"{engine_version()}|{','.join(formats)}")
