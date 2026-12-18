@@ -62,6 +62,10 @@ and page stay aligned. If the file or a field is missing the engine stops with `
     blocks = ["cover"]                   # per file, `blocks` the block kinds of the carousel
                                          # slides that show it (every slide without)
 
+    [layouts.point]                      # optional: the layout variants of a block, each with the
+    number = { needs = ["value"] }       # slide fields it needs; a slide picks one with `layout`
+    split = {}                           # and the fill writes it as data-layout for the CSS
+
     [preset]                             # optional: the Page Type Preset fields to override
     model = "card"                       # a field of page_types.OVERRIDABLE; a list replaces the
     critiques = ["copywriter", "director"]  # whole engine list
@@ -256,6 +260,11 @@ class Brand:
     # The assets its template needs ([[assets.required]]), checked slide by slide before a render
     # (assets_check.py).
     required_assets: tuple[RequiredAsset, ...] = ()
+    # The layout variants of each block ([layouts.<block>]), by block and name, each with the
+    # contents (slide fields) it needs: a slide picks one with `layout` (blocks.layout_problems).
+    layouts: Mapping[str, Mapping[str, tuple[str, ...]]] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
 
     @property
     def header(self) -> str:
@@ -388,7 +397,45 @@ def load(folder: Path, root: Path) -> Brand:
         facts=_facts(file, table("facts") or {}),
         knowledge=_knowledge(file, data.get("knowledge", {}), root),
         required_assets=_required_assets(file, data.get("assets"), root),
+        layouts=_layouts(file, data.get("layouts")),
     )
+
+
+# The name of a layout variant: it becomes the data-layout attribute the brand pack's CSS selects.
+LAYOUT_NAME = re.compile(r"[a-z][a-z0-9-]*")
+
+
+def _layouts(file: Path, data: object) -> Mapping[str, Mapping[str, tuple[str, ...]]]:
+    """The [layouts.<block>] tables of brand.toml `file`: per block, its variants by name, each an
+    inline table with the optional `needs`, the slide fields it needs."""
+    if data is None:
+        return MappingProxyType({})
+    shape = "a table per block ([layouts.<block>]) with one table per variant"
+    if not isinstance(data, dict):
+        raise BrandError(f"{file}: layouts is {shape}")
+    found: dict[str, Mapping[str, tuple[str, ...]]] = {}
+    for block, variants in data.items():
+        if not isinstance(variants, dict):
+            raise BrandError(f"{file}: layouts.{block} is {shape}")
+        declared: dict[str, tuple[str, ...]] = {}
+        for name, variant in variants.items():
+            where = f"layouts.{block}.{name}"
+            if not LAYOUT_NAME.fullmatch(name):
+                raise BrandError(
+                    f"{file}: {where}: a layout name is lowercase letters, digits and hyphens"
+                )
+            if not isinstance(variant, dict):
+                raise BrandError(f'{file}: {where} is a table, {{}} or {{ needs = ["value"] }}')
+            if unknown := sorted(set(variant) - {"needs"}):
+                raise BrandError(f"{file}: {where}.{unknown[0]} is not a field: it is needs")
+            needs = variant.get("needs", [])
+            if not isinstance(needs, list) or not all(
+                isinstance(need, str) and need.strip() for need in needs
+            ):
+                raise BrandError(f"{file}: {where}.needs is a list of slide fields")
+            declared[name] = tuple(needs)
+        found[block] = MappingProxyType(declared)
+    return MappingProxyType(found)
 
 
 def _required_assets(file: Path, data: object, root: Path) -> tuple[RequiredAsset, ...]:

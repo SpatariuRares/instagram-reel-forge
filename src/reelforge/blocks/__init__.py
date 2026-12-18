@@ -61,6 +61,8 @@ THEME_CLASSES = {
     "tenue": "slide--soft",
 }
 THEME = re.compile(r"slide--\w+")
+# The root element of a fragment, which names its block.
+ROOT = re.compile(r'data-block="[^"]*"')
 # The places of the texts of a slide in the fragments.
 SLOT = re.compile(
     r"<!-- (tag|title|card|value|label|source|text|question|caption) -->(.*?)<!-- /\1 -->",
@@ -154,6 +156,30 @@ def with_theme(source: str, slide: dict) -> str:
     if "theme" not in slide:
         return source
     return THEME.sub(THEME_CLASSES[slide["theme"]], source, count=1)
+
+
+def layout_problems(block: str, slide: dict, where: str) -> list[str]:
+    """The rules of the layout a slide picks (`layout`): one of those the brand pack declares for
+    its block ([layouts.<block>] of brand.toml), with the contents that layout needs."""
+    if "layout" not in slide:
+        return []
+    declared = brand.current().layouts.get(block)
+    if not declared:
+        return [f"{where}: the block «{block}» has no layouts in brand.toml ([layouts.{block}])"]
+    layout = slide["layout"]
+    if not isinstance(layout, str) or layout not in declared:
+        return [f"{where}: unknown layout «{layout}», they are {', '.join(declared)}"]
+    missing = [need for need in declared[layout] if not slide.get(need)]
+    if missing:
+        return [f"{where}: the layout «{layout}» needs {', '.join(missing)}"]
+    return []
+
+
+def with_layout(source: str, slide: dict) -> str:
+    """The layout of the slide as data-layout on the root element (the one with data-block)."""
+    if "layout" not in slide:
+        return source
+    return ROOT.sub(rf'\g<0> data-layout="{html.escape(slide["layout"])}"', source, count=1)
 
 
 def slot_html(slot: str, slide: dict, default: str = "") -> str:
@@ -285,8 +311,14 @@ class Block:
         return localized(brand.current().unmarked(source))
 
     def problems_of(self, slide: dict, check: Check) -> list[str]:
-        """The rules a slide of this block breaks."""
-        return self.check(slide, check) if self.check else self.standard_problems(slide, check)
+        """The rules a slide of this block breaks, its layout (`layout`) included."""
+        found = self.check(slide, check) if self.check else self.standard_problems(slide, check)
+        return found + layout_problems(self.name, slide, check.where)
+
+    def written(self, source: str, slide: dict, fill: Fill) -> str:
+        """The fragment `source` with the slide written into it (`fill`) and its layout, if it
+        picks one, on the root element."""
+        return with_layout(self.fill(source, slide, fill), slide)
 
     def standard_problems(self, slide: dict, check: Check) -> list[str]:
         """The rules of a slide about a company, then the block's: the fields, the word limit,

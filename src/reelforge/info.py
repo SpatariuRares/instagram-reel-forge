@@ -21,7 +21,7 @@ the project files of its `[knowledge]` table, all paths absolute.
       "image_providers": ["codex"],
       "provider_settings": {},
       "brand": {"name": "…", "file": "/abs/brand/brand.toml", "voice": "/abs/brand/voice.md",
-                "presenter": false},
+                "presenter": false, "layouts": {"point": {"number": ["value"], "split": []}}},
       "knowledge": {"voice": {"path": "/abs/brand/voice.md", "exists": true}, …}
     }
 
@@ -107,6 +107,10 @@ def describe() -> dict:
             "file": str(pack.folder / brand.FILE),
             "voice": str(texts.voice),
             "presenter": pack.presenter is not None,
+            "layouts": {
+                block: {name: list(needs) for name, needs in variants.items()}
+                for block, variants in pack.layouts.items()
+            },
         },
         "knowledge": {
             key: {"path": str(path), "exists": path.exists()} for key, path in knowledge().items()

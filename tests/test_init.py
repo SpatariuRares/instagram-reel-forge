@@ -585,6 +585,7 @@ class InfoTest(Project):
                 "file": f"{root}/brand/brand.toml",
                 "voice": f"{root}/brand/voice.md",
                 "presenter": False,
+                "layouts": {},
             },
         )
         self.assertEqual(
@@ -651,6 +652,7 @@ class InfoTest(Project):
                     "file": f"{root}/brand/brand.toml",
                     "voice": f"{root}/brand/voice.md",
                     "presenter": False,
+                    "layouts": {},
                 },
                 "knowledge": {
                     "voice": {"path": f"{root}/brand/voice.md", "exists": True},
