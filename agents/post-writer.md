@@ -89,7 +89,11 @@ chosen, is the first entry of `slides`.
 
 Choose the sequence of slides that tells *this* post best, not always the same: a surprising
 figure is worth a figure slide, a curious fact a fact slide, a hook that is a question a question
-slide right after the cover. Two posts close in the calendar do not have the same sequence. A
+slide right after the cover. Two posts close in the calendar do not have the same sequence.
+When the brand pack declares layout variants (`brand.layouts` of `reelforge info --json`, by
+block, each with the fields it needs), give each slide of those blocks the `layout` that fits its
+content (`"layout": "number"` on a slide with `value`, say) and vary them along the carousel; a
+block with no variants takes no `layout`. A
 model that composes the caption from the facts (with the closing and the hashtags of the brand
 pack) takes only the lines you add; write a whole `caption` only where the model asks for it.
 

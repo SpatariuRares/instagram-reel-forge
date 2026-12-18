@@ -691,6 +691,29 @@ the original file. `handoff` shows the record as `publication` (and `published: 
 <account>` in the text summary). `mark-published` stays the command that moves and also commits and
 pushes.
 
+### Layout variants of a block
+
+A brand pack can declare layout variants for a block, so its slides do not all share one
+composition. Each variant names the slide fields it needs:
+
+```toml
+# brand.toml
+[layouts.point]
+number = { needs = ["value"] }   # a big figure
+hero = { needs = ["image"] }     # a large illustration under the header
+split = {}
+quote = {}
+```
+
+A slide picks one with `layout` in `copy.json` (`{"title": "…", "value": "73%", "label": "…",
+"source": "…", "layout": "number"}`). `check` stops on a layout that is not declared for the
+slide's block, on a block without `[layouts.<block>]`, and on a layout missing a field it needs,
+naming the slide. The fill writes it as `data-layout` on the root element of the block, in the
+carousel and in the reel, and the brand pack's CSS draws it:
+`[data-block="point"][data-layout="number"] .card { … }`. The engine draws no variant: without
+that CSS a layout changes nothing. `reelforge info --json` lists them as `brand.layouts`, for
+the writer.
+
 ### Required assets and cited sources
 
 A brand pack declares the files its template needs; `check`, `fill` and `render` stop before the

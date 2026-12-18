@@ -383,7 +383,7 @@ def write_carousel(project: Path, post: dict, plan: CarouselPlan) -> None:
     fill = Fill("carousel", project, post)
     parts = [
         numbered(
-            CATALOG[planned.block].fill(part(planned.slide, "carousel"), planned.slide, fill),
+            CATALOG[planned.block].written(part(planned.slide, "carousel"), planned.slide, fill),
             planned,
             plan.total,
         )
@@ -478,7 +478,7 @@ def write_image(project: Path, post: dict, plan: ImagePlan) -> None:
     # Existing brand-pack fills expect a carousel or reel context. Use the still-slide variant.
     fill = Fill("carousel", project, post)
     slide = plan.slide
-    frame = block.fill(part(slide, "image"), slide, fill)
+    frame = block.written(part(slide, "image"), slide, fill)
     frame = _time_frame(frame, plan.block, plan.seconds)
     page = (pages("carousel") / "index.html").read_text()
     styles = textwrap.indent((pages("image") / "image.css").read_text(), "      ")
@@ -582,7 +582,7 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
     page = (pages("reel") / "index.html").read_text()
     parts = []
     for scene in plan.scenes:
-        source = CATALOG[scene.block].fill(part(scene.slide, "reel"), scene.slide, fill)
+        source = CATALOG[scene.block].written(part(scene.slide, "reel"), scene.slide, fill)
         times = f'data-start="{scene.start:g}" data-duration="{scene.seconds:g}"'
         if scene.presenter:
             source = talking(source, scene.presenter)
