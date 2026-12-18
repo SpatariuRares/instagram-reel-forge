@@ -200,7 +200,7 @@ class ExplainerProblemsTest(unittest.TestCase):
                 "slide 4 (Fuori): «image» is the name of a file in the post folder",
                 "slide 5 (Nel 2025): 2025 is not in the research facts",
                 "slide 6 (Vuota): image missing",
-                "slide 7 (Meme): unknown kind «meme», they are point, image",
+                "slide 7 (Meme): unknown kind «meme», they are point, image, scene3d",
             ],
         )
 

@@ -95,7 +95,10 @@ block, each with the fields it needs), give each slide of those blocks the `layo
 content (`"layout": "number"` on a slide with `value`, say) and vary them along the carousel; a
 block with no variants takes no `layout`; when the brand pack asks for variety
 (`brand.min_compositions`), the slides use at least that many different block and layout
-pairs. A
+pairs. When the brand pack has Three.js models (`reelforge three check` lists them with their
+controls), a cover or a slide can show them as a `scene3d` slide, with the instances, `at` for
+the carousel still and `keyframes` for the reel, as the README's "Three.js models of the brand
+pack" section shows; only the controls and values the check lists. A
 model that composes the caption from the facts (with the closing and the hashtags of the brand
 pack) takes only the lines you add; write a whole `caption` only where the model asks for it.
 

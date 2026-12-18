@@ -31,8 +31,9 @@ from reelforge.blocks import (
     Sound,
     is_animated,
 )
+from reelforge.blocks.scene3d import scene_data
 
-from . import brand, media_probe
+from . import brand, media_probe, three
 from .brand import Presenter
 from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan, Sources, TalkingScene
 from .language import localized
@@ -70,6 +71,8 @@ MUSIC_ASSET, VOICE_ASSET, EFFECTS = "assets/music.mp3", "assets/voice.wav", "ass
 # Where a project keeps the presenter poses of its Scene Plan (staged_sources); the blocks name
 # them there (blocks.PRESENTER_IMAGE).
 PRESENTER = "assets/presenter"
+# Where a post with a 3D scene finds the Three.js models of the brand pack (staged_three).
+THREE_ASSETS = "assets/three"
 # The elements of a fragment that show the presenter: a <div> with only the <img> inside, or the
 # <img> alone.
 SHOWN = (
@@ -226,6 +229,7 @@ def staged_sources(project: Path, post: dict, sources: Sources | None) -> None:
             (project / "assets/cover.css").write_text(
                 f":root {{\n  --hook-size: {cover.hook_size}px;\n}}\n"
             )
+    staged_three(project, post)
     if sources.presenter is not None:
         target = project / PRESENTER
         shutil.rmtree(target, ignore_errors=True)
@@ -798,6 +802,53 @@ def part(slide: dict, format: str) -> str:
     return staged(template(CATALOG[slide["kind"]], format, "html"), brand.current().presenter)
 
 
+def uses_three(post: dict) -> bool:
+    """Whether a slide of the post is a 3D scene (blocks/scene3d)."""
+    return any(slide.get("kind") == "scene3d" for slide in post.get("slides", []))
+
+
+def staged_three(project: Path, post: dict) -> None:
+    """The Three.js models of the brand pack in the project's assets/three, for a post with a 3D
+    scene: the library, the runtime of the engine and the folder of the models (brand/), without
+    node_modules and hidden files. Without a 3D scene nothing is staged and a previous copy goes.
+    """
+    target = project / THREE_ASSETS
+    shutil.rmtree(target, ignore_errors=True)
+    models = brand.current().three
+    if models is None or not uses_three(post):
+        return
+    shutil.copytree(models.folder, target / "brand", ignore=shutil.ignore_patterns(*three.SKIPPED))
+    shutil.copy(models.library, target / "three.module.js")
+    shutil.copy(three.RUNTIME, target / "runtime.mjs")
+
+
+def with_three(source: str) -> str:
+    """The page with the import map of the models and the runtime that draws them, before its
+    </head> and its </body>: only for a page with a 3D scene, so a 2D page stays as it was. A
+    classic script registers the promise HyperFrames waits for (buildReady) before any frame,
+    and the runtime keeps it once every scene is drawn."""
+    models = brand.current().three
+    imports = {"three": f"./{THREE_ASSETS}/three.module.js"} | {
+        name: f"./{THREE_ASSETS}/brand/{file}" for name, file in models.imports.items()
+    }
+    head = (
+        '    <script type="importmap">'
+        + json.dumps({"imports": imports}).replace("<", "\\u003c")
+        + "</script>\n"
+        "    <script>\n"
+        "      window.__hf = window.__hf || {};\n"
+        "      window.__hf.buildReady = window.__hf.buildReady || {};\n"
+        "      window.__hf.buildReady.reelforgeThree = new Promise(\n"
+        "        (resolve) => (window.__reelforgeThreeReady = resolve)\n"
+        "      );\n"
+        "    </script>\n"
+    )
+    body = f'    <script type="module" src="./{THREE_ASSETS}/runtime.mjs"></script>\n'
+    return source.replace("</head>", head + "  </head>", 1).replace(
+        "</body>", body + "  </body>", 1
+    )
+
+
 def assemble(format: str, used: list[Block], parts: list[str], page: str | None = None) -> str:
     """The page of the format with the fragments of the slides in their place and, once per
     block, its CSS inside :where([data-block="…"]) (its rules hold only in its slides, with their
@@ -828,6 +879,8 @@ def assemble(format: str, used: list[Block], parts: list[str], page: str | None 
     )
     for header in HEADERS:
         source = source.replace(header, pack.header)
+    if any(block.name == "scene3d" for block in used) and pack.three is not None:
+        source = with_three(source)
     return source
 
 
@@ -892,3 +945,54 @@ def layout_problems(report: dict) -> list[str]:
         for finding in report.get("layout", {}).get("findings", [])
         if finding["severity"] in ("warning", "error")
     ]
+
+
+PREVIEW_SIZE = 1080
+PREVIEW_PAGE = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <script src="{gsap}"></script>
+    <style>
+      html, body {{ margin: 0; background: transparent; }}
+      #root {{ position: absolute; inset: 0; }}
+      canvas {{ position: absolute; inset: 0; width: 100%; height: 100%; }}
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1"
+      data-width="{size}" data-height="{size}">
+      <canvas data-scene="{scene}"></canvas>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {{}};
+      window.__timelines['main'] = gsap.timeline({{ paused: true }}).set({{}}, {{}}, 1);
+    </script>
+  </body>
+</html>
+"""
+
+
+def three_preview(project: Path, model: str, controls: dict) -> Path:
+    """A still of one model of the brand pack with `controls` (the catalog's defaults for the
+    others), centred on a transparent square of PREVIEW_SIZE pixels: the page goes into `project`
+    with the staged models, and the PNG is returned. The controls must already be checked."""
+    shutil.rmtree(project, ignore_errors=True)
+    project.mkdir(parents=True)
+    for name in PROJECT_FILES:
+        shutil.copy(pages("carousel") / name, project / name)
+    slide = {"kind": "scene3d", "instances": [{"id": model, "model": model, "controls": controls}]}
+    staged_three(project, {"slides": [slide]})
+    data = scene_data(slide, "carousel")
+    page = PREVIEW_PAGE.format(
+        gsap=GSAP_URL,
+        size=PREVIEW_SIZE,
+        scene=html.escape(json.dumps(data, ensure_ascii=False), quote=True),
+    )
+    _write_page(project, with_three(page))
+    output = project / ".hyperframes/preview"
+    hyperframes(project, "snapshot", "--at", "0.5", "--no-end", "--output", str(output))
+    found = sorted(output.glob("frame-*.png"))
+    if not found:
+        sys.exit(f"{project}: HyperFrames wrote no preview")
+    return found[0]

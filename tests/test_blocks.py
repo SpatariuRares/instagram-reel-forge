@@ -169,7 +169,9 @@ class ModelsTest(unittest.TestCase):
             post = content.composed(model.name, render.examples_of(model))
             self.assertIs(models.model_of(post), model)
             shown |= {s["kind"] for f in FORMATS for s in getattr(model, f)(post)}
-        self.assertEqual(shown, set(CATALOG))
+        # scene3d draws the brand pack's own Three.js models, which the bundled examples do not
+        # have: its preview is `reelforge three preview` (tests/test_three.py).
+        self.assertEqual(shown, set(CATALOG) - {"scene3d"})
 
     def test_the_reel_of_an_explainer_lasts_its_scenes(self) -> None:
         post = {"format": models.EXPLAINER, "slides": [dict(FIGURE)]}
