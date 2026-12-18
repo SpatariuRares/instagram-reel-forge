@@ -34,7 +34,7 @@ ask-on-risk. Tests: `unset VIRTUAL_ENV && uv run python -m unittest discover -s 
 - [x] T2 S1 S3 pick --below, decision, history, revision, unpick — inline — RED 5 fail, GREEN 31 OK
 - [x] T3 S4 per-slide carousel cache — inline — RED 3 fail, GREEN 43 OK (real HyperFrames check in T5)
 - [x] T4 S5 reader test in publication.json and report — inline — RED 2 errors, GREEN record+report OK
-- [ ] T5 S6 Astra acceptance, help, README, skills, agent — inline
+- [x] T5 S6 Astra acceptance, help, README, skills, agent — inline — full suite 974 OK (skipped=38)
 
 ## Log
 
@@ -50,3 +50,14 @@ ask-on-risk. Tests: `unset VIRTUAL_ENV && uv run python -m unittest discover -s 
   `test_a_deleted_slide_renders_only_the_carousel_again` changed to expect the slide back from
   the cache with no capture (behaviour change, intended). HyperFrames slides() now clears old
   frames before a partial capture.
+- L5 T5 acceptance on a temp copy of spAttI (Astra, real HyperFrames): Spati's own choice.json
+  (variant/read/hidden/decision) guards as before; record 8.5 on 05 stops, --opinion keeps it,
+  rank shows it not counted; pick 05 stops without --below, works with it (choice v2, Spati's
+  file in choices/01.json); with readings = 2 + mean, 05 = (8 + 8.5) / 2 = 8.25 is a finalist and
+  --below is refused; record writes reader_test; a post without variants (cv-generate) checks.
+  Slide cache: a new title on slide 2 captured 1 slide; partial result byte-identical to a full
+  fresh render. Measured: prepare 84 s, HyperFrames check 23 s, capture 8 s for 10 stills and
+  10 s for 1: the cache saves the capture only, a real gain for animated (MP4) slides alone.
+  Full suite first run: 8 failures (old slides() call, a Renderer returning fewer images, the
+  `.slides` folder in <renders>/<post>/): cache moved into carousel/.slides, slides() without
+  post keeps the old path, fewer images leave slides missing as before. Rerun 974 OK.

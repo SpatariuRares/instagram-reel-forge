@@ -11,3 +11,6 @@ answer with the JSON the request asks for, nothing before or after it.
 
 Say what you understood in your own words, including what you got wrong or had to guess: a
 misreading is a useful answer. Score only with the values the request lists.
+
+Other readers may get the same request: you never see their answers, and yours counts as one of
+several. Read as if you were the only one.
