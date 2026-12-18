@@ -1,0 +1,8 @@
+#!/bin/sh
+# The fast checks before every commit (ruff, a few seconds); the tests stay with the developer and
+# release.yml. Enable once per clone: git config core.hooksPath .githooks
+unset VIRTUAL_ENV
+uv run --quiet ruff check -q . && uv run --quiet ruff format --check . >/dev/null || {
+    echo "pre-commit: ruff failed; fix it, or run uv run ruff format ." >&2
+    exit 1
+}

@@ -76,7 +76,16 @@ class FakeRenderer:
 
 
 class HandoffProjectTest(unittest.TestCase):
-    """Isolated temporary project with a stubbed Renderer and zero external calls."""
+    """Isolated temporary project with a stubbed Renderer and zero external calls: the base of the
+    tests that run the CLI on a real project (`run_cli`, `write_explainer`, `write_config`).
+
+    Two traps. It replaces `subprocess.run` for the whole process with one that fails the test, so
+    a test that must start a real command keeps the original first (`REAL_RUN = subprocess.run`
+    at import, then `mock.patch("subprocess.run", REAL_RUN)`). And FakeRenderer writes no HTML:
+    to read what the fill writes, patch `renderer.ADAPTERS` to `{"hyperframes": HyperFrames}`.
+    To change the brand pack, edit `self.brand_dir / "brand.toml"`, then
+    `brand.current.cache_clear()`.
+    """
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
