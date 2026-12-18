@@ -8,13 +8,17 @@ the `[reader_test]` table of a Post brief's `+++` header, which overrides them f
     scale = { min = 0, max = 2, step = 0.5 }  # the values a reader may give each criterion
     threshold = 8                      # a variant is a finalist only strictly above it
     compare = "sum"                    # optional: "sum" (default) or "mean" of the grid
+    readings = 1                       # optional: fresh readers per variant and profile (1)
+    aggregate = "mean"                 # optional: their scores into one, "first", "mean"
+                                       # (default), "median" or "min"
     language = "it"                    # optional: the language of the reading, else page.language
     hidden = ["note"]                  # optional: slide fields the reader never sees, besides
                                        # image, pose, kind, layout, theme, side and source
 
     [reader_test.profiles.dev-senior]  # one table per ideal reader
     file = "readers/dev-senior.md"     # who they are, from the project root
-    threshold = 9                      # optional: criteria, scale, threshold, compare of its own
+    threshold = 9                      # optional: criteria, scale, threshold, compare,
+                                       # readings and aggregate of its own
 
 In a brief the same keys but `hidden`, and `profiles` is the list of the profiles that read this
 post (without it, every profile of the page):
@@ -28,6 +32,7 @@ threshold and variants have no default: the engine keeps no page's preferences.
 """
 
 import math
+import statistics
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -43,13 +48,17 @@ PAGE_KEYS = (
     "scale",
     "threshold",
     "compare",
+    "readings",
+    "aggregate",
     "language",
     "hidden",
 )
-PROFILE_KEYS = ("file", "criteria", "scale", "threshold", "compare")
+PROFILE_KEYS = ("file", "criteria", "scale", "threshold", "compare", "readings", "aggregate")
 BRIEF_KEYS = tuple(key for key in PAGE_KEYS if key != "hidden")
 # The ways to turn the grid of one reading into its score.
 COMPARES = ("sum", "mean")
+# The ways to turn the scores of several readings of one text into the score that ranks it.
+AGGREGATES = ("first", "mean", "median", "min")
 # The slide fields no reader sees: what the engine draws or files, never text.
 HIDDEN = ("image", "pose", "kind", "layout", "theme", "side", "source")
 # The keys every profile needs from somewhere: itself, the page or the brief.
@@ -99,11 +108,25 @@ class Profile:
     scale: Scale
     threshold: float
     compare: str
+    # How many fresh readers read each variant, and how their scores become one.
+    readings: int = 1
+    aggregate: str = "mean"
 
     def score(self, scores: Mapping[str, float]) -> float:
         """The score of one reading: the sum or the mean of its grid."""
         total = sum(scores[criterion] for criterion in self.criteria)
         return number(total if self.compare == "sum" else total / len(self.criteria))
+
+    def combined(self, scores: list[float]) -> float:
+        """The score of a variant from the scores of its readings, in the order they were
+        recorded: the first, their mean, their median or the lowest."""
+        if self.aggregate == "first":
+            return scores[0]
+        if self.aggregate == "min":
+            return min(scores)
+        if self.aggregate == "median":
+            return number(statistics.median(scores))
+        return number(sum(scores) / len(scores))
 
     def maximum(self) -> float:
         """The highest score of the grid: every criterion at the top of the scale."""
@@ -114,9 +137,10 @@ class Profile:
         return score > self.threshold
 
     def describe(self) -> str:
+        several = f"; {self.readings} readings, {self.aggregate}" if self.readings > 1 else ""
         return (
             f"{self.name}: {', '.join(self.criteria)}; {self.scale}; {self.compare} > "
-            f"{number(self.threshold)} ({self.file.name})"
+            f"{number(self.threshold)}{several} ({self.file.name})"
         )
 
 
@@ -251,6 +275,8 @@ def effective(
                 scale=Scale(scale["min"], scale["max"], scale["step"]),
                 threshold=value("threshold"),
                 compare=value("compare", "sum"),
+                readings=value("readings", 1),
+                aggregate=value("aggregate", "mean"),
             )
         )
     return Settings(
@@ -304,6 +330,14 @@ def _values(file: Path, where: str, table: dict) -> None:
         raise SettingsError(f"{file}: {where}.threshold is a number")
     if "compare" in table and table["compare"] not in COMPARES:
         raise SettingsError(f"{file}: {where}.compare is {' or '.join(COMPARES)}")
+    if "readings" in table and (
+        isinstance(table["readings"], bool)
+        or not isinstance(table["readings"], int)
+        or table["readings"] < 1
+    ):
+        raise SettingsError(f"{file}: {where}.readings is a whole number from 1")
+    if "aggregate" in table and table["aggregate"] not in AGGREGATES:
+        raise SettingsError(f"{file}: {where}.aggregate is {', '.join(AGGREGATES)}")
     if "language" in table and table["language"] not in LANGUAGES:
         raise SettingsError(
             f"{file}: {where}.language is «{table['language']}», they are {', '.join(LANGUAGES)}"

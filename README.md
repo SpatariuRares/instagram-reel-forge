@@ -672,6 +672,13 @@ the engine templates and the engine version are unchanged and the rendered files
 hashes in `<renders>/<post>/delivery.json`. A changed source renders the whole post again; a
 deleted or altered slide renders only the carousel. `--force` renders everything again.
 
+Every render of the carousel (`render`, `deliver`) caches each slide in `<renders>/<post>/carousel/.slides/`
+under a key: the slide's own fields, its block, its number of the total and its time, the post's
+other drawn fields (the hook, the name: a template may show them on any slide), the files of the
+post but `copy.json`, the brand pack, the engine and the Renderer. The Renderer takes only the
+slides whose key changed: a new text on slide 3 renders slide 3, a new caption no slide, a new hook
+or logo every slide. `deliver --force` empties the cache first.
+
 ### Recording a post published by hand
 
 `reelforge record` registers a post that is already on Instagram without any remote effect: no
@@ -685,7 +692,11 @@ It checks the permalink (made canonical: `https://www.instagram.com/p/<code>/` o
 the date (`YYYY-MM-DD`), the account (`--account`, or `page.account` of `reelforge.toml`) and the
 formats (`--formats=carousel,reel`, or those of the post), then writes `publication.json` beside
 `copy.json` and moves the whole post folder, logos and graphics files included, to
-`content/<published>/<post>/`. Running it again with the same data does nothing; other data for a
+`content/<published>/<post>/`. When a variant of the reader test was picked (`choice.json`), the
+first record adds `reader_test` to `publication.json`: the variant, the revision of its text, and
+from the decision `below_threshold`, `reason`, `by`, `score`, `scores` and `thresholds`, with
+`simulated: true`; `reelforge report` shows the score beside the metrics. Running it again with
+the same data does nothing; other data for a
 recorded post, or a permalink already recorded for another post, stops with the reason and keeps
 the original file. `handoff` shows the record as `publication` (and `published: <url> on <date> by
 <account>` in the text summary). `mark-published` stays the command that moves and also commits and
@@ -861,6 +872,8 @@ criteria = ["clear", "useful", "new", "concrete", "worth saving"]
 scale = { min = 0, max = 2, step = 0.5 }
 threshold = 8                 # a finalist scores strictly more
 compare = "sum"               # optional: "sum" (default) or "mean"
+readings = 1                  # optional: fresh readers per variant and profile (1)
+aggregate = "mean"            # optional: their scores into one: first, mean, median, min
 language = "it"               # optional: the reading language, else page.language
 hidden = ["note"]             # optional: slide fields no reader sees
 
@@ -869,21 +882,25 @@ file = "readers/dev-senior.md"
 
 [reader_test.profiles.dev-junior]
 file = "readers/dev-junior.md"
-criteria = ["clear", "doable"]      # optional: its own grid, scale, threshold, compare
+criteria = ["clear", "doable"]      # optional: its own grid, scale, threshold, compare,
+                                    # readings, aggregate
 threshold = 3
 ```
 
 A Post brief changes them for one post with a `[reader_test]` table at the end of its header:
 `profiles = ["dev-junior"]` picks the readers (without it, every profile), and `variants`,
-`criteria`, `scale`, `threshold`, `compare` and `language` win over the profile's and the
+`criteria`, `scale`, `threshold`, `compare`, `readings`, `aggregate` and `language` win over the profile's and the
 page's. The `reader-profile` skill writes a profile from the owner's answers; the `prepare-post`
 skill runs the test (its `reader-test.md`). The commands:
 
 ```sh
 reelforge variants check skydive        # the effective settings, then each variant
 reelforge variants record skydive 03 dev-junior reply.json   # one reader's answer
+reelforge variants record skydive 03 dev-junior more.json --opinion   # shown, never counted
 reelforge variants rank skydive         # the finalists and finalists.zip
 reelforge variants pick skydive 04      # «la 04»: into the post's copy.json
+reelforge variants pick astra 05 --below "the new cover" --by spati   # under the threshold
+reelforge variants unpick skydive       # the choice undone, the text kept
 ```
 
 Everything lives in `<renders>/<post>/variants/`: the agents write `01/copy.json`, `02/`, …;
@@ -899,7 +916,13 @@ on the scale; otherwise the reading stays missing and only those readers run aga
 
 Each reading is kept under the hash of the text read, the profile and its grid: a variant changed
 after the reading, or a changed profile or grid, needs a new one, and the old one stays with the
-old text. `rank` sums (or averages) each grid, keeps the variants strictly above the threshold of
+old text. A profile with `readings = 2` or more asks that many fresh readers of the same text
+(`01.<profile>.<key>.r2.json`, …); `check` says how many are missing, and `rank` combines their
+scores as `aggregate` says (`first`, `mean`, `median` or `min`). Once a profile has every reading
+it asks, `record` stops instead of replacing one: a better score never comes from reading again.
+`--opinion` keeps one more reader's view (`….o1.json`), shown by `rank` and in its JSON
+(`opinions`), never in the score. `readings` and `aggregate` are not part of the reading's key:
+changing them ranks the readings already recorded again (with `readings = 1`, the first only). `rank` sums (or averages) each grid, keeps the variants strictly above the threshold of
 **every** profile and orders them by their score (with several profiles, the lowest share of
 each profile's maximum), then by id; it prints for each finalist the hook, the scores, what each
 reader understood, the main doubt and its `copy.json`, and writes `finalists.zip` with the
@@ -910,8 +933,15 @@ stays. Simulated readers are neither feedback from real people nor a forecast of
 
 `pick` never chooses on its own, not even with one finalist. It copies the chosen variant into
 the post's `copy.json` among the drafts (an earlier `copy.json` goes to
-`variants/replaced/`), never over an approved or published post, and records the text read in
-`choice.json`. From then on `check`, `fill`, `render` and `deliver` stop when the visible text of
+`variants/replaced/`), never over an approved or published post, and records in `choice.json`
+the text read, its `revision` (the hash of that text) and the `decision`: `by` (`--by`), `at`,
+`below_threshold`, `reason`, the scores, the thresholds, the readings and the finalists of that
+moment. A variant every reader read that is not a finalist (an 8 when a finalist needs more than
+8) is picked only with `--below "<reason>"`, the author's explicit choice; a finalist never takes
+`--below`. A new pick moves the earlier `choice.json` to `variants/choices/01.json`, `02.json`,
+…, and `unpick` moves it there too, with `undone`, leaving `copy.json` as it is. A `choice.json`
+written by an earlier engine (no `version`) still guards the text; one whose `revision` is not
+the text it records stops `check` and `render`. From then on `check`, `fill`, `render` and `deliver` stop when the visible text of
 the post is no longer the one read, with the difference; a new image, layout or caption needs no
 new reading. `--prune` removes the other variants, their readings, the ranking and the zip of
 that post only. Picking a text is not approving the post (`reelforge approve`) nor publishing it.
@@ -1132,7 +1162,12 @@ from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_
 `copy.json` is still reported, with the entry's `hook` (without its emoji), empty `model`,
 `outfit` and `slides`, and a one-line warning on stderr. A published post whose texts no longer pass today's rules (a phrase the brand pack now
 avoids, for example) is still reported: its creative choices come from its `copy.json` as it is,
-with a one-line warning on stderr naming the post and the reason.
+with a one-line warning on stderr naming the post and the reason. The last two columns,
+`reader_score` and `reader_below` (`yes`/`no` in the TSV), come from the `reader_test` of the
+post's `publication.json`: the simulated readers' score of the text published (the score of the
+grid with one profile, the lowest share of each profile's maximum with several, as `rank`
+orders them) and whether the author picked it under the threshold; empty for a post without a
+reader test.
 
 ### Public Python imports
 

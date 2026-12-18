@@ -124,12 +124,62 @@ class DeliveryTest(HandoffProjectTest):
         (self.brand_dir / "tokens.css").write_text("/* changed */\n")
         self.assertEqual(self.deliver()["rendered"], ["carousel", "caption"])
 
-    def test_a_deleted_slide_renders_only_the_carousel_again(self):
+    def test_a_deleted_slide_comes_back_from_the_slide_cache(self):
         self.deliver()
+        before = (self.out / "post-3.jpg").read_bytes()
         (self.out / "post-3.jpg").unlink()
         done = self.deliver()
         self.assertEqual(done["rendered"], ["carousel"])
-        self.assertTrue((self.out / "post-3.jpg").is_file())
+        self.assertEqual((self.out / "post-3.jpg").read_bytes(), before)
+        self.assertEqual(JpegRenderer.captures, [9])
+
+    def copy(self) -> dict:
+        return json.loads((self.post / "copy.json").read_text())
+
+    def write_copy(self, copy: dict) -> None:
+        (self.post / "copy.json").write_text(json.dumps(copy, ensure_ascii=False))
+
+    def test_a_changed_slide_renders_that_slide_alone(self):
+        self.deliver()
+        others = {n: (self.out / f"post-{n}.jpg").read_bytes() for n in (1, 2, 5, 9)}
+        copy = self.copy()
+        copy["slides"][2]["text"] = "Another detail for testing."
+        self.write_copy(copy)
+        done = self.deliver()
+        self.assertEqual(done["rendered"], ["carousel", "caption"])
+        self.assertEqual(JpegRenderer.captures, [9, 1])
+        for n, data in others.items():
+            self.assertEqual((self.out / f"post-{n}.jpg").read_bytes(), data)
+        self.assertEqual(len(list((self.out / "carousel/.slides").iterdir())), 9)
+
+    def test_a_renderer_that_takes_fewer_slides_caches_none(self):
+        self.deliver()
+        copy = self.copy()
+        copy["slides"][2]["text"] = "Another detail for testing."
+        self.write_copy(copy)
+
+        def none(self, project, plan):
+            return []
+
+        short = mock.patch.object(JpegRenderer, "slides", none)
+        with short, contextlib.redirect_stderr(io.StringIO()):
+            run_cli("deliver", "skydive")
+        self.assertFalse((self.out / "carousel/.slides").exists())
+
+    def test_a_changed_caption_renders_no_slide(self):
+        self.deliver()
+        copy = self.copy()
+        copy["caption"] = "Another caption."
+        self.write_copy(copy)
+        self.deliver()
+        self.assertEqual(JpegRenderer.captures, [9])
+
+    def test_a_changed_hook_renders_every_slide(self):
+        self.deliver()
+        copy = self.copy()
+        copy["hook"] = "A new cover? 📈"
+        self.write_copy(copy)
+        self.deliver()
         self.assertEqual(JpegRenderer.captures, [9, 9])
 
     def test_a_changed_engine_version_renders_again(self):
@@ -140,6 +190,7 @@ class DeliveryTest(HandoffProjectTest):
     def test_force_renders_everything_again(self):
         self.deliver()
         self.assertEqual(self.deliver("--force")["rendered"], ["carousel", "caption"])
+        self.assertEqual(JpegRenderer.captures, [9, 9])
 
     def test_slides_of_the_wrong_size_are_not_a_ready_delivery(self):
         JpegRenderer.size = (1080, 1080)

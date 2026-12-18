@@ -47,6 +47,9 @@ Edit reelforge.toml by hand, changing only the reader test, and show the lines y
   grid), `scale` (`{ min = 0, max = 2, step = 0.5 }`, say), `threshold` (a finalist scores
   strictly more) and, if not the sum, `compare = "mean"`. Never invent these values: they are the
   owner's.
+- Only if the owner wants more than one reader per text, ask `readings` (how many fresh readers
+  read the same variant) and `aggregate` (`first`, `mean`, `median` or `min`: how their scores
+  become one); without them each text has one reading.
 
 Done when `reelforge info --json` loads without errors and its `reader_test.profiles` lists the
 new profile. A post uses every profile unless its brief picks some (`profiles = […]` in the

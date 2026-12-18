@@ -56,18 +56,28 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # rules of check, exact duplicates), for each one the JSON its reader
                             # sees and the request to a fresh reader per profile, the readings
                             # still missing; e.g. variant 03: to read by dev-junior
-    variants record <name> <id> <profile> <answer.json|->  # one reader's answer, checked (the
-                            # story, a score per criterion on the scale, the doubt and its
-                            # slide) and kept with the text it read; a reading that does not
-                            # hold is not kept
+    variants record <name> <id> <profile> <answer.json|-> [--opinion]  # one reader's answer,
+                            # checked (the story, a score per criterion on the scale, the doubt
+                            # and its slide) and kept with the text it read as its next reading
+                            # (`readings` of the profile, 1 by default); a reading that does not
+                            # hold is not kept, one more than asked stops: --opinion keeps it,
+                            # shown by rank, never counted
     variants rank <name> [--json]  # the finalists, strictly above the threshold of every
-                            # profile, by the lowest score then the id, with what each reader
-                            # understood, and finalists.zip; none: the recurring problems, exit 1
-    variants pick <name> <id> [--prune]  # the finalist chosen into the post's copy.json among
-                            # the drafts (never an approved post); `check` and `render` then
-                            # stop if its visible text changes; --prune removes the other
-                            # variants, their readings and the zip. Example:
+                            # profile (the readings of a profile combined by its `aggregate`),
+                            # by the lowest score then the id, with what each reader understood
+                            # and the opinions, and finalists.zip; none: the recurring problems,
+                            # exit 1
+    variants pick <name> <id> [--prune] [--below "<reason>"] [--by <name>]  # the finalist
+                            # chosen into the post's copy.json among the drafts (never an
+                            # approved post), with the decision in choice.json (who, when, the
+                            # scores, the finalists); --below picks a variant every reader read
+                            # that is not a finalist, with the author's reason; an earlier choice
+                            # goes to variants/choices/; `check` and `render` then stop if its
+                            # visible text changes; --prune removes the other variants, their
+                            # readings and the zip. Examples:
                             #   reelforge variants pick skydive 04
+                            #   reelforge variants pick astra 05 --below "the new cover"
+    variants unpick <name>  # the choice undone (kept in variants/choices/), copy.json as it is
     three check             # the Three.js models of the brand pack ([three] of brand.toml, the
                             # catalog): each model with its revision and its controls
     three preview <model> [control=value…]  # a still of one model (the catalog's defaults for
@@ -309,7 +319,7 @@ def run(args: list[str], content: Path, out: Path) -> bool:
         }:
             _deliver(cf, content, out, force="--force" in rest, as_json="--json" in rest)
         case ["record", name, *rest] if not name.startswith("-"):
-            _record(name, rest, content)
+            _record(name, rest, content, out)
         case ["handoff", "--approved"] | ["handoff", "--approved", "--json"]:
             _handoff(None, as_json=args[2:] == ["--json"], content=content, out=out)
         case ["handoff", cf] | ["handoff", cf, "--json"] if not cf.startswith("-"):
@@ -463,9 +473,17 @@ def _variants(args: list[str], content: Path, out: Path) -> None:
                     print(json.dumps(reader_test.check_json(state, cf, out), indent=2))
                 else:
                     print(reader_test.check_report(state, cf))
-            case ["record", cf, variant, profile, answer]:
+            case ["record", cf, variant, profile, answer] | [
+                "record",
+                cf,
+                variant,
+                profile,
+                answer,
+                "--opinion",
+            ]:
                 text = sys.stdin.read() if answer == "-" else Path(answer).read_text()
-                print(reader_test.record(cf, variant, profile, text, content, out))
+                opinion = args[5:] == ["--opinion"]
+                print(reader_test.record(cf, variant, profile, text, content, out, opinion=opinion))
             case ["rank", cf] | ["rank", cf, "--json"]:
                 state, ranked, finalists = reader_test.rank(cf, content, out)
                 if args[2:] == ["--json"]:
@@ -475,15 +493,42 @@ def _variants(args: list[str], content: Path, out: Path) -> None:
                     print(reader_test.rank_report(cf, out, state, ranked, finalists))
                 if not finalists:
                     sys.exit(1)
-            case ["pick", cf, variant] | ["pick", cf, variant, "--prune"]:
-                print(reader_test.pick(cf, variant, content, out, prune=args[3:] == ["--prune"]))
+            case ["pick", cf, variant, *flags]:
+                options = _pick_options(flags)
+                print(reader_test.pick(cf, variant, content, out, **options))
+            case ["unpick", cf]:
+                print(reader_test.unpick(cf, content, out))
             case _:
                 sys.exit(
                     "variants check|rank <name> [--json], variants record <name> <id> <profile> "
-                    "<answer.json|->, variants pick <name> <id> [--prune]"
+                    "<answer.json|-> [--opinion], variants pick <name> <id> [--prune] [--below "
+                    '"<reason>"] [--by <name>], variants unpick <name>'
                 )
     except reader_test.ReaderTestError as error:
         sys.exit(str(error))
+
+
+def _pick_options(flags: list[str]) -> dict:
+    """The options of `variants pick`: --prune, --below "<reason>", --by <name>."""
+    options: dict = {}
+    rest = list(flags)
+    while rest:
+        flag = rest.pop(0)
+        if flag == "--prune" and "prune" not in options:
+            options["prune"] = True
+        elif (
+            flag in ("--below", "--by")
+            and rest
+            and not rest[0].startswith("--")
+            and flag[2:] not in options
+        ):
+            options[flag[2:]] = rest.pop(0)
+        else:
+            sys.exit(
+                f"variants pick: «{flag}» is not an option, they are --prune, "
+                '--below "<reason>", --by <name>'
+            )
+    return options
 
 
 def _deliver(cf: str, content: Path, out: Path, *, force: bool, as_json: bool) -> None:
@@ -508,7 +553,7 @@ def _deliver(cf: str, content: Path, out: Path, *, force: bool, as_json: bool) -
 RECORD_OPTIONS = ("url", "date", "account", "formats")
 
 
-def _record(name: str, argv: list[str], content: Path) -> None:
+def _record(name: str, argv: list[str], content: Path, out: Path) -> None:
     """`record`: the local record of a post published by hand; one line, or JSON with --json.
     Wrong options or data stop with `<name>: <reason>` before anything moves."""
     given: dict[str, str] = {}
@@ -538,6 +583,7 @@ def _record(name: str, argv: list[str], content: Path) -> None:
             account=given.get("account"),
             formats=None if formats is None else [f.strip() for f in formats.split(",")],
             content=content,
+            out=out,
         )
     except publication.PublicationError as error:
         sys.exit(f"{name}: {error}")

@@ -51,7 +51,9 @@ def answer(total: float, criteria: tuple[str, ...] = DEV, **overrides: object) -
     return json.dumps(data)
 
 
-class ReaderTestTest(HandoffProjectTest):
+class ReaderProject(HandoffProjectTest):
+    """The project of the reader test, with the helpers of its tests."""
+
     def setUp(self) -> None:
         super().setUp()
         (self.root / "reelforge.toml").write_text(
@@ -100,6 +102,8 @@ class ReaderTestTest(HandoffProjectTest):
             printed, code = self.record(f"{number:02d}", profile, answer(total, criteria))
             self.assertEqual(code, 0, printed)
 
+
+class ReaderTestTest(ReaderProject):
     def test_ten_variants_ten_isolated_requests_and_no_render(self) -> None:
         for number in range(1, 11):
             self.variant(number)
@@ -383,3 +387,241 @@ class ReaderTestTest(HandoffProjectTest):
         with mock.patch("sys.stdin", io.StringIO(answer(9))), redirect_stdout(io.StringIO()):
             printed, code = run_cli("variants", "record", "post", "01", "dev", "-")
         self.assertEqual(code, 0, printed)
+
+
+class SeveralReadingsTest(ReaderProject):
+    """`readings` and `aggregate`: several fresh readers of the same text, one combined score,
+    and the opinions that never count."""
+
+    def record_opinion(self, variant: str, text: str) -> tuple[str, object]:
+        file = self.root / "answer.json"
+        file.write_text(text)
+        return run_cli("variants", "record", "post", variant, "dev", str(file), "--opinion")
+
+    def test_two_readings_are_asked_and_their_mean_ranks(self) -> None:
+        self.only_dev(readings=2, aggregate="mean")
+        self.variant(5)
+        self.read_all({5: 8})
+        state = self.check_json()
+        self.assertEqual(
+            [(i["variant"], i["profile"], i["missing"]) for i in state["to_read"]],
+            [("05", "dev", 1)],
+        )
+        self.assertEqual(state["settings"]["profiles"][0]["readings"], 2)
+        printed, code = run_cli("variants", "check", "post")
+        self.assertIn("variant 05: to read by dev (1 of 2 readings missing)", printed)
+        printed, code = run_cli("variants", "rank", "post")
+        self.assertIn("incomplete, readings missing: 05 by dev", str(code))
+        self.read_all({5: 8.5})
+        files = sorted(p.name for p in (self.root / "out/post/variants/readings").iterdir())
+        self.assertEqual(len(files), 2)
+        self.assertTrue(files[1].endswith(".r2.json") or files[0].endswith(".r2.json"))
+        printed, code = run_cli("variants", "rank", "post", "--json")
+        self.assertEqual(code, 0, printed)
+        ranked = json.loads(printed)
+        self.assertEqual([f["id"] for f in ranked["finalists"]], ["05"])
+        self.assertEqual(ranked["finalists"][0]["score"], 8.25)
+        self.assertEqual(
+            [r["score"] for r in ranked["finalists"][0]["every_reading"]["dev"]], [8, 8.5]
+        )
+        self.assertEqual(ranked["finalists"][0]["readings"]["dev"]["scores"], scores_for(8))
+
+    def test_each_aggregate_gives_its_score(self) -> None:
+        expected = {"first": 9, "mean": 8.5, "median": 9, "min": 7.5}
+        for aggregate, score in expected.items():
+            with self.subTest(aggregate):
+                readings = self.root / "out/post/variants/readings"
+                for file in readings.glob("*.json") if readings.is_dir() else ():
+                    file.unlink()
+                self.only_dev(readings=3, aggregate=aggregate, threshold=5)
+                self.variant(1)
+                self.read_all({1: 9})
+                self.read_all({1: 7.5})
+                self.read_all({1: 9})
+                printed, code = run_cli("variants", "rank", "post", "--json")
+                self.assertEqual(code, 0, printed)
+                self.assertEqual(json.loads(printed)["finalists"][0]["score"], score)
+
+    def test_a_complete_reading_is_never_replaced_and_an_opinion_never_counts(self) -> None:
+        self.variant(5)
+        self.read_all({5: 8})
+        before = sorted((self.root / "out/post/variants/readings").iterdir())
+        printed, code = self.record("05", "dev", answer(8.5))
+        self.assertIn("variant 05 already has the 1 reading dev asks", str(code))
+        self.assertIn("--opinion", str(code))
+        self.assertEqual(sorted((self.root / "out/post/variants/readings").iterdir()), before)
+        printed, code = self.record_opinion("05", answer(8.5, story="A second reader."))
+        self.assertEqual(code, 0, printed)
+        self.assertTrue(printed.strip().endswith(".o1.json"))
+        printed, code = run_cli("variants", "rank", "post", "--json")
+        ranked = json.loads(printed)
+        self.assertEqual(ranked["finalists"], [])
+        printed, code = run_cli("variants", "rank", "post")
+        self.assertIn("no variant above the threshold", printed)
+        self.assertIn("05 dev opinion, not counted: 8.5", printed)
+        self.assertIn("A second reader.", printed)
+
+    def test_the_opinions_are_in_the_json_of_a_finalist(self) -> None:
+        self.variant(1)
+        self.read_all({1: 9})
+        self.record_opinion("01", answer(5))
+        printed, code = run_cli("variants", "rank", "post", "--json")
+        finalist = json.loads(printed)["finalists"][0]
+        self.assertEqual(finalist["score"], 9)
+        self.assertEqual([o["score"] for o in finalist["opinions"]["dev"]], [5])
+
+    def test_the_new_settings_are_checked(self) -> None:
+        toml = self.root / "reelforge.toml"
+        original = toml.read_text()
+        cases = {
+            "readings = 0\n": "reader_test.readings is a whole number from 1",
+            'aggregate = "max"\n': "reader_test.aggregate is first, mean, median, min",
+        }
+        for line, message in cases.items():
+            with self.subTest(message):
+                toml.write_text(original.replace("threshold = 8\n", "threshold = 8\n" + line, 1))
+                config.project.cache_clear()
+                printed, code = run_cli("variants", "check", "post")
+                self.assertIn(message, str(code))
+
+
+class ExplicitChoiceTest(ReaderProject):
+    """`pick --below`: the author's choice under the threshold, with its decision, the history
+    of the choices, the revision of the text read and `unpick`."""
+
+    REASON = "The author prefers the new cover"
+
+    def choice(self) -> dict:
+        return json.loads((self.root / "out/post/variants/choice.json").read_text())
+
+    def test_a_variant_at_the_threshold_is_picked_only_with_a_reason(self) -> None:
+        self.variant(5)
+        self.variant(6)
+        self.read_all({5: 8, 6: 7})
+        printed, code = run_cli("variants", "pick", "post", "05")
+        self.assertIn("variant 05 is not a finalist: the finalists are none", str(code))
+        self.assertIn('reelforge variants pick post 05 --below "<reason>"', str(code))
+        self.assertFalse((self.root / "out/post/variants/choice.json").exists())
+        printed, code = run_cli("variants", "pick", "post", "05", "--below", " ")
+        self.assertIn("--below needs the reason", str(code))
+        printed, code = run_cli(
+            "variants", "pick", "post", "05", "--below", self.REASON, "--by", "spati"
+        )
+        self.assertEqual(code, 0, printed)
+        self.assertIn("below the threshold", printed)
+        picked = json.loads((self.root / "content/drafts/post/copy.json").read_text())
+        self.assertEqual(picked["hook"], "Variant five hook?")
+        choice = self.choice()
+        self.assertEqual(choice["version"], 2)
+        self.assertEqual(choice["variant"], "05")
+        self.assertEqual(len(choice["revision"]), 16)
+        decision = choice["decision"]
+        self.assertEqual(decision["by"], "spati")
+        self.assertTrue(decision["below_threshold"])
+        self.assertEqual(decision["reason"], self.REASON)
+        self.assertEqual(decision["score"], 8)
+        self.assertEqual(decision["scores"], {"dev": 8})
+        self.assertEqual(decision["thresholds"], {"dev": 8})
+        self.assertEqual(decision["finalists"], [])
+        self.assertRegex(decision["at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
+        printed, code = run_cli("check", "post")
+        self.assertEqual(code, 0, printed)
+
+    def test_a_finalist_is_never_picked_below_and_a_choice_needs_every_reading(self) -> None:
+        self.variant(1)
+        self.variant(2)
+        self.read_all({1: 9})
+        printed, code = run_cli("variants", "pick", "post", "02", "--below", self.REASON)
+        self.assertIn("incomplete, readings missing: 02 by dev", str(code))
+        self.read_all({2: 5})
+        printed, code = run_cli("variants", "pick", "post", "01", "--below", self.REASON)
+        self.assertIn("variant 01 is a finalist: pick it without --below", str(code))
+        printed, code = run_cli("variants", "pick", "post", "01")
+        self.assertEqual(code, 0, printed)
+        decision = self.choice()["decision"]
+        self.assertFalse(decision["below_threshold"])
+        self.assertIsNone(decision["reason"])
+        self.assertEqual(decision["finalists"], ["01"])
+
+    def test_a_new_pick_keeps_the_previous_choice_in_the_history(self) -> None:
+        self.variant(1)
+        self.variant(5)
+        self.read_all({1: 9, 5: 8})
+        run_cli("variants", "pick", "post", "01")
+        printed, code = run_cli("variants", "pick", "post", "05", "--below", self.REASON)
+        self.assertEqual(code, 0, printed)
+        history = self.root / "out/post/variants/choices"
+        self.assertEqual([p.name for p in history.iterdir()], ["01.json"])
+        self.assertEqual(json.loads((history / "01.json").read_text())["variant"], "01")
+        self.assertEqual(self.choice()["variant"], "05")
+        printed, code = run_cli("variants", "pick", "post", "01", "--prune")
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(sorted(p.name for p in history.iterdir()), ["01.json", "02.json"])
+
+    def test_the_old_choice_file_still_guards_the_text(self) -> None:
+        self.variant(1)
+        self.read_all({1: 9})
+        run_cli("variants", "pick", "post", "01")
+        choice = self.choice()
+        legacy = {key: choice[key] for key in ("variant", "read", "hidden")}
+        (self.root / "out/post/variants/choice.json").write_text(json.dumps(legacy))
+        printed, code = run_cli("check", "post")
+        self.assertEqual(code, 0, printed)
+        drafts = self.root / "content/drafts/post/copy.json"
+        copy = json.loads(drafts.read_text())
+        copy["hook"] = "Another hook?"
+        drafts.write_text(json.dumps(copy))
+        printed, code = run_cli("check", "post")
+        self.assertIn("is not the variant 01 the readers read", str(code))
+
+    def test_a_choice_whose_revision_is_not_its_text_stops(self) -> None:
+        self.variant(1)
+        self.read_all({1: 9})
+        run_cli("variants", "pick", "post", "01")
+        choice = self.choice()
+        choice["read"]["hook"] = "Edited by hand?"
+        (self.root / "out/post/variants/choice.json").write_text(json.dumps(choice))
+        printed, code = run_cli("check", "post")
+        self.assertIn("choice.json of post does not hold", str(code))
+
+    def test_unpick_undoes_the_choice_and_keeps_it_in_the_history(self) -> None:
+        printed, code = run_cli("variants", "unpick", "post")
+        self.assertIn("no variant of post is picked", str(code))
+        self.variant(1)
+        self.read_all({1: 9})
+        run_cli("variants", "pick", "post", "01")
+        drafts = self.root / "content/drafts/post/copy.json"
+        copy = json.loads(drafts.read_text())
+        copy["hook"] = "Another hook?"
+        drafts.write_text(json.dumps(copy))
+        printed, code = run_cli("variants", "unpick", "post")
+        self.assertEqual(code, 0, printed)
+        self.assertFalse((self.root / "out/post/variants/choice.json").exists())
+        undone = json.loads((self.root / "out/post/variants/choices/01.json").read_text())
+        self.assertEqual(undone["variant"], "01")
+        self.assertIn("undone", undone)
+        self.assertEqual(json.loads(drafts.read_text())["hook"], "Another hook?")
+        printed, code = run_cli("check", "post")
+        self.assertEqual(code, 0, printed)
+
+    def test_an_unknown_option_of_pick_stops(self) -> None:
+        self.variant(1)
+        self.read_all({1: 9})
+        printed, code = run_cli("variants", "pick", "post", "01", "--force")
+        self.assertIn("«--force» is not an option, they are --prune", str(code))
+        self.assertFalse((self.root / "out/post/variants/choice.json").exists())
+
+    def test_a_reason_is_never_an_option_and_the_history_never_overwrites(self) -> None:
+        self.variant(1)
+        self.variant(5)
+        self.read_all({1: 9, 5: 8})
+        printed, code = run_cli("variants", "pick", "post", "05", "--below", "--prune")
+        self.assertIn("«--below» is not an option", str(code))
+        run_cli("variants", "pick", "post", "01")
+        run_cli("variants", "pick", "post", "05", "--below", self.REASON)
+        run_cli("variants", "pick", "post", "01")
+        history = self.root / "out/post/variants/choices"
+        (history / "01.json").unlink()
+        run_cli("variants", "pick", "post", "05", "--below", self.REASON)
+        self.assertEqual(sorted(p.name for p in history.iterdir()), ["02.json", "03.json"])
+        self.assertEqual(json.loads((history / "03.json").read_text())["variant"], "01")

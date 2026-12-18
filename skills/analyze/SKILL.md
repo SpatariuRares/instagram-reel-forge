@@ -29,7 +29,7 @@ Run `reelforge report <day>` from the project root (default day `7`, or `$0` if 
 - If `reelforge report <day>` returns no data rows (header only in TSV, or `[]` in JSON) — for example because recent posts have not reached day `7` yet — fall back to `reelforge report` with no checkpoint argument, which selects the latest available reading for each published item. Note each row's `reading` day when comparing rows from mixed checkpoints.
 - If `reelforge report` is still empty (zero rows), stop and explain to the user that no `insights.json` readings were found: `reelforge` never calls Instagram APIs, and the project's external publishing app writes `insights.json` beside published posts (under `states.published.path` or another state folder).
 
-Each row reports: `post`, `kind`, `model`, `published`, `weekday`, `hour`, `reading`, `hook`, `outfit`, `slides`, `views`, `reach`, `saved`, `shares`, `interactions`, `saved_pct`, `shares_pct`, `avg_watch_s`, `skip_pct`, `follows`, `profile_visits`.
+Each row reports: `post`, `kind`, `model`, `published`, `weekday`, `hour`, `reading`, `hook`, `outfit`, `slides`, `views`, `reach`, `saved`, `shares`, `interactions`, `saved_pct`, `shares_pct`, `avg_watch_s`, `skip_pct`, `follows`, `profile_visits`, `reader_score`, `reader_below`.
 
 A row with an empty `model` is a post made outside the Engine (no `copy.json`): its `hook` is the first line of the caption that went out, and it has no `outfit` or `slides`. Compare it with the other rows of its `kind` on rates and hook formula; in step 2, skip its `copy.json` and read its critiques only if the folder has them.
 
@@ -49,6 +49,7 @@ Always compare each `kind` separately — **reels against reels** (`reel`) and *
   - **Reels**: look at `skip_pct` (share of viewers leaving in the first seconds — directly measures the hook) and `avg_watch_s` (average watch duration in seconds), together with `page.preset.metric` (`saved_pct`, `shares_pct`, `follows`, `profile_visits`).
   - **Carousels and images**: look at `saved_pct`, `shares_pct`, and `page.preset.metric`, followed by `follows` and `profile_visits` relative to `reach`.
 - **Group** rows within each `kind` by: hook formula, `model`, slide sequence (`slides`), `outfit` (when a presenter is used), `weekday`, and `hour`.
+- **Reader test**: when rows carry `reader_score`, set the simulated readers' score beside `page.preset.metric` and say whether higher scores went with better rates; compare the texts picked under the threshold (`reader_below` yes) with the others. The readers are simulated, so a lesson from this is a signal until 5 or more posts agree.
 
 ## 4. Evidence prudence
 

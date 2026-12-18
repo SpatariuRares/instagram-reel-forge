@@ -56,6 +56,8 @@ EXPECTED_COLUMNS = (
     "skip_pct",
     "follows",
     "profile_visits",
+    "reader_score",
+    "reader_below",
 )
 
 
@@ -248,6 +250,8 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 "",
                 "",
                 "11",
+                "",
+                "",
             ],
         )
         self.assertEqual(
@@ -274,8 +278,33 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 "38.2",
                 "9",
                 "24",
+                "",
+                "",
             ],
         )
+
+    def test_the_reader_test_of_the_publication_is_beside_the_metrics(self) -> None:
+        insights = {
+            "post": {
+                "id": "103",
+                "published": "2026-12-18T10:00:00+01:00",
+                "readings": {"2": {"metrics": {"views": 10, "reach": 8, "saved": 1}}},
+            }
+        }
+        folder = write_explainer(self.content, "astra", insights=insights)
+        (folder / "publication.json").write_text(
+            json.dumps({"reader_test": {"variant": "05", "score": 8, "below_threshold": True}})
+        )
+        json_out, code = run_cli("report", "--json")
+        self.assertEqual(code, 0)
+        [row] = json.loads(json_out)
+        self.assertEqual((row["reader_score"], row["reader_below"]), (8, True))
+        tsv_out, code = run_cli("report")
+        self.assertEqual(tsv_out.splitlines()[1].split("\t")[-2:], ["8", "yes"])
+        (folder / "publication.json").write_text("[not an object]")
+        json_out, code = run_cli("report", "--json")
+        self.assertEqual(code, 0)
+        self.assertIsNone(json.loads(json_out)[0]["reader_score"])
 
     def test_checkpoint_filtering_and_json_output(self) -> None:
         write_explainer(
@@ -355,6 +384,8 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                 "41.5",
                 "4",
                 "13",
+                "",
+                "",
             ],
         )
 
@@ -386,6 +417,8 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                     "skip_pct": None,
                     "follows": None,
                     "profile_visits": None,
+                    "reader_score": None,
+                    "reader_below": None,
                 },
                 {
                     "post": "post-01",
@@ -409,6 +442,8 @@ class ReportTsvAndJoinTest(unittest.TestCase):
                     "skip_pct": None,
                     "follows": None,
                     "profile_visits": None,
+                    "reader_score": None,
+                    "reader_below": None,
                 },
             ],
         )
@@ -715,6 +750,8 @@ class PresenterlessAndFolderTest(unittest.TestCase):
                 "",
                 "",
                 "0.0",
+                "",
+                "",
                 "",
                 "",
                 "",

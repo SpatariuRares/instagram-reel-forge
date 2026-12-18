@@ -15,7 +15,9 @@ URL = "https://www.instagram.com/p/ABC_123/"
 DAY = "2026-12-16"
 
 
-class RecordTest(HandoffProjectTest):
+class RecordProject(HandoffProjectTest):
+    """A project with one draft to record, no network and no git."""
+
     def setUp(self) -> None:
         super().setUp()
         self.write_config(formats=("reel", "carousel"))
@@ -44,6 +46,8 @@ class RecordTest(HandoffProjectTest):
     def record(self, *args: str) -> tuple[str, object]:
         return run_cli("record", *args)
 
+
+class RecordTest(RecordProject):
     def test_record_moves_the_draft_keeping_every_file_and_writes_the_publication(self):
         before = self.files(self.draft)
         printed, code = self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
@@ -164,3 +168,109 @@ class RecordTest(HandoffProjectTest):
     def test_the_help_shows_an_example(self):
         printed, _ = run_cli("--help")
         self.assertIn("record skydive --url https://www.instagram.com/p/", printed)
+
+
+class RecordReaderTestTest(RecordProject):
+    """The reader test of the post, when a variant was picked, goes into publication.json, so
+    the analysis can set the simulated scores beside the real metrics."""
+
+    def choice(self, **decision: object) -> None:
+        folder = self.root / "out/skydive/variants"
+        folder.mkdir(parents=True, exist_ok=True)
+        data = {
+            "version": 2,
+            "variant": "05",
+            "read": {"hook": "x"},
+            "hidden": [],
+            "revision": "0123456789abcdef",
+            "decision": {
+                "at": "2026-12-18T10:00:00+00:00",
+                "by": "spati",
+                "below_threshold": True,
+                "reason": "The new cover",
+                "score": 8,
+                "scores": {"dev": 8},
+                "thresholds": {"dev": 8},
+                "readings": {"dev": 1},
+                "aggregates": {"dev": "mean"},
+                "finalists": [],
+                "simulated": "Simulated readers.",
+                **decision,
+            },
+        }
+        (folder / "choice.json").write_text(json.dumps(data))
+
+    def test_the_picked_variant_and_its_decision_are_recorded(self):
+        self.choice()
+        printed, code = self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        self.assertEqual(code, 0, code)
+        publication = json.loads((self.published / "publication.json").read_text())
+        self.assertEqual(
+            publication["reader_test"],
+            {
+                "variant": "05",
+                "revision": "0123456789abcdef",
+                "below_threshold": True,
+                "reason": "The new cover",
+                "by": "spati",
+                "score": 8,
+                "scores": {"dev": 8},
+                "thresholds": {"dev": 8},
+                "simulated": True,
+            },
+        )
+        self.assertEqual(publication["url"], URL)
+        printed, code = self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        self.assertEqual(code, 0, code)
+        self.assertIn("already recorded", printed)
+
+    def test_an_old_choice_file_records_the_variant_alone(self):
+        folder = self.root / "out/skydive/variants"
+        folder.mkdir(parents=True)
+        (folder / "choice.json").write_text(
+            json.dumps({"variant": "04", "read": {"hook": "x"}, "hidden": []})
+        )
+        self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        publication = json.loads((self.published / "publication.json").read_text())
+        self.assertEqual(publication["reader_test"]["variant"], "04")
+        self.assertIsNone(publication["reader_test"]["below_threshold"])
+        self.assertEqual(len(publication["reader_test"]["revision"]), 16)
+
+    def test_a_decision_written_by_hand_with_finalist_false_is_below_the_threshold(self):
+        folder = self.root / "out/skydive/variants"
+        folder.mkdir(parents=True)
+        decision = {"by": "author", "finalist": False, "reason": "The new cover"}
+        (folder / "choice.json").write_text(
+            json.dumps({"variant": "05", "read": {"hook": "x"}, "hidden": [], "decision": decision})
+        )
+        self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        summary = json.loads((self.published / "publication.json").read_text())["reader_test"]
+        self.assertEqual(
+            (summary["below_threshold"], summary["reason"], summary["by"]),
+            (True, "The new cover", "author"),
+        )
+
+    def test_a_broken_choice_file_stops_the_record_before_anything_moves(self):
+        folder = self.root / "out/skydive/variants"
+        folder.mkdir(parents=True)
+        for text, message in (("{broken", "is not JSON"), ("[1]", "is not a JSON object")):
+            with self.subTest(message):
+                (folder / "choice.json").write_text(text)
+                printed, code = self.record(
+                    "skydive", "--url", URL, "--date", DAY, "--account=spat.i00"
+                )
+                self.assertIn(message, str(code))
+                self.assertTrue(self.draft.is_dir())
+        (folder / "choice.json").write_text(
+            json.dumps({"variant": "05", "read": {}, "hidden": [], "decision": "by hand"})
+        )
+        printed, code = self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        self.assertEqual(code, 0, code)
+
+    def test_a_publication_recorded_before_keeps_its_data(self):
+        self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        self.choice()
+        before = (self.published / "publication.json").read_text()
+        printed, code = self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        self.assertEqual(code, 0, code)
+        self.assertEqual((self.published / "publication.json").read_text(), before)

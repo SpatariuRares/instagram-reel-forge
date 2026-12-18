@@ -34,6 +34,8 @@ COLUMNS = (
     "skip_pct",
     "follows",
     "profile_visits",
+    "reader_score",
+    "reader_below",
 )
 RATE_COLUMNS = frozenset({"saved_pct", "shares_pct", "avg_watch_s"})
 WHITESPACE_RUN = re.compile(r"[\t\r\n]+")
@@ -234,14 +236,28 @@ def rows(content: Path, checkpoint: int | None = None) -> list[dict]:
                 file=sys.stderr,
             )
             shared = None
+        reader = _reader_test(path.parent)
         for kind, day, dt, metrics in selected:
             creative = shared or _creative_without_copy(data[kind])
-            collected.append(
-                (dt.astimezone(UTC), _build_row(path, post_id, kind, day, dt, metrics, creative))
-            )
+            row = _build_row(path, post_id, kind, day, dt, metrics, creative)
+            collected.append((dt.astimezone(UTC), row | reader))
     collected.sort(key=lambda item: (item[1]["post"], item[1]["kind"]))
     collected.sort(key=lambda item: item[0], reverse=True)
     return [row for _, row in collected]
+
+
+def _reader_test(folder: Path) -> dict:
+    """The simulated reader score of the post in `folder` and whether its text was picked below
+    the threshold, from the `reader_test` of its publication.json; empty without one."""
+    file = folder / "publication.json"
+    try:
+        found = json.loads(file.read_text()) if file.is_file() else None
+    except json.JSONDecodeError:
+        found = None
+    data = found.get("reader_test") if isinstance(found, dict) else None
+    if not isinstance(data, dict):
+        return {"reader_score": None, "reader_below": None}
+    return {"reader_score": data.get("score"), "reader_below": data.get("below_threshold")}
 
 
 def _format_cell(column: str, value: object) -> str:
@@ -249,6 +265,8 @@ def _format_cell(column: str, value: object) -> str:
         return ""
     if column in RATE_COLUMNS:
         return f"{value:.1f}"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
     if column == "hook":
         return WHITESPACE_RUN.sub(" ", str(value))
     return str(value)
