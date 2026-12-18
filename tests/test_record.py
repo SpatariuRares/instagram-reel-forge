@@ -236,6 +236,20 @@ class RecordReaderTestTest(RecordProject):
         self.assertIsNone(publication["reader_test"]["below_threshold"])
         self.assertEqual(len(publication["reader_test"]["revision"]), 16)
 
+    def test_a_decision_written_by_hand_with_finalist_false_is_below_the_threshold(self):
+        folder = self.root / "out/skydive/variants"
+        folder.mkdir(parents=True)
+        decision = {"by": "author", "finalist": False, "reason": "The new cover"}
+        (folder / "choice.json").write_text(
+            json.dumps({"variant": "05", "read": {"hook": "x"}, "hidden": [], "decision": decision})
+        )
+        self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
+        summary = json.loads((self.published / "publication.json").read_text())["reader_test"]
+        self.assertEqual(
+            (summary["below_threshold"], summary["reason"], summary["by"]),
+            (True, "The new cover", "author"),
+        )
+
     def test_a_publication_recorded_before_keeps_its_data(self):
         self.record("skydive", "--url", URL, "--date", DAY, "--account=spat.i00")
         self.choice()

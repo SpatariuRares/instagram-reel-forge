@@ -150,7 +150,7 @@ class DeliveryTest(HandoffProjectTest):
         self.assertEqual(JpegRenderer.captures, [9, 1])
         for n, data in others.items():
             self.assertEqual((self.out / f"post-{n}.jpg").read_bytes(), data)
-        self.assertEqual(len(list((self.out / ".slides").iterdir())), 9)
+        self.assertEqual(len(list((self.out / "carousel/.slides").iterdir())), 9)
 
     def test_a_changed_caption_renders_no_slide(self):
         self.deliver()

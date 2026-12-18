@@ -116,10 +116,14 @@ def reader_summary(name: str, out: Path) -> dict | None:
         return None
     choice = json.loads(file.read_text())
     decision = choice.get("decision", {})
+    below = decision.get("below_threshold")
+    if below is None and isinstance(decision.get("finalist"), bool):
+        # A decision written by hand before the engine kept one: `finalist: false`.
+        below = not decision["finalist"]
     return {
         "variant": choice.get("variant"),
         "revision": choice.get("revision") or reader_test.revision(choice.get("read", {})),
-        "below_threshold": decision.get("below_threshold"),
+        "below_threshold": below,
         "reason": decision.get("reason"),
         "by": decision.get("by"),
         "score": decision.get("score"),

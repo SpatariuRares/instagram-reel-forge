@@ -13,7 +13,8 @@ the brand pack (tokens, fonts, assets, blocks, models), reelforge.toml, the engi
 the engine version (the source fingerprint), and the rendered files are intact (one hash per
 format, in <renders>/<post>/delivery.json). Otherwise only the formats concerned are rendered
 again: a changed source renders the whole post, a deleted or altered slide only the carousel.
-The slides of the carousel are cached one by one in <renders>/<post>/.slides/ (render.py): a
+The slides of the carousel are cached one by one in <renders>/<post>/carousel/.slides/
+(render.py): a
 render of the carousel takes again only the slides whose key changed. `force` renders everything,
 the cached slides too. Before the delivery is declared ready, the slides are checked for
 order, number and size against the template of the carousel."""
@@ -34,7 +35,8 @@ from . import brand, config, handoff, media_probe, paths, post_formats
 from .content import composed
 
 RECEIPT = "delivery.json"
-# The cache of the carousel slides, one file per slide key, in <renders>/<post>/.
+# The cache of the carousel slides, one file per slide key, in the carousel project
+# <renders>/<post>/carousel/.
 SLIDE_CACHE = ".slides"
 FOLDER = "delivery"
 CAPTION = "caption"
@@ -290,7 +292,7 @@ def deliver(
     count = slides()
     hashes = media_hashes(media_of(out_folder, formats, count))
     if force:
-        shutil.rmtree(out_folder / SLIDE_CACHE, ignore_errors=True)
+        shutil.rmtree(out_folder / "carousel" / SLIDE_CACHE, ignore_errors=True)
     if force or previous.get("source") != source:
         stale = (*formats, CAPTION)
     else:

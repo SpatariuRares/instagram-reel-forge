@@ -672,7 +672,7 @@ the engine templates and the engine version are unchanged and the rendered files
 hashes in `<renders>/<post>/delivery.json`. A changed source renders the whole post again; a
 deleted or altered slide renders only the carousel. `--force` renders everything again.
 
-Every render of the carousel (`render`, `deliver`) caches each slide in `<renders>/<post>/.slides/`
+Every render of the carousel (`render`, `deliver`) caches each slide in `<renders>/<post>/carousel/.slides/`
 under a key: the slide's own fields, its block, its number of the total and its time, the post's
 other drawn fields (the hook, the name: a template may show them on any slide), the files of the
 post but `copy.json`, the brand pack, the engine and the Renderer. The Renderer takes only the

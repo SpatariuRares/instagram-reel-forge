@@ -171,7 +171,7 @@ def render(
     if REEL in parts:
         render_reel(folder / REEL, folder / "reel.mp4", f"{cf}/reel", probe, plan=planned.reel)
     if CAROUSEL in parts:
-        slides(folder, planned.carousel, post, paths.post_folder(cf, content))
+        slides(folder, planned.carousel, post=post, source=paths.post_folder(cf, content))
     if IMAGE in parts:
         image = renderer.current().snapshot(folder / IMAGE, planned.image)
         shutil.move(image, folder / "image.jpg")
@@ -255,13 +255,27 @@ def slide_keys(post: dict, source: Path, plan: compose.CarouselPlan) -> list[str
     return keys
 
 
-def slides(folder: Path, plan: compose.CarouselPlan, post: dict, source: Path) -> None:
+def slides(
+    folder: Path,
+    plan: compose.CarouselPlan,
+    *,
+    post: dict | None = None,
+    source: Path | None = None,
+) -> None:
     """The slides of the carousel as JPEG, in place of the previous ones: post-1.jpg, post-2.jpg,
-    … in the order of the plan; an animated slide is an MP4 (post-N.mp4) in its place. Each slide
-    is cached under its key (slide_keys) in .slides/: the Renderer takes only the slides whose
-    key is not there, and the cache keeps only the keys of this carousel."""
+    … in the order of the plan; an animated slide is an MP4 (post-N.mp4) in its place. With the
+    `post` and its `source` folder each slide is cached under its key (slide_keys) in
+    carousel/.slides/: the Renderer takes only the slides whose key is not there, and the cache
+    keeps only the keys of this carousel. Without them every slide is taken."""
+    if post is None or source is None:
+        images = renderer.current().slides(folder / CAROUSEL, plan)
+        clear_slides(folder)
+        for number, image in enumerate(images, start=1):
+            suffix = ".mp4" if image.suffix.lower() == ".mp4" else ".jpg"
+            shutil.move(image, folder / f"post-{number}{suffix}")
+        return
     keys = slide_keys(post, source, plan)
-    cache = folder / delivery.SLIDE_CACHE
+    cache = folder / CAROUSEL / delivery.SLIDE_CACHE
 
     def cached(key: str) -> Path | None:
         return next((path for path in cache.glob(f"{key}.*") if path.is_file()), None)
@@ -271,19 +285,15 @@ def slides(folder: Path, plan: compose.CarouselPlan, post: dict, source: Path) -
     if missing:
         subset = replace(plan, slides=tuple(slide for slide, _ in missing))
         images = renderer.current().slides(folder / CAROUSEL, subset)
-        if len(images) != len(missing):
-            sys.exit(
-                f"{folder / CAROUSEL}: the Renderer took {len(images)} slides of the "
-                f"{len(missing)} asked"
-            )
         cache.mkdir(parents=True, exist_ok=True)
-        for (_, key), image in zip(missing, images, strict=True):
+        # A Renderer that took fewer slides leaves the others missing, for the checks to name.
+        for (_, key), image in zip(missing, images, strict=False):
             suffix = ".mp4" if image.suffix.lower() == ".mp4" else ".jpg"
             shutil.move(image, cache / f"{key}{suffix}")
     clear_slides(folder)
     for number, key in enumerate(keys, start=1):
-        image = cached(key)
-        shutil.copyfile(image, folder / f"post-{number}{image.suffix}")
+        if image := cached(key):
+            shutil.copyfile(image, folder / f"post-{number}{image.suffix}")
     for path in cache.glob("*") if cache.is_dir() else ():
         if path.stem not in keys:
             path.unlink()
