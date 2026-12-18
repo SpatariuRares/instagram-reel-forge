@@ -12,6 +12,7 @@ from reelforge import states
 from .examples import write_post
 
 CF = "00000000001"
+NOT_COMMITTED = "not committed: the content folder is not a git repo of its own, commit it by hand"
 
 
 def git(repo: Path, *args: str) -> str:
@@ -56,6 +57,7 @@ class GitRepoTest(unittest.TestCase):
         self.assertEqual(move.folder, self.content / "approvati" / CF)
         self.assertTrue(move.done)
         self.assertIsNone(move.unsaved)
+        self.assertEqual(move.note(CF), f"{CF}: moved to approvati/")
         self.assertFalse((self.content / "bozze" / CF).exists())
         self.assertEqual(sorted(p.name for p in move.folder.iterdir()), ["copy.json", "facts.json"])
         self.assertEqual(git(self.content, "status", "--porcelain"), "")
@@ -140,13 +142,18 @@ class NoGitTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def test_without_git_the_post_only_moves(self) -> None:
+    def test_without_git_the_post_only_moves_and_says_nothing_was_committed(self) -> None:
         write_post(self.content, CF, "bozze")
         move = states.approve(CF, self.content, self.git)
-        self.assertEqual(move, states.Move(self.content / "approvati" / CF, done=True))
-        self.assertEqual(move.note(CF), f"{CF}: moved to approvati/")
+        self.assertEqual(
+            move, states.Move(self.content / "approvati" / CF, done=True, committed=False)
+        )
+        self.assertEqual(move.note(CF), f"{CF}: moved to approvati/, {NOT_COMMITTED}")
         move = states.mark_published(CF, self.content, self.git)
-        self.assertEqual(move, states.Move(self.content / "pubblicati" / CF, done=True))
+        self.assertEqual(
+            move, states.Move(self.content / "pubblicati" / CF, done=True, committed=False)
+        )
+        self.assertEqual(move.note(CF), f"{CF}: moved to pubblicati/, {NOT_COMMITTED}")
         self.assertEqual(sorted(p.name for p in move.folder.iterdir()), ["copy.json", "facts.json"])
         self.assertEqual(
             sorted(p.name for p in self.content.iterdir()), ["approvati", "bozze", "pubblicati"]
@@ -155,7 +162,9 @@ class NoGitTest(unittest.TestCase):
     def test_a_draft_out_by_hand_is_marked_published_straight_from_the_drafts(self) -> None:
         write_post(self.content, CF, "bozze")
         move = states.mark_published(CF, self.content, self.git)
-        self.assertEqual(move, states.Move(self.content / "pubblicati" / CF, done=True))
+        self.assertEqual(
+            move, states.Move(self.content / "pubblicati" / CF, done=True, committed=False)
+        )
         self.assertFalse((self.content / "bozze" / CF).exists())
         self.assertFalse((self.content / "approvati").exists())
 

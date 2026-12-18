@@ -144,6 +144,7 @@ size = "1024x1024"              # optional: without it the server picks
 
 [checks]                        # optional: project check commands run by `reelforge check`
 commands = [["python3", "check.py"]]
+after_render = [["python3", "layout.py"]]  # optional: run by `reelforge render` on the result
 ```
 
 All the fields, with the allowed values: `src/reelforge/config.py`.
@@ -156,6 +157,15 @@ exit 2), while a command that cannot start or finish within the check timeout is
 stderr without blocking the writer (exit 3 when no check failed; the plugin hook prints it on stderr and
 exits 0). When one check cannot start and another fails, both are reported and the failure still
 blocks.
+
+`after_render` (the same shape) declares the checks of the rendered post, such as a layout check
+that opens the rendered carousel in a browser. Once `reelforge render` (or `deliver`, which renders
+with it) has written the media of a post, it runs every command in order from the project root
+without a shell, with the rendered folder of the post appended (`<renders>/<post>`, holding
+`post-N.jpg`, `reel.mp4`, `image.jpg` and the projects `carousel/`, `reel/`, `image/`). A non-zero
+exit stops the render with exit 1 and the output of every failing command; the rendered files stay
+to look at. A command that cannot start or finish within 120 s (300 s across all of them) stops it
+with exit 3. A render of the caption alone runs none, and `reelforge check` never runs them.
 
 ### What a page type switches
 
@@ -600,6 +610,9 @@ reelforge reference           # rewrite the reference examples in the configured
 reelforge facts <type> <id>   # facts.json from the source of the post type
 reelforge approve <post>      # drafts → approved, with commit and push in the content repo
 reelforge mark-published <post>  # → published, with commit and push
+                              # content/ not a git repo of its own (a plain folder, or a folder
+                              # inside the project's repo): they only move the post and print
+                              # "not committed: …"; commit it by hand
 reelforge deliver <post> [--force] [--json]  # checked delivery: slides, caption, preview, ZIP
 reelforge record <post> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>] [--formats=a,b] [--json]
                               # a post published by hand, recorded locally (no git, no network)

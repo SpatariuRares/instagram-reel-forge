@@ -42,6 +42,8 @@ file or a field is missing it stops with `ConfigError`, never with a guessed val
 
     [checks]                       # optional: project check commands run by `reelforge check`
     commands = [["python3", "check.py"]]  # run from the project root with the post id appended
+    after_render = [["python3", "layout.py"]]  # run by `reelforge render` once the media are
+                                   # written, with the rendered folder of the post appended
 
 `python_path` lists the folders where the Python modules the brand pack names live (`[cover] art`
 and `[texts] rules` of brand.toml): they go in front of `sys.path`, in the order given, before the
@@ -125,6 +127,10 @@ def voice_file_section(name: str) -> str:
     )
 
 
+# The keys of [checks]: the commands of `reelforge check` and those after the render.
+CHECK_KEYS = ("commands", "after_render")
+
+
 @dataclass(frozen=True)
 class ImageSettings:
     """The settings of the openai-compatible Image Provider, [images.openai-compatible], the
@@ -201,6 +207,8 @@ class Config:
     preset: Preset | None = None
     # The project check commands run by `reelforge check` after the engine rules pass.
     checks: tuple[tuple[str, ...], ...] = ()
+    # The project check commands run by `reelforge render` on the rendered folder of the post.
+    after_render_checks: tuple[tuple[str, ...], ...] = ()
     # The Instagram account of the page (page.account), the default of `reelforge record`.
     account: str | None = None
 
@@ -322,6 +330,7 @@ def parse(file: Path, content: str) -> Config:
         python_path=_python_path(file, data.get("python_path")),
         preset=preset,
         checks=_checks(file, data.get("checks")),
+        after_render_checks=_checks(file, data.get("checks"), "after_render"),
         account=account.strip().removeprefix("@") if account else None,
     )
 
@@ -489,21 +498,24 @@ def _post_types(file: Path, table: object) -> dict[str, PostType]:
     return types
 
 
-def _checks(file: Path, table: object) -> tuple[tuple[str, ...], ...]:
-    """The project check commands of [checks], each a non-empty list of non-empty strings."""
+def _checks(file: Path, table: object, key: str = "commands") -> tuple[tuple[str, ...], ...]:
+    """The project check commands under `key` of [checks] (`commands`, run by `reelforge check`,
+    or `after_render`, run by `reelforge render`), each a non-empty list of non-empty strings."""
     if table is None:
         return ()
     if not isinstance(table, dict):
         raise ConfigError(f"{file}: checks is a table with commands, a list of check commands")
-    for key in table:
-        if key != "commands":
-            raise ConfigError(f"{file}: checks.{key} is not a key of [checks] (only commands)")
-    commands = table.get("commands")
+    for known in table:
+        if known not in CHECK_KEYS:
+            raise ConfigError(
+                f"{file}: checks.{known} is not a key of [checks] (only {', '.join(CHECK_KEYS)})"
+            )
+    commands = table.get(key)
     if commands is None:
         return ()
     if not isinstance(commands, list):
         raise ConfigError(
-            f"{file}: checks.commands (the project check commands) is a list of commands, each "
+            f"{file}: checks.{key} (the project check commands) is a list of commands, each "
             "a non-empty list of non-empty strings"
         )
     parsed: list[tuple[str, ...]] = []
@@ -514,7 +526,7 @@ def _checks(file: Path, table: object) -> tuple[tuple[str, ...], ...]:
             or not all(_filled(part) for part in command)
         ):
             raise ConfigError(
-                f"{file}: checks.commands[{index}] is not a valid check command: each command is "
+                f"{file}: checks.{key}[{index}] is not a valid check command: each command is "
                 "a non-empty list of non-empty strings"
             )
         parsed.append(tuple(command))

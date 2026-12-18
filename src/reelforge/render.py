@@ -15,6 +15,7 @@ from pathlib import Path
 from . import (
     assets_check,
     brand,
+    checks,
     compose,
     handoff,
     media_probe,
@@ -25,6 +26,7 @@ from . import (
     renderer,
 )
 from .assets import music
+from .config import project
 from .content import composed
 from .media_probe import MediaProbe
 from .models import Model, all_models
@@ -168,6 +170,23 @@ def render(
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "caption.txt").write_text(post["caption"] + "\n")
     handoff.write(cf, post, content, folder, formats=parts, reel=planned.reel)
+    if set(parts) - {CAPTION}:
+        checked_after_render(cf, folder)
+
+
+def checked_after_render(cf: str, folder: Path) -> None:
+    """The project's checks after the render (`[checks] after_render`) on the rendered `folder`
+    of the post: a failing one stops with its output (the files stay, to look at), one that cannot
+    run stops with exit 3."""
+    config = project()
+    if not config.after_render_checks:
+        return
+    report = checks.after_render(config.after_render_checks, folder, config.root)
+    if report.failures:
+        sys.exit(report.failure_message(cf))
+    if report.unavailable:
+        print(report.unavailable_message(cf), file=sys.stderr)
+        sys.exit(checks.UNAVAILABLE)
 
 
 def check(project: Path, label: str) -> None:
