@@ -797,6 +797,30 @@ class ChecksConfigTest(ProjectTest):
             (("python3", "check.py"), ("python3", "other.py", "--strict")),
         )
 
+    def test_after_render_commands_are_read_apart_from_the_commands(self) -> None:
+        self.write_config(
+            VALID
+            + '\n[checks]\ncommands = [["python3", "check.py"]]\n'
+            + 'after_render = [["python3", "-B", "layout.py"]]\n'
+        )
+        loaded = load(self.inside)
+        self.assertEqual(loaded.checks, (("python3", "check.py"),))
+        self.assertEqual(loaded.after_render_checks, (("python3", "-B", "layout.py"),))
+        self.write_config(VALID + '\n[checks]\ncommands = [["python3", "check.py"]]\n')
+        self.assertEqual(load(self.inside).after_render_checks, ())
+
+    def test_malformed_after_render_checks_are_refused_with_the_key(self) -> None:
+        for toml, key in (
+            ('after_render = "python3 layout.py"', "checks.after_render"),
+            ('after_render = ["python3", "layout.py"]', "checks.after_render[0]"),
+            ('after_render = [["python3", ""]]', "checks.after_render[0]"),
+        ):
+            with self.subTest(toml=toml):
+                self.write_config(VALID + f"\n[checks]\n{toml}\n")
+                with self.assertRaises(ConfigError) as error:
+                    load(self.inside)
+                self.assertIn(key, str(error.exception))
+
     def test_malformed_checks_are_refused_with_the_key(self) -> None:
         wrong = {
             "checks": 'checks = [["python3", "check.py"]]\n\n' + VALID,

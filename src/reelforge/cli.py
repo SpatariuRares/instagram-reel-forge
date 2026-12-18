@@ -37,7 +37,8 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # post-N.jpg or post-N.mp4 for an animated
                             # slide, image.jpg);
                             # always write caption.txt and handoff.json
-                            # reel audio at social level; stops if the reel is slow
+                            # reel audio at social level; stops if the reel is slow; then the
+                            # [checks] after_render commands on <renders>/<name>/
     render <name> reel|carousel|image|caption  # only that piece, even when not configured;
                             # refresh handoff.json; immagine = image in this position
     deliver <name> [--force] [--json]  # a delivery to open with one command: check, render
