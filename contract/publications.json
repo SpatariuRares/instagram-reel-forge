@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "description": "Records the engine writes (valid) and values it refuses (invalid, with the field that fails).",
+  "valid": [
+    {"url": "https://www.instagram.com/p/EXAMPLE1/", "date": "2026-12-20", "account": "example.page", "formats": ["image"]},
+    {"url": "https://www.instagram.com/reel/EXAMPLE_2/", "date": "2026-12-18", "account": "example.page", "formats": ["reel"]},
+    {"url": "https://www.instagram.com/p/EXAMPLE-3/", "date": "2026-12-16", "account": "example.page", "formats": ["carousel", "reel"]}
+  ],
+  "invalid": [
+    {"because": "not an Instagram permalink", "field": "url", "record": {"url": "https://example.com/p/EXAMPLE1/", "date": "2026-12-20", "account": "example.page", "formats": ["image"]}},
+    {"because": "not a YYYY-MM-DD date", "field": "date", "record": {"url": "https://www.instagram.com/p/EXAMPLE1/", "date": "20/12/2026", "account": "example.page", "formats": ["image"]}},
+    {"because": "not a real day", "field": "date", "record": {"url": "https://www.instagram.com/p/EXAMPLE1/", "date": "2026-02-30", "account": "example.page", "formats": ["image"]}},
+    {"because": "not an Instagram account", "field": "account", "record": {"url": "https://www.instagram.com/p/EXAMPLE1/", "date": "2026-12-20", "account": "example page", "formats": ["image"]}},
+    {"because": "unknown format", "field": "formats", "record": {"url": "https://www.instagram.com/p/EXAMPLE1/", "date": "2026-12-20", "account": "example.page", "formats": ["story"]}}
+  ]
+}

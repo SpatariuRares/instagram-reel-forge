@@ -1,0 +1,6 @@
+{
+  "format": "explainer",
+  "name": "Example image",
+  "hook": "Recorded with reelforge record",
+  "formats": ["image"]
+}

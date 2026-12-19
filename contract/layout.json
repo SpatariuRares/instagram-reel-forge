@@ -1,0 +1,28 @@
+{
+  "contract_version": 1,
+  "content": "the content folder of the project: [folders] content of reelforge.toml",
+  "states": {
+    "drafts": {
+      "default_folder": "drafts",
+      "meaning": "a post being written; not yet approved"
+    },
+    "approved": {
+      "default_folder": "approved",
+      "meaning": "approved with `reelforge approve`; ready to be scheduled"
+    },
+    "published": {
+      "default_folder": "published",
+      "meaning": "published on Instagram: moved by `reelforge record` (with publication.json) or by `reelforge mark-published` (without)"
+    }
+  },
+  "state_folder_names": "[states] of reelforge.toml may rename each folder; read the names from there, the keys stay drafts, approved, published",
+  "post_folder": "<content>/<state folder>/<post id>/: one folder per post, in exactly one state",
+  "post_id_pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+  "post_id_meaning": "the folder name is the post id; the engine gives no meaning to its parts, a YYYY-MM-DD prefix is a convention of the project",
+  "files": {
+    "copy.json": "in every post folder: the texts; its optional formats field is described by copy.schema.json and formats.json",
+    "publication.json": "only in the published state, written by `reelforge record`: described by publication.schema.json and publications.json"
+  },
+  "not_date_sources": ["handoff.json", "delivery.json"],
+  "not_date_sources_reason": "written under the renders folder at render and deliver time, they omit the state of the post and can be stale"
+}
