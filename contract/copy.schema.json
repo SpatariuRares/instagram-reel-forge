@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "reelforge/contract/copy.schema.json",
+  "title": "copy.json, the part a publishing app reads",
+  "description": "Only the formats field is part of the contract; every other field of copy.json belongs to the engine and may change. Without formats the post has the formats of the page (page.formats of reelforge.toml, or those of its page type).",
+  "type": "object",
+  "properties": {
+    "formats": {
+      "type": "array",
+      "items": { "enum": ["reel", "carousel", "image"] },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": true
+}

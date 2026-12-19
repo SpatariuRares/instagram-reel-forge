@@ -1,0 +1,13 @@
+{
+  "contract_version": 1,
+  "description": "The formats of a post from its copy.json and the formats of the page. A case with error is a copy.json the engine refuses.",
+  "cases": [
+    {"name": "own formats", "copy": {"formats": ["carousel"]}, "page_formats": ["reel", "carousel", "image"], "formats": ["carousel"]},
+    {"name": "order is kept", "copy": {"formats": ["reel", "carousel"]}, "page_formats": ["carousel"], "formats": ["reel", "carousel"]},
+    {"name": "no field: the page formats", "copy": {"hook": "A hook"}, "page_formats": ["reel", "carousel"], "formats": ["reel", "carousel"]},
+    {"name": "empty list", "copy": {"formats": []}, "page_formats": ["reel"], "error": "empty"},
+    {"name": "unknown format", "copy": {"formats": ["story"]}, "page_formats": ["reel"], "error": "unknown"},
+    {"name": "repeated format", "copy": {"formats": ["reel", "reel"]}, "page_formats": ["reel"], "error": "repeated"},
+    {"name": "not a list", "copy": {"formats": "reel"}, "page_formats": ["reel"], "error": "not a list"}
+  ]
+}

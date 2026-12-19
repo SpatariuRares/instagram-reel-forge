@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "reelforge/contract/publication.schema.json",
+  "title": "publication.json, the local record of a published post",
+  "description": "Written by `reelforge record` beside copy.json, in the published state. date is the day the post went out on Instagram, the first source of a date for a calendar.",
+  "type": "object",
+  "required": ["url", "date", "account", "formats"],
+  "properties": {
+    "url": {
+      "description": "the canonical permalink",
+      "type": "string",
+      "pattern": "^https://www\\.instagram\\.com/(p|reel|tv)/[A-Za-z0-9_-]+/$"
+    },
+    "date": {
+      "description": "the day of publication, an ISO date",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "account": {
+      "description": "the Instagram account, without @",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._]{1,30}$"
+    },
+    "formats": {
+      "description": "the formats published",
+      "type": "array",
+      "items": { "enum": ["reel", "carousel", "image"] },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "reader_test": {
+      "description": "optional: the reader test variant picked, with simulated scores; not needed by a calendar",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

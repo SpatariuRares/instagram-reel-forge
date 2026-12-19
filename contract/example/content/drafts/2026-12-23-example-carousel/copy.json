@@ -1,0 +1,6 @@
+{
+  "format": "explainer",
+  "name": "Example carousel",
+  "hook": "A draft with its own formats",
+  "formats": ["carousel"]
+}

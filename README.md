@@ -1304,6 +1304,12 @@ requires `caption.txt` and the file or files for each format in `page.formats`: 
 satisfy the image requirement. Without `--json`, the single-post summary shows `image: <file>`
 when present.
 
+The structure a publishing application reads (content states, the `formats` field of
+`copy.json`, `publication.json`) is a versioned contract in [`contract/`](contract/README.md):
+schemas, cases and an example content folder, checked against the Engine by
+`tests/test_contract.py`. Pin a ReelForge tag to read it; `handoff.json` and `delivery.json` are
+never a date source.
+
 State transitions via `approve` and `mark-published` show up immediately without re-rendering.
 `reelforge handoff --approved [--json]` applies the same readiness checks to every post under
 `states.approved`, sorted by folder name. It returns `[]` with `--json`, or `"no approved posts"`
