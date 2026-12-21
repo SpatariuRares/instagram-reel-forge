@@ -1311,7 +1311,7 @@ and `reel-critic`, and, with `[reader_test]`, the reader test of the texts with 
 `ideal-reader` agent per variant and profile), `reader-profile` (an ideal follower of the page for
 the reader test, asked to the owner and declared in `[reader_test]`), `three-model` (a
 Three.js model of the brand pack, new or already made, registered in its catalog and checked
-with `reelforge three preview`), `images`, `voice`, `viral` (the swipe file), `analyze` (the lessons),
+with `reelforge three preview`), `images`, `voice`, `viral` (the swipe file),
 `plan-posts` (a batch of posts at once: candidates to pick from, then one Batch plan in
 `<renders>/plans/` with the posts chosen, the shared resources and the candidates discarded) and
 `to-briefs` (one Post brief per post of a Batch plan, or of a batch agreed in the conversation, and
@@ -1381,7 +1381,7 @@ skills and agents of the plugin that read them (*writes*: the skill also writes 
 | Key | What the skills expect | Read by |
 | --- | --- | --- |
 | `voice` | voice and tone of the page; without, the `texts.voice` file of `[texts]` | `prepare-post`, `post-writer`, `copywriter`, `substance`, `find-meme`, `voice`, `viral` |
-| `lessons` | what worked and what did not, from the numbers of the published posts | `prepare-post`, `plan-posts`, `post-writer`, `copywriter`, `director`, `find-meme`, `viral`, `analyze` (*writes*) |
+| `lessons` | what worked and what did not, from the numbers of the published posts | `prepare-post`, `plan-posts`, `post-writer`, `copywriter`, `director`, `find-meme`, `viral` (*writes*) |
 | `swipe` | the hooks that work now in the niche, to try | `prepare-post`, `plan-posts`, `post-writer`, `viral` (*writes*) |
 | `niche` | the niche: who the page talks to, the field and its roles | `prepare-post`, `plan-posts`, `post-writer`, `copywriter`, `substance`, `find-meme`, `viral` |
 | `hook_examples` | examples of good and bad hooks of the page | `prepare-post`, `plan-posts`, `post-writer`, `copywriter` |
@@ -1414,7 +1414,7 @@ in `bozze/references/`, where the `images` skill reads them.
 
 A declared file that does not exist is `"exists": false` in the JSON and one line on stderr
 (`knowledge.lessons: … does not exist`); the command still succeeds, because a skill may be the
-one that writes it (the `analyze` skill writes `lessons`). A skill that needs a file says which key
+one that writes it (`lessons` is written by the page's analytics, outside the engine). A skill that needs a file says which key
 to declare, or skips that calibration, as its own instructions say. In Python, a project reads the
 same through `reelforge.api.knowledge()`.
 
