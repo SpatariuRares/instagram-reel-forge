@@ -207,5 +207,3 @@ class BatchFlowTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(name, readme)
         self.assertIn("**Batch plan**:", (ROOT / "GLOSSARY.md").read_text())
-
-
