@@ -1022,10 +1022,12 @@ and a carousel can share a series, two series can share a model). Name it in `co
 
 The project owns the names and what they mean; the field is optional and, when there, a nonblank
 string (`check` and `handoff` stop otherwise, and a text variant with a wrong one is not read).
-`variants pick` keeps the draft's series: a variant without one, or with another one, gets the
-draft's (the command says which it kept), and an untagged draft adopts the variant's. The blind
-reader never sees it, so changing the series alone needs no new reading. The Handoff, live and in
-`handoff.json`, carries it as `series` beside `model`, only when the post has one.
+`variants pick` keeps the draft's series: a variant without one gets the draft's, a variant with
+another one too (the command says which it kept), an untagged draft adopts the variant's, and a
+draft with a wrong one stops the pick until it is fixed. The blind reader never sees it, so
+changing the series alone needs no new reading. The Handoff, live and in `handoff.json`, carries
+it as `series` beside `model`, only when the post has one; `reelforge handoff <post>` prints it
+as a `series:` line.
 
 `reelforge render <post> image` writes one 1080×1350 JPEG, `<renders>/<post>/image.jpg`, without
 carousel navigation or changes to the existing reel, slides, or caption. In contrast, the

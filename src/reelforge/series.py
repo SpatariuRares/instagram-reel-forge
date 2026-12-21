@@ -33,5 +33,5 @@ def kept(draft: str | None, variant: str | None) -> tuple[str | None, str | None
     if draft is None:
         return variant, None
     if variant is not None and variant != draft:
-        return draft, f"keeps the series «{draft}» of the draft, not «{variant}» of the variant"
+        return draft, f"the series «{draft}» of the draft is kept, not «{variant}» of the variant"
     return draft, None

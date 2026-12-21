@@ -56,6 +56,13 @@ class SeriesCommandsTest(HandoffProjectTest):
         self.assertEqual(saved["series"], "Toolbox")
         self.assertEqual(saved["model"], "explainer")
 
+    def test_a_reel_and_a_carousel_share_a_series(self) -> None:
+        self.write_explainer("post-01", 3, series="Toolbox", formats=["carousel"])
+        self.write_explainer("post-02", 3, series="Toolbox", formats=["reel"])
+        for post, formats in (("post-01", ["carousel"]), ("post-02", ["reel"])):
+            live = json.loads(run_cli("handoff", post, "--json")[0])
+            self.assertEqual((live["series"], live["formats"]), ("Toolbox", formats))
+
     def test_the_handoff_stops_on_a_wrong_series(self) -> None:
         self.write_explainer("post-01", 3, series=7)
         printed, code = run_cli("handoff", "post-01", "--json")
@@ -91,11 +98,24 @@ class SeriesPickTest(ReaderProject):
     def test_the_draft_series_wins_over_a_different_variant_series(self) -> None:
         copy, printed = self.picked("Myths", "Toolbox")
         self.assertEqual(copy["series"], "Toolbox")
-        self.assertIn("keeps the series «Toolbox» of the draft, not «Myths»", printed)
+        kept = "the series «Toolbox» of the draft is kept, not «Myths» of the variant"
+        self.assertIn(kept, printed)
 
     def test_an_untagged_draft_adopts_the_series_of_the_variant(self) -> None:
         copy, _ = self.picked("Toolbox", None)
         self.assertEqual(copy["series"], "Toolbox")
+
+    def test_a_draft_with_a_wrong_series_stops_the_pick_and_keeps_its_text(self) -> None:
+        self.tag_draft(None)
+        self.variant(1, series="Myths")
+        self.read_all({1: 9})
+        self.tag_draft("  ")
+        before = (self.root / "content/drafts/post/copy.json").read_text()
+        printed, code = run_cli("variants", "pick", "post", "01")
+        self.assertIn("series in copy.json", str(code))
+        self.assertIn("fix it, then pick again", str(code))
+        self.assertEqual((self.root / "content/drafts/post/copy.json").read_text(), before)
+        self.assertFalse((self.root / "out/post/variants/choice.json").is_file())
 
     def test_untagged_on_both_sides_stays_untagged(self) -> None:
         copy, _ = self.picked(None, None)

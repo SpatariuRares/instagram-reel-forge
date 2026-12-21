@@ -831,18 +831,23 @@ def pick(
         for archive in ("finalists.zip", "ranking.json"):
             (folder / archive).unlink(missing_ok=True)
     how = f", below the threshold: {below.strip()}" if below is not None else ""
-    how += f"; it {series_note}" if series_note else ""
+    how += f"; {series_note}" if series_note else ""
     return f"{cf}: variant {chosen.id} is the text of the post ({target}){how}"
 
 
 def _with_series(target: Path, text: str) -> tuple[str, str | None]:
     """The text of the picked variant with the series the post keeps (series.kept): the draft's
-    in `target`, or the variant's when the draft has none or is not readable; the variant's text
-    as it is when that is already its series, and the note when the two differ."""
+    in `target`, or the variant's when the draft has none or is not a JSON object; the variant's
+    text as it is when that is already its series, and the note when the two differ. A draft with
+    a wrong series stops, so a label set badly is fixed by hand, never lost."""
     try:
-        draft = series_module.of(json.loads(target.read_text())) if target.is_file() else None
-    except json.JSONDecodeError, AttributeError, series_module.SeriesError:
-        draft = None
+        draft_copy = json.loads(target.read_text()) if target.is_file() else None
+    except json.JSONDecodeError:
+        draft_copy = None
+    try:
+        draft = series_module.of(draft_copy) if isinstance(draft_copy, dict) else None
+    except series_module.SeriesError as error:
+        raise ReaderTestError(f"{target}: {error}; fix it, then pick again") from None
     copy = json.loads(text)
     named, note = series_module.kept(draft, series_module.of(copy))
     if named == copy.get(series_module.FIELD):
