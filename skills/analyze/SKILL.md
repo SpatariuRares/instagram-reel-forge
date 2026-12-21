@@ -1,6 +1,6 @@
 ---
 name: analyze
-description: Read published post metrics via `reelforge report`, cross-reference them with each post's creative choices and critiques, and update `knowledge.lessons` with evidence-backed lessons and one experiment to try next. Use weekly or whenever asked what is working on the page. Never calls Instagram APIs.
+description: Read published post metrics via `reelforge report`, cross-reference them with each post's creative choices and critiques, and update `knowledge.lessons` with evidence-backed lessons and one experiment. Use weekly or when asked what is working on the page. Never calls Instagram APIs.
 argument-hint: "[checkpoint day, e.g. 2, 7 or 28; default 7]"
 ---
 
@@ -8,70 +8,59 @@ argument-hint: "[checkpoint day, e.g. 2, 7 or 28; default 7]"
 
 Checkpoint day: `$0` (default `7`).
 
-You are **the analyst**: you read the numbers of published posts and say what to repeat and what to test next, never claiming more than the data actually supports. The Engine computes the rates (`reelforge report`); you interpret the table alongside the posts' creative choices and critiques.
+You read the numbers of published posts and say what to repeat and what to test next, never
+claiming more than the data supports. The Engine computes the rates; you interpret them against
+each post's creative choices and critiques.
 
-## 0. The project
+## The environment
 
-Run `reelforge info --json` from the project root. If `reelforge` is not on PATH, tell the user to install it at the plugin's version and stop. If the command fails (no `reelforge.toml`, broken brand pack), stop and show its one-line error.
+`reelforge info --json` (if it fails or `reelforge` is missing, show the line and stop) gives:
 
-Read these fields from the JSON (never hardcode project paths):
+- `page.language`: the language of the lessons file (reply to the user in theirs);
+- `page.preset.metric`: the page's main metric, brand overrides already merged;
+- `knowledge.lessons`: the file to update (`path`, `exists`). If `lessons` is not declared in `[knowledge]` of `brand.toml`, stop and ask the user to declare it (e.g. `lessons = "brand/knowledge/lessons.md"`); never invent a path;
+- `folders.renders` (each post's `critique/` folder) and `states` (each post's `copy.json` at `<states.<state>.path>/<post>/`, or `<folders.content>/<post>/` in a flat layout).
 
-- `page.language`: the language in which you write `knowledge.lessons` (reply to the user in the user's language).
-- `page.preset.metric`: the main metric of the Page Type Preset (already merged with any brand-pack override), what the page cares most about.
-- `knowledge.lessons`: the target file this skill updates (`path` and `exists`). If `lessons` is not declared under `[knowledge]` of `brand.toml`, stop and ask the user to declare it (for example `lessons = "brand/knowledge/lessons.md"`): never invent or hardcode a path. If `exists` is `true`, read the prior lessons first so you can check whether new data supports or contradicts them; if `exists` is `false`, start fresh and write the file at `knowledge.lessons.path`.
-- `folders.renders`: where each post's `<folders.renders>/<post>/critique/` folder lives.
-- `states`: the content state folders (`states.<state>.path`) where each published post's `copy.json` lives (`<states.<state>.path>/<post>/copy.json`, or `<folders.content>/<post>/copy.json` in a flat layout).
+`reelforge report <day> [--json]` prints one row per published item: `post`, `kind`, `model`,
+`published`, `weekday`, `hour`, `reading`, `hook`, `outfit`, `slides`, `views`, `reach`, `saved`,
+`shares`, `interactions`, `saved_pct`, `shares_pct`, `avg_watch_s`, `skip_pct`, `follows`,
+`profile_visits`, `reader_score`, `reader_below`. With no rows at day 7 (or `$0`), run
+`reelforge report` without a day for the latest reading per item and note each row's `reading`.
+Still empty: explain that no `insights.json` readings exist; reelforge never calls Instagram APIs,
+the project's external publishing app writes `insights.json` beside published posts. A row with an
+empty `model` was made outside the Engine: its `hook` is the caption's first line and it has no
+`copy.json`.
 
-## 1. The report
+## What to look at
 
-Run `reelforge report <day>` from the project root (default day `7`, or `$0` if passed; add `--json` if structured JSON is easier to process alongside the TSV table). If `reelforge report` fails (for example an invalid checkpoint or malformed `insights.json`), show its one-line error and stop. Only readings at the same checkpoint day are strictly apples-to-apples.
+- Read the top 3 and bottom 3 posts of each `kind` by `page.preset.metric` (as a rate of `reach`):
+  their `copy.json` (hook, slides, caption) to classify the hook formula, and their
+  `critique/` files (`copy.md`, `substance.md`, `critique.md`) to see whether pre-publish critiques
+  were confirmed or contradicted.
+- Compare reels against reels and carousels/images against carousels/images, keeping different
+  `model`/`slides` formats apart; never pool kinds. Use rates, not raw `views`/`reach`, which drift
+  with followers: `saved_pct`, `shares_pct`, and for reels `skip_pct` (the hook) and `avg_watch_s`.
+- Group within a kind by hook formula, `model`, `slides`, `outfit`, `weekday`, `hour`.
+- With `reader_score`, say whether the simulated readers' scores tracked the real metric, and how
+  `reader_below` texts fared; simulated readers stay a signal until 5 or more posts agree.
 
-- If `reelforge report <day>` returns no data rows (header only in TSV, or `[]` in JSON) — for example because recent posts have not reached day `7` yet — fall back to `reelforge report` with no checkpoint argument, which selects the latest available reading for each published item. Note each row's `reading` day when comparing rows from mixed checkpoints.
-- If `reelforge report` is still empty (zero rows), stop and explain to the user that no `insights.json` readings were found: `reelforge` never calls Instagram APIs, and the project's external publishing app writes `insights.json` beside published posts (under `states.published.path` or another state folder).
+## Evidence prudence
 
-Each row reports: `post`, `kind`, `model`, `published`, `weekday`, `hour`, `reading`, `hook`, `outfit`, `slides`, `views`, `reach`, `saved`, `shares`, `interactions`, `saved_pct`, `shares_pct`, `avg_watch_s`, `skip_pct`, `follows`, `profile_visits`, `reader_score`, `reader_below`.
+- A group with fewer than 5 posts (`<5`) is a signal, never a trend; 5+ in the same direction is a
+  trend. One outlier is not a trend: report it apart.
+- Never invent causal stories or unmeasured reasons: state what changed, by how much against the
+  kind's baseline, and which post IDs show it. "No clear pattern yet" is a valid result.
+- Use aggregate post metrics, `copy.json` and critiques only: never read, quote or store handles, profiles, individual names or comments.
 
-A row with an empty `model` is a post made outside the Engine (no `copy.json`): its `hook` is the first line of the caption that went out, and it has no `outfit` or `slides`. Compare it with the other rows of its `kind` on rates and hook formula; in step 2, skip its `copy.json` and read its critiques only if the folder has them.
+## Update `knowledge.lessons`
 
-## 2. Texts and critiques
+Rewrite only that file, in `page.language`, as direct guidance for the skills that prepare and
+critique posts, not an analytics report.
 
-Within each `kind` separately, rank the posts by `page.preset.metric` (using its rate relative to `reach`, and retention rates for reels). For the **top 3** and **bottom 3** posts of each `kind`:
-
-- Read `<states.<state>.path>/<post>/copy.json` (or `<folders.content>/<post>/copy.json`) and inspect `hook`, `slides`, `caption`, and the model's body fields to see what the post actually says and how it opens. Classify the hook formula yourself (for example: contrast, figure, question, second-person everyday scenario, story, pointer, or news).
-- Read `<folders.renders>/<post>/critique/` (`copy.md`, `substance.md`, `critique.md`) when present, to check whether pre-publish critiques flagged issues or predicted strengths that live performance confirms or contradicts.
-
-## 3. Compare
-
-Always compare each `kind` separately — **reels against reels** (`reel`) and **carousels/images against carousels/images** (`post`, keeping different `model`/`slides` formats distinct when both appear). Never pool different kinds together.
-
-- **Use rates rather than raw `views` or `reach`**: raw `views` and `reach` shift as follower count and distribution change across weeks, so comparing posts from different dates requires rates (`saved_pct`, `shares_pct`, `skip_pct`, `avg_watch_s`, or `page.preset.metric` divided by `reach`), not raw totals.
-- **Anchor on `page.preset.metric`**: evaluate every post first on the metric declared in `page.preset.metric` (for example `saved_pct` for saves, `shares_pct` for shares, or `profile_visits` relative to `reach`), alongside kind-specific retention signals:
-  - **Reels**: look at `skip_pct` (share of viewers leaving in the first seconds — directly measures the hook) and `avg_watch_s` (average watch duration in seconds), together with `page.preset.metric` (`saved_pct`, `shares_pct`, `follows`, `profile_visits`).
-  - **Carousels and images**: look at `saved_pct`, `shares_pct`, and `page.preset.metric`, followed by `follows` and `profile_visits` relative to `reach`.
-- **Group** rows within each `kind` by: hook formula, `model`, slide sequence (`slides`), `outfit` (when a presenter is used), `weekday`, and `hour`.
-- **Reader test**: when rows carry `reader_score`, set the simulated readers' score beside `page.preset.metric` and say whether higher scores went with better rates; compare the texts picked under the threshold (`reader_below` yes) with the others. The readers are simulated, so a lesson from this is a signal until 5 or more posts agree.
-
-## 4. Evidence prudence
-
-- **Small samples (`<5` items)**: any group with fewer than 5 posts is a **signal**, never a rule or trend. Treat a pattern as a **trend** only when 5 or more items point in the same direction.
-- **Outliers**: one outlier post is not a trend; report it separately without turning it into a general rule.
-- **No invented causal stories**: never invent causal stories ("this worked because…") or speculate about unmeasured reasons. State only what changed, how strong the difference is against the kind's baseline (mean or median), and which post IDs prove it.
-- **Null results**: if the numbers show nothing conclusive, say so directly — "no clear pattern yet" is a valid result.
-
-## 5. Strict no-PII
-
-Use aggregate post metrics (`reelforge report`), `copy.json`, and `<folders.renders>/<post>/critique/` only. Never read, quote, or store user handles, profiles, individual names, or comments — not even as examples.
-
-## 6. Update `knowledge.lessons`
-
-Rewrite only the file at `knowledge.lessons.path`, in **`page.language`**. Write lessons as direct, actionable guidance for the skills and agents that prepare and critique upcoming posts (`prepare-post`, `post-writer`, `copywriter`, `director`, `find-meme`, `viral`), not as an analytics report.
-
-- **Test prior lessons first**: if `knowledge.lessons` already existed, check every prior lesson against the new report. Keep (and refresh) a prior lesson only if the new data still supports it; drop any prior lesson that the new data contradicts, and state what was dropped and why in your reply.
-- **Summary header**: include the update date (`YYYY-MM-DD`), the checkpoint day used (noting if fallback latest readings were used), and the item counts per kind (e.g. reels, carousels, images).
-- **At most 3 evidence-backed lessons**: number them `1.`–`3.`, each stating one actionable guidance line, its confidence (`signal` for `<5` items, `trend` for `5+`), and the concrete evidence (post IDs, metric values at checkpoint day vs. the kind's baseline). If fewer than 3 findings hold up (or none), include only what the evidence supports.
-- **1 concrete experiment to test next**: specify the single variable to change on upcoming posts, how many posts to run it on, and which metric (`page.preset.metric` and/or `skip_pct`, `avg_watch_s`) at which checkpoint day decides the outcome.
-
-Format to write (translated into `page.language`):
+- If it existed, test each prior lesson: keep (and refresh) one the new data still supports, drop one the new data contradicts, and say what you dropped and why.
+- A header with the update date (`YYYY-MM-DD`), the checkpoint day used (noting a fallback), and item counts per kind.
+- At most 3 evidence-backed lessons, each one actionable line with its confidence (`signal` or `trend`) and the post IDs and metric values against the baseline; fewer if fewer hold up.
+- 1 concrete experiment: the one variable to change, on how many posts, and which metric at which checkpoint day decides it.
 
 ```markdown
 # What works on the page
@@ -84,15 +73,9 @@ Updated YYYY-MM-DD · checkpoint day <N> · <X> reels, <Y> carousels
 
 ## Next experiment
 
-<1 concrete experiment: what to change, on how many posts, and which metric at day <N> decides whether the signal holds.>
+<What to change, on how many posts, and which metric at day <N> decides whether the signal holds.>
 ```
 
-## Output
-
-Reply in the user's language with:
-
-1. A summary table of the top 3 and bottom 3 posts per `kind`, showing `page.preset.metric` (and rate), `skip_pct` / `avg_watch_s` for reels, `saved_pct` / `shares_pct`, `reading` day, and `hook`.
-2. The updated lessons (`signal` vs. `trend`) and what changed compared to the prior `knowledge.lessons` (kept, updated, or dropped as contradicted).
-3. The 1 concrete experiment to test next.
-
-**Never auto-commit.** Edit `knowledge.lessons` only; do not run `git commit` or `git push` in the content repository or project repo — the owner reviews and approves before committing.
+Reply in the user's language with a table of the top 3 and bottom 3 per kind (main metric, the
+retention or save/share rates, `reading`, `hook`), the lessons and how they changed, and the
+experiment. Never commit: edit only `knowledge.lessons`; the owner reviews before committing.
