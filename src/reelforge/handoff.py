@@ -6,7 +6,7 @@ import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from . import compose, config, facts, plans, post_formats, publication
+from . import compose, config, facts, plans, post_formats, publication, series
 from .content import composed, creative_summary
 from .models import model_of
 from .rules import cover_ms
@@ -67,8 +67,10 @@ def build(
     reel: compose.ReelPlan | None = None,
 ) -> dict:
     """Build the `handoff_version: 1` dictionary from `post` (its folder in `content`) and the
-    rendered pieces in `out_folder`; the cover timing from the reel Scene Plan `reel`, if handed."""
+    rendered pieces in `out_folder`; the cover timing from the reel Scene Plan `reel`, if handed.
+    `series`, the post's editorial series, is there only when copy.json names one."""
     model = model_of(post)
+    named = series.of(post)
     project = config.project()
     if formats is None:
         formats = post_formats.of(post)
@@ -96,6 +98,7 @@ def build(
         "post": cf,
         "name": post.get("name") or cf,
         "model": summary["model"],
+        **({"series": named} if named is not None else {}),
         "language": project.language,
         "caption": caption,
         "caption_file": str(caption_path.resolve()) if has_caption else None,
@@ -213,10 +216,11 @@ def inspect(cf: str, content: Path, out: Path) -> dict:
     try:
         post = composed(cf, content)
         formats = post_formats.of_folder(folder)
+        series.of(post)
         published = publication.read(folder)
     except (OSError, json.JSONDecodeError) as error:
         raise HandoffError(f"{folder / 'copy.json'}: {error}") from None
-    except post_formats.FormatsError as error:
+    except (post_formats.FormatsError, series.SeriesError) as error:
         raise HandoffError(f"{cf}: {error}") from None
     payload = build(cf, post, content, out / cf, formats=formats)
     slides = len(payload["creative"]["slides"])
@@ -240,6 +244,7 @@ def text(item: dict) -> str:
         f"name: {item['name']}",
         f"state: {item['state'] or 'none'}",
         f"model: {item['model']}, in {item['language']}",
+        *([f"series: {item['series']}"] if item.get("series") else []),
         f"formats: {', '.join(item['formats'])}",
         f"ready: {readiness}",
         *item["problems"],
