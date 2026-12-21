@@ -35,6 +35,12 @@ cover timing and creative choices, so an external publishing app can consume ren
 importing Engine code.
 _Avoid_: queue manifest, bundle
 
+**Series**:
+The editorial series a post belongs to (`series` of `copy.json`, a nonblank string the project
+names), independent of its model and formats; kept by `variants pick`, carried by the **Handoff**,
+never shown to the blind reader.
+_Avoid_: model, format, category
+
 **Mark**:
 The logo of a brand pack (`[identity] mark`, an SVG with its viewBox), shown in the brand slot of
 every block beside the name. Optional: without it the brand slot shows the name only.

@@ -1011,6 +1011,22 @@ carousel: post-10.jpg is not one of the 9 slides of the post: render the carouse
 The state (the folder: drafts, approved, published) and readiness (the files in `<renders>`) stay
 separate: a published post stays published when its local files are gone.
 
+### The series of one post
+
+A post may belong to one of the page's recurring series, whatever its model or formats (a reel
+and a carousel can share a series, two series can share a model). Name it in `copy.json`:
+
+```json
+{"format": "explainer", "formats": ["carousel"], "series": "Toolbox", "...": "..."}
+```
+
+The project owns the names and what they mean; the field is optional and, when there, a nonblank
+string (`check` and `handoff` stop otherwise, and a text variant with a wrong one is not read).
+`variants pick` keeps the draft's series: a variant without one, or with another one, gets the
+draft's (the command says which it kept), and an untagged draft adopts the variant's. The blind
+reader never sees it, so changing the series alone needs no new reading. The Handoff, live and in
+`handoff.json`, carries it as `series` beside `model`, only when the post has one.
+
 `reelforge render <post> image` writes one 1080×1350 JPEG, `<renders>/<post>/image.jpg`, without
 carousel navigation or changes to the existing reel, slides, or caption. In contrast, the
 top-level `reelforge image` command generates an asset with the Image Provider.
@@ -1261,6 +1277,7 @@ application ([ADR 0002](docs/adr/0002-publishing-stays-outside-the-engine.md)). 
   "post": "post-01",
   "name": "Compound interest",
   "model": "explainer",
+  "series": "Toolbox",
   "language": "en",
   "caption": "Stripped caption text",
   "caption_file": "/abs/path/out/post-01/caption.txt",
@@ -1290,7 +1307,8 @@ All media and caption paths are resolved absolute paths, and carousel files are 
 (`post-2.jpg` before `post-10.jpg`); an animated slide is its `post-N.mp4`, in its place among the
 JPEG slides. The `image` field is additive in version 1: an object with
 the absolute `file` path when `image.jpg` exists, otherwise `null`. Unrendered `reel`, `carousel`
-and `caption_file` are also `null`, as is `creative.outfit` when there is no presenter. `handoff.json`
+and `caption_file` are also `null`, as is `creative.outfit` when there is no presenter. `series`,
+also additive, is the editorial series of `copy.json` and is left out when the post has none. `handoff.json`
 intentionally omits mutable folder state (`drafts`/`approved`/`published`) so `approve` and
 `mark-published` never leave a stale state on disk; `handoff_version` changes only on breaking
 field changes or removals, and new optional fields may be added.

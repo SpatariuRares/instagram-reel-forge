@@ -174,6 +174,7 @@ from . import (
     publication,
     reader_test,
     report,
+    series,
     states,
     three,
     visemes,
@@ -239,9 +240,13 @@ def options(argv: list[str]) -> tuple[list[str], Path, Path]:
 def checked(cf: str, content: Path, out: Path | None = None) -> str:
     """`check`: the rules on copy.json and facts.json of the post, without composing the projects,
     followed by any project check commands in [checks]; stops with the reason if any fail.
-    The formats of the post (`formats` of copy.json) are checked with them, and the assets of
-    its carousel (assets_check) if it has one."""
+    The formats of the post (`formats` of copy.json) and its series (`series`) are checked with
+    them, and the assets of its carousel (assets_check) if it has one."""
     post = composed(cf, content)
+    try:
+        series.of(post)
+    except series.SeriesError as error:
+        sys.exit(f"{cf}: {error}")
     if "carousel" in (post_formats.required(cf, content) or ()):
         assets_check.required(cf, post, content)
     _chosen_text(cf, content, paths.OUT if out is None else out)

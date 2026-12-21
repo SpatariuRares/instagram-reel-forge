@@ -47,6 +47,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import config as config_module
+from . import series as series_module
 from .models import model_of
 from .paths import post_folder
 from .reader_settings import Profile, Settings, SettingsError, brief_table, effective, number
@@ -276,7 +277,11 @@ def _checked(variant: Variant, cf: str, saved: Path, settings: Settings) -> Vari
         variant.problems.append("copy.json is not a JSON object")
         return variant
     try:
+        series_module.of(copy)
         model_of(copy).compose(cf, saved, copy)
+    except series_module.SeriesError as error:
+        variant.problems.append(str(error))
+        return variant
     except SystemExit as stop:
         variant.problems.append(str(stop.code))
         return variant
@@ -787,6 +792,7 @@ def pick(
     folder = variants_folder(cf, out)
     target = saved / "copy.json"
     text = (chosen.folder / "copy.json").read_text()
+    text, series_note = _with_series(target, text)
     if target.is_file() and target.read_text() != text:
         replaced = folder / "replaced"
         replaced.mkdir(exist_ok=True)
@@ -825,7 +831,24 @@ def pick(
         for archive in ("finalists.zip", "ranking.json"):
             (folder / archive).unlink(missing_ok=True)
     how = f", below the threshold: {below.strip()}" if below is not None else ""
+    how += f"; it {series_note}" if series_note else ""
     return f"{cf}: variant {chosen.id} is the text of the post ({target}){how}"
+
+
+def _with_series(target: Path, text: str) -> tuple[str, str | None]:
+    """The text of the picked variant with the series the post keeps (series.kept): the draft's
+    in `target`, or the variant's when the draft has none or is not readable; the variant's text
+    as it is when that is already its series, and the note when the two differ."""
+    try:
+        draft = series_module.of(json.loads(target.read_text())) if target.is_file() else None
+    except json.JSONDecodeError, AttributeError, series_module.SeriesError:
+        draft = None
+    copy = json.loads(text)
+    named, note = series_module.kept(draft, series_module.of(copy))
+    if named == copy.get(series_module.FIELD):
+        return text, note
+    copy[series_module.FIELD] = named
+    return json.dumps(copy, ensure_ascii=False, indent=2) + "\n", note
 
 
 def unpick(cf: str, content: Path, out: Path) -> str:
