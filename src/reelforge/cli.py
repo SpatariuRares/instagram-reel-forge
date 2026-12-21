@@ -101,7 +101,6 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
     handoff <post> [--json]  # live Handoff contract for one post, with state, its formats and
                             # readiness; `problems` names each missing, empty or extra slide
     handoff --approved [--json]  # live Handoff contract for every approved post
-    report [checkpoint] [--json]  # metrics from insights.json joined with post creative choices
     motion <reel.mp4>       # still stretches, beats and thresholds of a reel
     loudness <reel.mp4>     # the loudness of a reel (LUFS and peak), as it is
     illustration <name> "<subject>"  # the illustration of a slide with the project's Image
@@ -173,7 +172,6 @@ from . import (
     provider,
     publication,
     reader_test,
-    report,
     series,
     states,
     three,
@@ -329,12 +327,6 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             _handoff(None, as_json=args[2:] == ["--json"], content=content, out=out)
         case ["handoff", cf] | ["handoff", cf, "--json"] if not cf.startswith("-"):
             _handoff(cf, as_json=args[2:] == ["--json"], content=content, out=out)
-        case ["report"] | ["report", "--json"]:
-            _report(None, as_json=args[1:] == ["--json"], content=content)
-        case ["report", day] | ["report", day, "--json"] if not (
-            day.startswith("-") and not (day[1:].isascii() and day[1:].isdigit())
-        ):
-            _report(day, as_json=args[2:] == ["--json"], content=content)
         case ["motion", reel]:
             print(motion.report(media_probe.FFMPEG.motion(Path(reel))))
         case ["loudness", reel]:
@@ -617,13 +609,3 @@ def _handoff(cf: str | None, *, as_json: bool, content: Path, out: Path) -> None
     except handoff.HandoffError as error:
         sys.exit(str(error))
     print(output)
-
-
-def _report(checkpoint: str | None, *, as_json: bool, content: Path) -> None:
-    """Prints metrics from `insights.json` joined with creative choices as TSV or JSON."""
-    try:
-        day = None if checkpoint is None else report.parse_checkpoint(checkpoint)
-        found = report.rows(content, day)
-    except report.ReportError as error:
-        sys.exit(str(error))
-    print(report.format_json(found) if as_json else report.tsv(found))

@@ -425,7 +425,6 @@ class HelpTest(unittest.TestCase):
             "facts",
             "approve",
             "handoff",
-            "report",
             "hook-check",
             "livello",
         )
@@ -469,7 +468,7 @@ class HelpTest(unittest.TestCase):
         self.assertIn("--help", engine.USAGE)
         self.assertIn("handoff <post> [--json]", engine.USAGE)
         self.assertIn("handoff --approved [--json]", engine.USAGE)
-        self.assertIn("report [checkpoint] [--json]", engine.USAGE)
+        self.assertNotIn("report [checkpoint]", engine.USAGE)
 
     def test_help_documents_configured_formats_and_the_single_image_render_piece(self) -> None:
         printed, code = run_cli("--help")

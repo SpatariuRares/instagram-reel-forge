@@ -618,7 +618,6 @@ reelforge record <post> --url=<permalink> --date=YYYY-MM-DD [--account=<handle>]
                               # a post published by hand, recorded locally (no git, no network)
 reelforge handoff <post> [--json]      # live Handoff contract for one post, with state and readiness
 reelforge handoff --approved [--json]  # live Handoff contract for every approved post
-reelforge report [checkpoint] [--json]  # metrics from insights.json joined with creative choices
 reelforge motion|loudness <reel.mp4>  # the motion or the loudness of a reel
 reelforge illustration <name> "<subject>"  # an illustration with the project's Image
                               # Provider, among the drafts
@@ -695,7 +694,7 @@ formats (`--formats=carousel,reel`, or those of the post), then writes `publicat
 `content/<published>/<post>/`. When a variant of the reader test was picked (`choice.json`), the
 first record adds `reader_test` to `publication.json`: the variant, the revision of its text, and
 from the decision `below_threshold`, `reason`, `by`, `score`, `scores` and `thresholds`, with
-`simulated: true`; `reelforge report` shows the score beside the metrics. Running it again with
+`simulated: true`. Running it again with
 the same data does nothing; other data for a
 recorded post, or a permalink already recorded for another post, stops with the reason and keeps
 the original file. `handoff` shows the record as `publication` (and `published: <url> on <date> by
@@ -1127,65 +1126,6 @@ her in the pose of the slide.
 The fallback rule: a brand pack without a presenter, a presenter without talking poses, a post
 without a Voiceover and a voiced post without a track all render exactly as before, with a still
 pose. Only the reel moves; carousels and images never read the track.
-
-### Inbound insights contract (`insights.json`)
-
-The Engine never holds social API credentials or calls Instagram directly. Instead, an external
-publishing app writes `insights.json` beside a published post
-(`<content>/<state>/<post>/insights.json`, or `<content>/<post>/insights.json` in stateless
-folders):
-
-```json
-{
-  "reel": {
-    "id": "17900000001",
-    "permalink": "https://www.instagram.com/reel/...",
-    "published": "2026-11-20T12:30:00+01:00",
-    "readings": {
-      "7": {
-        "at": "2026-11-27T12:30:00+00:00",
-        "age_days": 7.0,
-        "metrics": {
-          "views": 1200,
-          "reach": 950,
-          "likes": 80,
-          "comments": 5,
-          "saved": 42,
-          "shares": 18,
-          "total_interactions": 145,
-          "ig_reels_avg_watch_time": 11400,
-          "reels_skip_rate": 38.2,
-          "follows": 9,
-          "profile_visits": 24
-        }
-      }
-    }
-  }
-}
-```
-
-Checkpoint keys inside `readings` are positive integer day strings (`"2"`, `"7"`, `"28"`). An
-entry saved before its first reading (`"readings": {}`) may omit `published` and is skipped
-cleanly; optional or unavailable metrics may be `null` or omitted. An entry may also carry `"hook"`, the
-first line of the caption that went out: the report uses it only for a post with no `copy.json`
-(one made outside the Engine, such as a hand-made film).
-
-`reelforge report [checkpoint] [--json]` scans every `insights.json` under `content` (honouring
-`--content=` and `--example`), selects the given integer `checkpoint` (or the highest recorded day
-per entry without one), joins each reading with the post's composed creative choices (`model`,
-`hook`, `outfit`, `slides`), derives `published` (`YYYY-MM-DD`), `weekday` and `hour` (`HH:MM`)
-from each entry's own ISO 8601 offset alongside `saved_pct`, `shares_pct`, `avg_watch_s` and
-`skip_pct`, and prints a TSV table (or JSON array with `--json`) sorted newest-first. Malformed
-`insights.json` files or invalid checkpoint arguments stop with a one-line error. A post with no
-`copy.json` is still reported, with the entry's `hook` (without its emoji), empty `model`,
-`outfit` and `slides`, and a one-line warning on stderr. A published post whose texts no longer pass today's rules (a phrase the brand pack now
-avoids, for example) is still reported: its creative choices come from its `copy.json` as it is,
-with a one-line warning on stderr naming the post and the reason. The last two columns,
-`reader_score` and `reader_below` (`yes`/`no` in the TSV), come from the `reader_test` of the
-post's `publication.json`: the simulated readers' score of the text published (the score of the
-grid with one profile, the lowest share of each profile's maximum with several, as `rank`
-orders them) and whether the author picked it under the threshold; empty for a post without a
-reader test.
 
 ### Public Python imports
 

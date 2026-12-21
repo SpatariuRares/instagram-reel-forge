@@ -211,7 +211,8 @@ class BatchFlowTest(unittest.TestCase):
 
 
 class AnalyzeSkillTest(unittest.TestCase):
-    """The analyze skill turns `reelforge report` output into `knowledge.lessons` (#50)."""
+    """The analyze skill turns `forge-analytics report` output (the analytics package of
+    socialForge, which replaced `reelforge report`) into `knowledge.lessons` (#50)."""
 
     def test_valid_frontmatter(self) -> None:
         fields, _ = skill_file("analyze")
@@ -235,10 +236,13 @@ class AnalyzeSkillTest(unittest.TestCase):
         self.assertIn("brand.toml", body)
         self.assertRegex(body, r"stop and ask.*declare")
 
-    def test_runs_report_with_fallback_and_empty_guidance(self) -> None:
-        _, body = skill_file("analyze")
-        self.assertIn("reelforge report", body)
-        self.assertIn("7", body)
+    def test_runs_forge_analytics_report_with_fallback_and_empty_guidance(self) -> None:
+        fields, body = skill_file("analyze")
+        self.assertNotIn("reelforge report", body)
+        self.assertIn("forge-analytics report", fields["description"])
+        self.assertIn("forge-analytics report <day> --json --content=", body)
+        self.assertIn("--renders=", body)
+        self.assertIn('"schema_version": 1', body)
         self.assertIn("insights.json", body)
         self.assertRegex(body, r"external publishing app")
 
@@ -248,7 +252,9 @@ class AnalyzeSkillTest(unittest.TestCase):
         self.assertIn("critique/", body)
         self.assertRegex(body, r"top\s+3.*bottom\s+3|top\s+3.*and.*bottom\s+3")
         self.assertRegex(body, r"reels\s+against\s+reels")
-        self.assertRegex(body, r"carousels/images\s+against\s+carousels/images")
+        self.assertRegex(body, r"carousels\s+against\s+carousels\*\* \(`carousel`")
+        self.assertRegex(body, r"images\s+against\s+images\*\* \(`image`\)")
+        self.assertNotIn("(`post`", body)
         for metric in ("skip_pct", "avg_watch_s", "saved_pct", "shares_pct"):
             with self.subTest(metric=metric):
                 self.assertIn(metric, body)

@@ -1,6 +1,6 @@
 ---
 name: analyze
-description: Read published post metrics via `reelforge report`, cross-reference them with each post's creative choices and critiques, and update `knowledge.lessons` with evidence-backed lessons and one experiment to try next. Use weekly or whenever asked what is working on the page. Never calls Instagram APIs.
+description: Read published post metrics via `forge-analytics report` (the analytics package of socialForge), cross-reference them with each post's creative choices and critiques, and update `knowledge.lessons` with evidence-backed lessons and one experiment to try next. Use weekly or whenever asked what is working on the page. Never calls Instagram APIs.
 argument-hint: "[checkpoint day, e.g. 2, 7 or 28; default 7]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[checkpoint day, e.g. 2, 7 or 28; default 7]"
 
 Checkpoint day: `$0` (default `7`).
 
-You are **the analyst**: you read the numbers of published posts and say what to repeat and what to test next, never claiming more than the data actually supports. The Engine computes the rates (`reelforge report`); you interpret the table alongside the posts' creative choices and critiques.
+You are **the analyst**: you read the numbers of published posts and say what to repeat and what to test next, never claiming more than the data actually supports. `forge-analytics report` computes the rates; you interpret the table alongside the posts' creative choices and critiques.
 
 ## 0. The project
 
@@ -19,19 +19,22 @@ Read these fields from the JSON (never hardcode project paths):
 - `page.language`: the language in which you write `knowledge.lessons` (reply to the user in the user's language).
 - `page.preset.metric`: the main metric of the Page Type Preset (already merged with any brand-pack override), what the page cares most about.
 - `knowledge.lessons`: the target file this skill updates (`path` and `exists`). If `lessons` is not declared under `[knowledge]` of `brand.toml`, stop and ask the user to declare it (for example `lessons = "brand/knowledge/lessons.md"`): never invent or hardcode a path. If `exists` is `true`, read the prior lessons first so you can check whether new data supports or contradicts them; if `exists` is `false`, start fresh and write the file at `knowledge.lessons.path`.
-- `folders.renders`: where each post's `<folders.renders>/<post>/critique/` folder lives.
+- `folders.content`: the content folder, passed to `forge-analytics report` as `--content=`.
+- `folders.renders`: where each post's `<folders.renders>/<post>/critique/` folder and its Handoff (`handoff.json`) live, passed as `--renders=`.
 - `states`: the content state folders (`states.<state>.path`) where each published post's `copy.json` lives (`<states.<state>.path>/<post>/copy.json`, or `<folders.content>/<post>/copy.json` in a flat layout).
 
 ## 1. The report
 
-Run `reelforge report <day>` from the project root (default day `7`, or `$0` if passed; add `--json` if structured JSON is easier to process alongside the TSV table). If `reelforge report` fails (for example an invalid checkpoint or malformed `insights.json`), show its one-line error and stop. Only readings at the same checkpoint day are strictly apples-to-apples.
+ReelForge does not read post metrics: the analytics package of socialForge does. If `forge-analytics` is not on PATH, tell the user to install it from socialForge (`npm --prefix packages/analytics ci`, then `npm install -g ./packages/analytics`) and stop.
 
-- If `reelforge report <day>` returns no data rows (header only in TSV, or `[]` in JSON) — for example because recent posts have not reached day `7` yet — fall back to `reelforge report` with no checkpoint argument, which selects the latest available reading for each published item. Note each row's `reading` day when comparing rows from mixed checkpoints.
-- If `reelforge report` is still empty (zero rows), stop and explain to the user that no `insights.json` readings were found: `reelforge` never calls Instagram APIs, and the project's external publishing app writes `insights.json` beside published posts (under `states.published.path` or another state folder).
+Run `forge-analytics report <day> --json --content=<folders.content> --renders=<folders.renders> --states=<names>` from the project root, where `<names>` are the `states.<state>.name` values joined with commas (default day `7`, or `$0` if passed). The output is `{"schema_version": 1, "checkpoint": <day or null>, "rows": [...]}`: if `schema_version` is not `1`, stop and tell the user the skill does not know that version. If the command exits non-zero (a malformed `insights.json` or `handoff.json`, an invalid checkpoint), show its one-line stderr error and stop. Only readings at the same checkpoint day are strictly apples-to-apples.
+
+- If `rows` is empty at `<day>` — for example because recent posts have not reached day `7` yet — run it again with no checkpoint argument, which selects the latest available reading for each published item. Note each row's `reading` day when comparing rows from mixed checkpoints.
+- If `rows` is still empty, stop and explain to the user that no `insights.json` readings were found: neither `reelforge` nor `forge-analytics` calls Instagram APIs, and the project's external publishing app writes `insights.json` beside published posts (under `states.published.path` or another state folder).
 
 Each row reports: `post`, `kind`, `model`, `published`, `weekday`, `hour`, `reading`, `hook`, `outfit`, `slides`, `views`, `reach`, `saved`, `shares`, `interactions`, `saved_pct`, `shares_pct`, `avg_watch_s`, `skip_pct`, `follows`, `profile_visits`, `reader_score`, `reader_below`.
 
-A row with an empty `model` is a post made outside the Engine (no `copy.json`): its `hook` is the first line of the caption that went out, and it has no `outfit` or `slides`. Compare it with the other rows of its `kind` on rates and hook formula; in step 2, skip its `copy.json` and read its critiques only if the folder has them.
+A row with an empty `model` is a post with no Handoff (made outside the Engine, or never rendered): its `hook` is the first line of the caption that went out, and it has no `outfit` or `slides`. Compare it with the other rows of its `kind` on rates and hook formula; in step 2, skip its `copy.json` and read its critiques only if the folder has them.
 
 ## 2. Texts and critiques
 
@@ -42,7 +45,7 @@ Within each `kind` separately, rank the posts by `page.preset.metric` (using its
 
 ## 3. Compare
 
-Always compare each `kind` separately — **reels against reels** (`reel`) and **carousels/images against carousels/images** (`post`, keeping different `model`/`slides` formats distinct when both appear). Never pool different kinds together.
+Always compare each `kind` separately — **reels against reels** (`reel`), **carousels against carousels** (`carousel`, keeping different `model`/`slides` formats distinct when both appear) and **images against images** (`image`). Never pool different kinds together.
 
 - **Use rates rather than raw `views` or `reach`**: raw `views` and `reach` shift as follower count and distribution change across weeks, so comparing posts from different dates requires rates (`saved_pct`, `shares_pct`, `skip_pct`, `avg_watch_s`, or `page.preset.metric` divided by `reach`), not raw totals.
 - **Anchor on `page.preset.metric`**: evaluate every post first on the metric declared in `page.preset.metric` (for example `saved_pct` for saves, `shares_pct` for shares, or `profile_visits` relative to `reach`), alongside kind-specific retention signals:
@@ -60,7 +63,7 @@ Always compare each `kind` separately — **reels against reels** (`reel`) and *
 
 ## 5. Strict no-PII
 
-Use aggregate post metrics (`reelforge report`), `copy.json`, and `<folders.renders>/<post>/critique/` only. Never read, quote, or store user handles, profiles, individual names, or comments — not even as examples.
+Use aggregate post metrics (`forge-analytics report`), `copy.json`, and `<folders.renders>/<post>/critique/` only. Never read, quote, or store user handles, profiles, individual names, or comments — not even as examples.
 
 ## 6. Update `knowledge.lessons`
 

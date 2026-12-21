@@ -29,7 +29,7 @@ Facts first: every sentence of a post traces back to a sourced fact in `facts.js
 
 ## Operating Context
 
-Terminal and Claude Code. Commands: `reelforge init`, `facts`, `check`, `fill`, `render`, `handoff`, `approve`, `report`. Page Type Presets: educational, meme, promotional, news-recap, each with its model, critiques and main metric. Requires Python 3.14, uv, Node/npx, FFmpeg. Optional providers for speech (ElevenLabs or OpenAI-compatible), transcription and images (Codex, agy, OpenAI-compatible).
+Terminal and Claude Code. Commands: `reelforge init`, `facts`, `check`, `fill`, `render`, `handoff`, `approve`. Page Type Presets: educational, meme, promotional, news-recap, each with its model, critiques and main metric. Requires Python 3.14, uv, Node/npx, FFmpeg. Optional providers for speech (ElevenLabs or OpenAI-compatible), transcription and images (Codex, agy, OpenAI-compatible).
 
 ## Capabilities and Constraints
 

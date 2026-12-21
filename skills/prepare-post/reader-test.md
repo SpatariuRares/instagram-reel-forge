@@ -54,5 +54,4 @@ post (step 8) and not publishing it.
    slide), with the difference: show it to the owner, copy the new `copy.json` into a new variant
    folder (the next number), read it as in step 3 for every profile, rank and pick it again
    before the render. A changed image, layout or caption needs no new reading. `record`, at
-   publication, keeps the variant and the decision in `publication.json`, and `report` shows the
-   score beside the metrics.
+   publication, keeps the variant and the decision in `publication.json`.

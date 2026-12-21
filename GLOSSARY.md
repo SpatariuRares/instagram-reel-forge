@@ -63,12 +63,6 @@ critiques of the **Page Type Preset**) and a log of departures. A shared resourc
 outfit sheet, is a brief of kind `resource` that blocks the posts needing it.
 _Avoid_: ticket, task, post spec
 
-**Insights**:
-The `insights.json` file written beside a published post by an external publishing app (with each
-published kind's timestamp and reading checkpoints) and read by `reelforge report` to join
-performance metrics with creative choices, with no Instagram API calls inside the Engine.
-_Avoid_: analytics API, Meta stats
-
 ### AI services
 
 **Provider**:
