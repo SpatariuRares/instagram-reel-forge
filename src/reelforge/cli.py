@@ -30,6 +30,17 @@ publishing (queue, calendar, studio, which belong to the project). `reelforge <c
                             # changes on the word timings of timings.json), which
                             # render reads to lip sync the talking poses; without it she stays
                             # still; run it again when the audio is redone
+    montage assemble <name>  # a montage reel: the cuts of <post>/cuts.json (clip, in, out,
+                            # zoom, focus) from the footage folder (`footage` of copy.json,
+                            # relative to the project root) burned into
+                            # <renders>/<name>/montage/footage.mp4 (1080x1920, 30 fps, H.264,
+                            # punch-ins, 12 ms audio fades at each cut, HDR tone-mapped to SDR)
+                            # and the cut audio, cleaned, as <post>/voices/voice.wav; encodes
+                            # again only when cuts.json, a clip or the engine version change;
+                            # stops on a missing clip, in >= out, out past the clip's end
+    montage silences <name> [--json]  # the speech ranges of each clip of the footage folder
+                            # (silencedetect -38 dB, 0.32 s), the raw material of a cuts.json;
+                            # writes nothing
     fill <name>             # projects in <renders>/<name>/ for page.formats (reel, carousel, image)
                             # or, if copy.json has it, the `formats` of the post, e.g.
                             # {"formats": ["carousel"]} for a carousel-only post
@@ -164,6 +175,7 @@ from . import (
     init,
     loudness,
     media_probe,
+    montage_media,
     motion,
     mouths,
     outfit,
@@ -299,6 +311,8 @@ def run(args: list[str], content: Path, out: Path) -> bool:
             _three(rest, out)
         case ["presenter-track", cf]:
             print(visemes.presenter_track(cf, content))
+        case ["montage", *rest]:
+            _montage(rest, content, out)
         case ["fill", cf]:
             prepare(cf, content, out)
         case ["render", cf]:
@@ -410,6 +424,49 @@ def _chosen_text(cf: str, content: Path, out: Path) -> None:
         reader_test.guard(cf, content, out)
     except reader_test.ReaderTestError as error:
         sys.exit(str(error))
+
+
+def _montage(args: list[str], content: Path, out: Path) -> None:
+    """`montage assemble|silences`: the footage of a montage reel (montage_media.py)."""
+    match args:
+        case ["assemble", cf]:
+            folder, copy = _montage_post(cf, content)
+            try:
+                done = montage_media.assemble(project().root, folder, out, copy)
+            except montage_media.MontageError as error:
+                sys.exit("\n".join(f"{cf}: {line}" for line in str(error).splitlines()))
+            print(f"{done.footage}\n{done.voice}\n{done.seconds:.2f} s")
+        case ["silences", cf] | ["silences", cf, "--json"]:
+            _, copy = _montage_post(cf, content)
+            try:
+                footage = montage_media.footage_folder(project().root, copy)
+            except montage_media.MontageError as error:
+                sys.exit(f"{cf}: {error}")
+            found = []
+            for clip in montage_media.clips(footage):
+                speech = montage_media.silences(clip)
+                seconds = montage_media.clip_seconds(clip)
+                found.append({"clip": clip.name, "seconds": seconds, "speech": speech})
+            if args[2:] == ["--json"]:
+                print(json.dumps([f | {"speech": [list(r) for r in f["speech"]]} for f in found]))
+                return
+            for item in found:
+                print(f"{item['clip']} ({item['seconds']:.2f} s): {len(item['speech'])} ranges")
+                for start, end in item["speech"]:
+                    print(f"  {start:.2f}-{end:.2f}  {end - start:.2f} s")
+        case _:
+            sys.exit("montage assemble <name>, montage silences <name> [--json]")
+
+
+def _montage_post(cf: str, content: Path) -> tuple[Path, dict]:
+    """The folder and copy.json of the montage post `cf`; stops without copy.json."""
+    folder = paths.post_folder(cf, content)
+    try:
+        return folder, json.loads((folder / "copy.json").read_text())
+    except FileNotFoundError:
+        sys.exit(f"{cf}: {folder / 'copy.json'} is missing")
+    except ValueError as error:
+        sys.exit(f"{cf}: copy.json is not JSON ({error})")
 
 
 def _three(args: list[str], out: Path) -> None:

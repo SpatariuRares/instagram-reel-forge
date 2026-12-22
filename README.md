@@ -601,6 +601,10 @@ reelforge info [--json]       # the resolved project, for people or for skills
 reelforge provider            # each kind of work with its Provider and the known ones
 reelforge provider set <kind> <name>  # changes the Provider of a kind (see "The configuration")
 reelforge check <post>        # the rules on copy.json and facts.json, plus [checks]
+reelforge montage assemble <post>  # a montage reel: the cuts of cuts.json from the footage
+                              # folder into <renders>/<post>/montage/footage.mp4, the cut audio
+                              # cleaned into voices/voice.wav (see "Montage footage")
+reelforge montage silences <post> [--json]  # the speech ranges of each clip, writes nothing
 reelforge fill <post>         # projects for the post formats (reel, carousel, image) in <renders>/<post>/
 reelforge render <post>       # media for the post formats, plus caption.txt and handoff.json
 reelforge render <post> reel|carousel|image|caption  # only that piece (even when not configured);
@@ -644,6 +648,63 @@ Full renders produce only the media selected by the formats of the post: `reel.m
 `post-N.jpg` slides for `carousel` (`post-N.mp4` for an animated slide), and `image.jpg` for
 `image`. Caption and Handoff are always
 written; media from previous renders of other formats stays in place.
+
+### Montage footage
+
+A montage reel is cut from the author's own footage. The clips live outside the post folder, in
+the folder `footage` of copy.json names (relative to the project root, e.g. `media/<post>/`), so
+the delivery fingerprint never hashes them. `<post>/cuts.json` lists the cuts in order:
+
+```json
+[{"clip": "take4.mov", "in": 0.0, "out": 5.8},
+ {"clip": "take4.mov", "in": 5.9, "out": 16.62, "zoom": 1.12, "focus": [0.45, 0.47]}]
+```
+
+`zoom` (default 1.0) punches in, cropping the largest 9:16 window around `focus` (x, y from 0
+to 1, default `[0.5, 0.5]`). `reelforge montage assemble <post>` writes
+`<renders>/<post>/montage/footage.mp4` (1080×1920, 30 fps, H.264 yuv420p, AAC; each cut rounded
+to whole frames, 12 ms audio fades at each cut, HLG and PQ sources tone-mapped to SDR bt709) and
+`<post>/voices/voice.wav` (the cut audio, 48 kHz mono, with an 80 Hz highpass, light denoise and
+compression). It encodes again only when cuts.json, a clip (size and mtime) or the engine version
+change, and stops, encoding nothing, when a clip is missing, `in` is not before `out`, `out` is
+past the end of its clip, `zoom` is under 1 or `focus` is outside 0-1:
+
+```text
+my-reel: cut 3 (take4.mov): out 97.2 is past the end of the clip (95.50 s)
+```
+
+`reelforge montage silences <post> [--json]` prints, for each clip of the footage folder, the
+speech ranges `silencedetect` finds (under -38 dB for 0.32 s; 0.07 s before the voice, 0.10 s
+after, gaps under 0.06 s merged): the raw material of a cuts.json. It writes nothing.
+
+The copy.json of a montage reel has `"format": "montage"` and `"formats": ["reel"]` (a montage
+makes only the reel):
+
+```json
+{"format": "montage", "formats": ["reel"], "footage": "media/my-reel/", "caption": "…",
+ "cover_at": 2.4, "opener": {"until": "sta"},
+ "inserts": [{"at": "lunedì", "seconds": 3, "image": "shots/launch.jpg", "kind": "panel",
+              "zoom": {"x": 0.3, "y": 0.2, "scale": 1.2},
+              "source": "https://www.anthropic.com/news/…"}]}
+```
+
+- `cover_at`: the second of the cut timeline used as the cover (default 0).
+- `opener`: a voice-message bubble over the camera until that word.
+- `inserts`: images of the post folder anchored to a word, for `seconds`; `panel` covers the
+  camera, `card` floats over it; `zoom` eases toward a point; `source` is a research url of
+  facts.json when the image shows a fact. Inserts must not overlap.
+- A word ref is `"<word>"` (its first occurrence) or `"<word>#<n>"` (the n-th) in
+  `<post>/words.json`, the spoken words on the cut timeline (`[{"word", "start", "end"}]`),
+  matched without case or punctuation. The Engine never transcribes: a skill writes words.json
+  and the author corrects it. The Engine writes `voices/timings.json` from it.
+
+The render needs `reelforge montage assemble` first. HyperFrames plays footage.mp4 muted under the
+cleaned voice.wav, draws the captions word by word (up to 3 words or 15 characters, the spoken
+word highlighted, between 220 px from the top and 370 px from the bottom) and the overlays, and
+the reel is mixed at -14 LUFS (the other models at -15). `reelforge check` stops on a missing or
+malformed cuts.json or words.json, a cut outside its clip, a word ref that matches no word, a
+missing insert image, overlapping inserts, a `source` that is not in facts.json, and the caption
+rules of every model.
 
 ### Delivering a post
 

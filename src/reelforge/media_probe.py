@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Protocol
 
 from . import loudness, motion
-from .loudness import Loudness
+from .loudness import TARGET, Loudness
 from .motion import Motion
 
 MISSING = "{} not found: install FFmpeg (ffmpeg and ffprobe) and put it on PATH"
@@ -27,8 +27,9 @@ class MediaProbe(Protocol):
         """The EBU R128 measure of the file."""
         ...
 
-    def normalize(self, reel: Path) -> Loudness:
-        """Brings the reel to the social level in place; the measure after the correction."""
+    def normalize(self, reel: Path, target: float = TARGET) -> Loudness:
+        """Brings the reel to the social level (`target` LUFS) in place; the measure after the
+        correction."""
         ...
 
     def motion(self, reel: Path) -> Motion:
@@ -105,6 +106,32 @@ def video_size(media: Path) -> tuple[int, int] | None:
     return (int(width), int(height)) if width.isdigit() and height.isdigit() else None
 
 
+def color_transfer(media: Path) -> str:
+    """The transfer characteristic of the first video stream of `media` (`bt709`, `arib-std-b67`
+    for HLG, `smpte2084` for PQ); empty when it has none or ffprobe does not say."""
+    found = run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=color_transfer", "-of", "csv=p=0", str(media),
+        ]
+    ).stdout.strip()  # fmt: skip
+    return "" if found in ("unknown", "N/A") else found
+
+
+def has_stream(media: Path, kind: str) -> bool:
+    """Whether `media` has a stream of `kind` (`a` audio, `v` video)."""
+    done = run(
+        ["ffprobe", "-v", "error", "-select_streams", kind, "-show_entries", "stream=index"]
+        + ["-of", "csv=p=0", str(media)]
+    )
+    return bool(done.stdout.strip())
+
+
+def filters() -> str:
+    """The list of the filters of the ffmpeg on PATH, as `ffmpeg -filters` prints it."""
+    return run(["ffmpeg", "-hide_banner", "-filters"]).stdout
+
+
 class FFmpeg:
     """The probe on the ffprobe and ffmpeg binaries on PATH."""
 
@@ -127,11 +154,11 @@ class FFmpeg:
         except ValueError as error:
             sys.exit(f"{media}: {error}")
 
-    def normalize(self, reel: Path) -> Loudness:
+    def normalize(self, reel: Path, target: float = TARGET) -> Loudness:
         """The video is copied without re-encoding it; under the minimum correction the file
         stays as it is."""
         measured = self.loudness(reel)
-        db = loudness.gain(measured)
+        db = loudness.gain(measured, target)
         if not db:
             return measured
         louder = reel.with_name(f"{reel.stem}.loudness{reel.suffix}")
@@ -157,7 +184,7 @@ class FFmpeg:
 class MemoryProbe:
     """The probe for tests: an audio stream or not, the loudness of each file (silence when
     unset), the loudness after the correction (the one before when unset) and the motion. It
-    keeps the files it measured and the reels it normalized."""
+    keeps the files it measured, the reels it normalized and the target of each correction."""
 
     audio: bool = True
     levels: dict[Path, Loudness] = field(default_factory=dict)
@@ -165,6 +192,7 @@ class MemoryProbe:
     pace: Motion = field(default_factory=lambda: Motion(1.0, [], [0.0], 0.0))
     measured: list[Path] = field(default_factory=list)
     normalized: list[Path] = field(default_factory=list)
+    targets: list[float] = field(default_factory=list)
 
     def has_audio(self, media: Path) -> bool:
         return self.audio
@@ -173,8 +201,9 @@ class MemoryProbe:
         self.measured.append(media)
         return self.levels.get(media, Loudness(-70.0, float("-inf")))
 
-    def normalize(self, reel: Path) -> Loudness:
+    def normalize(self, reel: Path, target: float = TARGET) -> Loudness:
         self.normalized.append(reel)
+        self.targets.append(target)
         return self.corrected or self.levels.get(reel, Loudness(-70.0, float("-inf")))
 
     def motion(self, reel: Path) -> Motion:
