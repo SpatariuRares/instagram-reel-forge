@@ -1372,7 +1372,7 @@ and `reel-critic`, and, with `[reader_test]`, the reader test of the texts with 
 `ideal-reader` agent per variant and profile), `reader-profile` (an ideal follower of the page for
 the reader test, asked to the owner and declared in `[reader_test]`), `three-model` (a
 Three.js model of the brand pack, new or already made, registered in its catalog and checked
-with `reelforge three preview`), `images`, `voice`, `viral` (the swipe file),
+with `reelforge three preview`), `images`, `voice`, `viral` (the swipe file), `montage` (a reel cut from the author's own footage),
 `plan-posts` (a batch of posts at once: candidates to pick from, then one Batch plan in
 `<renders>/plans/` with the posts chosen, the shared resources and the candidates discarded) and
 `to-briefs` (one Post brief per post of a Batch plan, or of a batch agreed in the conversation, and

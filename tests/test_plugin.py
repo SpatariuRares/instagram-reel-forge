@@ -28,6 +28,7 @@ SKILLS = (
     "init-presenter",
     "to-briefs",
     "plan-posts",
+    "montage",
 )
 
 
