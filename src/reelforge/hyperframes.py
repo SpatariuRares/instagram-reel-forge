@@ -35,7 +35,16 @@ from reelforge.blocks.scene3d import scene_data
 
 from . import brand, media_probe, three
 from .brand import Presenter
-from .compose import CarouselPlan, CarouselSlide, ImagePlan, ReelPlan, Sources, TalkingScene
+from .compose import (
+    CarouselPlan,
+    CarouselSlide,
+    FootageTrack,
+    ImagePlan,
+    Overlay,
+    ReelPlan,
+    Sources,
+    TalkingScene,
+)
 from .language import localized
 from .paths import ASSETS, FORMATS
 from .presenter import SHEETS, Patch, Talking, pose
@@ -101,6 +110,12 @@ FONTS, SYMBOL = "      /* fonts */\n", "      <!-- brand symbol -->\n"
 # The brand slot of the blocks; brand pack blocks written before the English engine use the
 # second spelling, which still works.
 HEADERS = ("<!-- brand -->", "<!-- marchio -->")
+# A montage: where the project keeps its footage, the blocks of its parts (engine templates
+# outside the catalog: no copy.json picks them) and the HTML slots they fill.
+FOOTAGE_ASSET = "assets/footage.mp4"
+MONTAGE_FOOTAGE, MONTAGE_CAPTIONS = "montage-footage", "montage-captions"
+MONTAGE_OVERLAYS = {"opener": "montage-opener", "panel": "montage-panel", "card": "montage-card"}
+SAMPLE_IMAGE = f"{ILLUSTRATIONS}/sample.png"
 # The animated slides of the carousel, one HyperFrames project each (animated/<n>/), rendered as
 # their own video beside the stills of index.html: HyperFrames wants one root page per project.
 ANIMATED = "animated"
@@ -127,6 +142,10 @@ class HyperFrames:
     def reel(self, project: Path, post: dict, plan: ReelPlan) -> None:
         staged_sources(project, post, plan.sources)
         copy_project_files(project, "reel")
+        staged_footage(project, plan.footage)
+        if plan.footage is not None:
+            write_montage(project, post, staged_sounds(project, plan))
+            return
         write_reel(project, post, staged_patches(project, staged_sounds(project, plan)))
 
     def check(self, project: Path, label: str) -> None:
@@ -638,6 +657,94 @@ def write_reel(project: Path, post: dict, plan: ReelPlan) -> None:
         lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
     )
     _write_page(project, source)
+
+
+def staged_footage(project: Path, footage: FootageTrack | None) -> None:
+    """The footage of a montage in FOOTAGE_ASSET of the project, linked when it can be (the same
+    disk: it is large) or copied; without one, not even the copy of a previous fill."""
+    target = project / FOOTAGE_ASSET
+    target.unlink(missing_ok=True)
+    if footage is None:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(footage.src, target)
+    except OSError:
+        shutil.copyfile(footage.src, target)
+
+
+def write_montage(project: Path, post: dict, plan: ReelPlan) -> None:
+    """The HyperFrames composition of a montage: the footage as one <video> from 0 to its end
+    (muted when the reel has its Voiceover, the cleaned voice of the same cuts), the overlays in
+    the fragments of their blocks at their times, a caption per group with its words, then the
+    Voiceover as a clip on a track above all the others and the duration."""
+    page = (pages("reel") / "index.html").read_text()
+    footage = plan.footage
+    video = _montage_part(MONTAGE_FOOTAGE, 0, footage.seconds)
+    sound = ' data-has-audio="true"' if footage.audio else " muted"
+    parts = [video.replace(" playsinline", f" playsinline{sound}", 1)]
+    for overlay in plan.overlays:
+        parts.append(overlaid(overlay))
+    for group in plan.captions:
+        spoken = "".join(
+            f'<span class="caption-word" data-at="{word.start:g}" data-on="0">'
+            f"{html.escape(word.text, quote=False)}</span>"
+            for word in group.words
+        )
+        source = _montage_part(MONTAGE_CAPTIONS, group.start, round(group.end - group.start, 2))
+        parts.append(source.replace("<!-- words -->", spoken, 1))
+    used = [
+        Block(name)
+        for name in dict.fromkeys(
+            [
+                MONTAGE_FOOTAGE,
+                *(MONTAGE_OVERLAYS[o.kind] for o in plan.overlays),
+                *([MONTAGE_CAPTIONS] if plan.captions else []),
+            ]
+        )
+    ]
+    audio = []
+    if plan.voiceover:
+        tracks = [int(n) for n in TRACK.findall("".join([page, *parts]))]
+        audio.append(clip(Clip(plan.voiceover, 1 + max(tracks))))
+    source = assemble("reel", used, parts + audio, page)
+    source = ROOT_DURATION.sub(
+        lambda m: f'{m[1]}{plan.seconds:g}"', with_variables(source, used, post)
+    )
+    _write_page(project, source)
+
+
+def _montage_part(name: str, start: float, seconds: float) -> str:
+    """The fragment of a montage block at `start` for `seconds`."""
+    source = template(Block(name), "reel", "html")
+    return TIMES.sub(f'data-start="{start:g}" data-duration="{seconds:g}"', source, count=1)
+
+
+def overlaid(overlay: Overlay) -> str:
+    """The fragment of an overlay of a montage: the opener with the bars of its voice message,
+    an insert with its image, its zoom and the site of its source."""
+    name = MONTAGE_OVERLAYS[overlay.kind]
+    source = _montage_part(name, overlay.start, overlay.seconds)
+    fields = overlay.fields
+    if overlay.kind == "opener":
+        bars = "".join(
+            f'<span class="bar" style="height: {round(level * 100)}%"></span>'
+            for level in fields.get("levels", ())
+        )
+        elapsed = f"0:{min(59, round(overlay.seconds)):02d}"
+        return source.replace("<!-- bars -->", bars, 1).replace("<!-- elapsed -->", elapsed, 1)
+    image = f"{ILLUSTRATIONS}/{html.escape(fields['image'])}"
+    source = source.replace(SAMPLE_IMAGE, image, 1)
+    site = fields.get("site")
+    tagged = f'<span class="tag">{html.escape(site, quote=False)}</span>' if site else ""
+    source = source.replace("<!-- site -->", tagged, 1)
+    if zoom := fields.get("zoom"):
+        data = (
+            f' data-zoom="{zoom["scale"]:g}" data-zoom-x="{zoom["x"]:g}"'
+            f' data-zoom-y="{zoom["y"]:g}"'
+        )
+        source = source.replace(f'data-block="{name}"', f'data-block="{name}"{data}', 1)
+    return source
 
 
 def talking(source: str, scene: TalkingScene) -> str:

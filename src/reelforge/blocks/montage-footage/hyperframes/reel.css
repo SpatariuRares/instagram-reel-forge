@@ -1,0 +1,8 @@
+/* The footage fills the frame: it is already 1080x1920, cut and punched in by the Engine. */
+&.footage {
+  position: absolute;
+  inset: 0;
+  width: 1080px;
+  height: 1920px;
+  object-fit: cover;
+}

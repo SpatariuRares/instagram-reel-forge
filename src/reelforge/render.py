@@ -88,7 +88,7 @@ def prepare(
         assets_check.required(cf, post, content)
 
     # Before anything is written: a voiceover or a pose that does not fit stops here.
-    planned = plans.of(cf, post, content, formats, music=music or scored(cf))
+    planned = plans.of(cf, post, content, formats, music=music or scored(cf), out=out)
     project_renderer = renderer.current()
     for format, plan in (
         (CAROUSEL, planned.carousel),
@@ -163,9 +163,8 @@ def render(
     folder = out / cf
     # The slides, the image and the audio facts of the reel from the plans `prepare` handed the
     # Renderer.
-    planned = plans.of(
-        cf, post, content, [f for f in (CAROUSEL, REEL, IMAGE) if f in parts], music=scored(cf)
-    )
+    selected = [f for f in (CAROUSEL, REEL, IMAGE) if f in parts]
+    planned = plans.of(cf, post, content, selected, music=scored(cf), out=out)
     for format in (f for f in (CAROUSEL, REEL, IMAGE) if f in parts):
         check(folder / format, f"{cf}/{format}")
     if REEL in parts:

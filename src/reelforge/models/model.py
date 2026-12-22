@@ -11,8 +11,8 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, RENAMED_BLOCKS, Check, renamed_block
 
-from .. import brand, post_formats
-from ..rules import caption_problems, reference_problems
+from .. import brand, loudness, post_formats
+from ..rules import COVER_MARGIN, WIPE, caption_problems, reference_problems
 from ..texts import by_source, hook_text
 
 # The block of a slide of an explainer that does not pick one (`kind`).
@@ -41,6 +41,14 @@ class Model:
     music_after_cuts: bool = False
     # The slide of a standalone image. Without one, the first carousel slide is the image.
     image: Callable[[dict], dict] | None = None
+    # The level of its reel, in integrated LUFS (loudness.py): the social level by default.
+    loudness: float = loudness.TARGET
+    # The reel Scene Plan the model builds itself (a montage of the author's footage), from the
+    # post id, the composed post, the content folder and the renders folder, in place of one
+    # scene per block (compose.reel_plan); and the moment of its cover from copy.json, in
+    # seconds, in place of the end of the first scene.
+    reel_plan: Callable[[str, dict, Path, Path], object] | None = None
+    cover: Callable[[dict], float] | None = None
 
     def image_slide(self, post: dict) -> dict:
         slide = (
@@ -57,6 +65,9 @@ class Model:
     def first_scene(self, copy: dict) -> float:
         """How long the first scene of the reel lasts, from copy.json even uncomposed: it asks its
         block, with the hook without emoji (empty, if copy.json has none)."""
+        if self.cover is not None:
+            # The first scene that puts the cover at that moment (rules.cover_ms).
+            return round(self.cover(copy) + WIPE / 2 + COVER_MARGIN, 3)
         post = copy | {"hook_text": hook_text(copy.get("hook", ""))}
         scene = self.reel(post)[0]
         return CATALOG[scene["kind"]].seconds(scene, post)

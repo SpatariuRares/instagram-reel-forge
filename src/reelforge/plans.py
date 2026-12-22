@@ -12,7 +12,7 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG
 
-from . import brand, compose, presenter_track, voiceover
+from . import brand, compose, paths, presenter_track, voiceover
 from .assets import hook_size
 from .models import model_of
 from .presenter import outfit_of, pose, wardrobe
@@ -39,13 +39,16 @@ def of(
     formats: Collection[str],
     *,
     music: Callable[[float], str | None] | None = None,
+    out: Path | None = None,
 ) -> PostPlans:
     """The Scene Plans of post `cf` (composed as `post`, its folder in `content`) for `formats`.
     The reel's scenes follow the Voiceover in the post's voices folder; one that does not fit the
     scenes stops here, before anything is written (voiceover.found); its presenter track, if the
     step wrote one, rides on it (presenter_track.attached). `music` finds the source of the music
     for a reel of that many seconds, or None for a silent reel; the reel Scene Plan is built once
-    and then given that music at its volume (compose.scored). Without `music` it has none."""
+    and then given that music at its volume (compose.scored). Without `music` it has none. A
+    model that builds its own reel Scene Plan (a montage, Model.reel_plan) builds it here from
+    the renders folder `out` (the project's, without), with no music."""
     model = model_of(post)
     carousel, image, reel, spoken = None, None, None, None
     if CAROUSEL in formats:
@@ -58,7 +61,11 @@ def of(
         image = compose.ImagePlan(
             slide, planned.block, planned.seconds, sources(cf, post, content, [slide])
         )
-    if REEL in formats:
+    if REEL in formats and model.reel_plan is not None:
+        reel = model.reel_plan(cf, post, content, paths.OUT if out is None else out)
+        spoken = voiceover.found(cf, content, 1)
+        reel = replace(reel, sources=sources(cf, post, content, []))
+    elif REEL in formats:
         scenes = model.reel(post)
         spoken = voiceover.found(cf, content, len(scenes))
         spoken = presenter_track.attached(cf, content, spoken)

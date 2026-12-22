@@ -6,7 +6,8 @@ the media probe (media_probe.py)."""
 import re
 from dataclasses import dataclass
 
-# The social level: Instagram and TikTok sit between -16 and -14 integrated LUFS.
+# The social level: Instagram and TikTok sit between -16 and -14 integrated LUFS. A model may
+# declare its own target (Model.loudness): a montage of the author's voice sits at -14.
 TARGET = -15.0
 TOLERANCE = 1.0
 # The highest true peak allowed, in dBTP: above it, the AAC encoding of the socials distorts.
@@ -37,18 +38,19 @@ def parse(log: str) -> Loudness:
     return Loudness(float(integrated[1]), float(peak[1]))
 
 
-def gain(measured: Loudness) -> float:
-    """How many dB are missing to the social level; 0 if the reel is already close."""
-    missing = TARGET - measured.integrated
+def gain(measured: Loudness, target: float = TARGET) -> float:
+    """How many dB are missing to the social level (`target`); 0 if the reel is already close."""
+    missing = target - measured.integrated
     return 0.0 if abs(missing) < MIN_GAIN else round(missing, 1)
 
 
-def problems(measured: Loudness, music: bool = True) -> list[str]:
-    """What is off. Without music the reel has only short sound effects: their integrated loudness
-    cannot reach the social level under the limiter, so only the peak counts."""
+def problems(measured: Loudness, music: bool = True, target: float = TARGET) -> list[str]:
+    """What is off against the social level `target`. Without music the reel has only short sound
+    effects: their integrated loudness cannot reach the social level under the limiter, so only
+    the peak counts."""
     found = []
-    if music and abs(measured.integrated - TARGET) > TOLERANCE:
-        found.append(f"audio at {measured.integrated} LUFS, outside {TARGET} ± {TOLERANCE}")
+    if music and abs(measured.integrated - target) > TOLERANCE:
+        found.append(f"audio at {measured.integrated} LUFS, outside {target} ± {TOLERANCE}")
     if measured.peak > PEAK_MAX:
         found.append(f"peak at {measured.peak} dBTP, at most {PEAK_MAX}")
     return found

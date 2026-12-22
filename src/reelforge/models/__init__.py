@@ -9,7 +9,7 @@ Where things live:
   of an explainer, and `closing`, the closing block of the brand pack).
 - one module per engine model, each with its `FORMAT` (the `format` of copy.json that picks it)
   and its `MODEL`: explainer.py («explainer»), meme.py («meme»), promo.py («promo»),
-  news_recap.py («news-recap»).
+  news_recap.py («news-recap»), montage.py («montage», a reel cut from the author's footage).
 - this package: ENGINE, the registry of the engine models by `format`, the only place a `format`
   picks a model, and the brand pack models, one per file with `MODEL` in the `[models]` folder of
   brand.toml.
@@ -31,7 +31,7 @@ from functools import cache
 from pathlib import Path
 
 from .. import brand, config
-from . import explainer, meme, news_recap, promo
+from . import explainer, meme, montage, news_recap, promo
 from .meme import meme_slides
 from .model import POINT, Model
 from .news_recap import news_slide
@@ -42,7 +42,7 @@ EXPLAINER = explainer.FORMAT
 PROMO_PARTS = promo.PARTS
 EXPLAINER_MODEL = explainer.MODEL
 # The engine models, by the `format` of copy.json that picks them: their names are reserved.
-ENGINE = {module.FORMAT: module.MODEL for module in (explainer, meme, promo, news_recap)}
+ENGINE = {module.FORMAT: module.MODEL for module in (explainer, meme, promo, news_recap, montage)}
 
 __all__ = [
     "EXPLAINER",

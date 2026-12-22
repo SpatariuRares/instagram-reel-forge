@@ -1,0 +1,80 @@
+/* Over the camera: the brand in its pill above the bubble of the voice message. */
+&.opener {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.brand {
+  top: 620px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 14px 30px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.bubble {
+  position: absolute;
+  left: 90px;
+  top: 760px;
+  width: 900px;
+  height: 230px;
+  border-radius: 56px;
+  background: var(--color-action);
+  color: var(--color-text-on-action);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+}
+.avatar {
+  position: absolute;
+  left: 40px;
+  top: 40px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  display: grid;
+  place-items: center;
+}
+.avatar .mark {
+  width: 96px;
+  height: 96px;
+  --mark-outline: var(--color-action);
+  --mark-fill: var(--color-bg-brand);
+}
+.pause {
+  position: absolute;
+  left: 230px;
+  top: 88px;
+  display: flex;
+  gap: 14px;
+}
+.pause span {
+  width: 16px;
+  height: 54px;
+  border-radius: 5px;
+  background: var(--color-text-on-action);
+}
+.bars {
+  position: absolute;
+  left: 300px;
+  right: 50px;
+  top: 75px;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bar {
+  width: 9px;
+  border-radius: 5px;
+  background: var(--color-text-on-action);
+  opacity: 0.45;
+}
+.elapsed {
+  position: absolute;
+  left: 300px;
+  bottom: 22px;
+  font-size: 30px;
+  font-weight: var(--weight-bold);
+  opacity: 0.85;
+}

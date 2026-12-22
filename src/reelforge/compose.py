@@ -11,12 +11,15 @@ from pathlib import Path
 
 from reelforge.blocks import CATALOG, Sound
 
-from . import brand, presenter_track
+from . import brand, loudness, presenter_track
 from .models import model_of
 from .presenter import Wardrobe
 from .presenter_track import TalkingScene
 from .rules import WIPE
 from .voiceover import Voiceover
+from .words import CaptionGroup, Word
+
+__all__ = ["CaptionGroup", "Word"]
 
 # The sounds of the reel format: the music (the engine picks it from the brand pack tracks, as
 # long as the reel), lower under a Voiceover, the whoosh of each cut and the Voiceover, from the
@@ -153,11 +156,36 @@ class ReelCut:
 
 
 @dataclass(frozen=True)
+class FootageTrack:
+    """The author's footage under the whole reel of a montage: the absolute source of the
+    assembled video, from 0 for `seconds`, and whether its own sound plays (not when the reel
+    has a Voiceover: the cleaned voice of the same cuts)."""
+
+    src: str
+    seconds: float
+    audio: bool = False
+
+
+@dataclass(frozen=True)
+class Overlay:
+    """Something shown over the footage for a while: its `kind` (`opener`, `panel`, `card`),
+    when it starts and how long it lasts, in seconds of the reel, and what it shows (`fields`:
+    the file name of an image among the sources, its zoom, the site of its source, …)."""
+
+    kind: str
+    start: float
+    seconds: float
+    fields: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class ReelPlan:
     """The Scene Plan of the reel: its scenes in order, the cuts between them, the music, the
     sound of the Voiceover if it has one, how long it lasts and whether the music mixes after the
     whooshes of the cuts (the model says it) instead of before them; and the sources to stage
-    besides the sounds."""
+    besides the sounds. A montage has no scenes: its footage under the whole reel, the overlays
+    over it and the caption groups of its words, with the moment of its cover (`cover`, seconds;
+    None: after the first scene). The level of the reel is its model's (`loudness`, LUFS)."""
 
     scenes: tuple[ReelScene, ...]
     cuts: tuple[ReelCut, ...]
@@ -166,6 +194,11 @@ class ReelPlan:
     seconds: float
     music_after_cuts: bool = False
     sources: Sources | None = None
+    footage: FootageTrack | None = None
+    overlays: tuple[Overlay, ...] = ()
+    captions: tuple[CaptionGroup, ...] = ()
+    cover: float | None = None
+    loudness: float = loudness.TARGET
 
 
 def reel_plan(
@@ -208,8 +241,11 @@ def reel_plan(
         if voiceover
         else None
     )
-    after_cuts = model_of(post).music_after_cuts
-    reel = ReelPlan(tuple(planned), tuple(cuts), None, spoken, at, after_cuts)
+    model = model_of(post)
+    after_cuts = model.music_after_cuts
+    reel = ReelPlan(
+        tuple(planned), tuple(cuts), None, spoken, at, after_cuts, loudness=model.loudness
+    )
     return scored(reel, music) if music else reel
 
 

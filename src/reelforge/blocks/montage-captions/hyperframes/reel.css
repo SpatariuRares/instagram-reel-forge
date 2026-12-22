@@ -1,0 +1,33 @@
+/* The captions near the upper third: clear of the mouth and of the Instagram interface (220 px
+   at the top, 370 px at the bottom), above the inserts. */
+&.caption {
+  position: absolute;
+  z-index: 3;
+  left: 60px;
+  right: 60px;
+  top: 330px;
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-stretch);
+  font-size: 76px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--color-surface);
+}
+.caption-word {
+  padding: 10px 14px;
+  border-radius: 22px;
+  -webkit-text-stroke: 7px var(--color-action);
+  paint-order: stroke fill;
+}
+.caption-word[data-on="1"] {
+  background: var(--color-accent);
+  color: var(--color-action);
+  -webkit-text-stroke: 0;
+}

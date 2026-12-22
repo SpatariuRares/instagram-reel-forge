@@ -85,10 +85,17 @@ def build(
     reel_path = out_folder / "reel.mp4"
     rendered = None
     if reel_path.is_file():
-        first_scene_s = _first_scene_seconds(cf, post, content, reel)
+        if model.cover is not None:
+            # A montage picks the moment of its cover (`cover_at`): its first scene is the one
+            # that puts the cover there (Model.first_scene).
+            first_scene_s = model.first_scene(post)
+            cover = round(model.cover(post) * 1000)
+        else:
+            first_scene_s = _first_scene_seconds(cf, post, content, reel)
+            cover = cover_ms(first_scene_s) if first_scene_s is not None else None
         rendered = {
             "file": str(reel_path.resolve()),
-            "cover_ms": cover_ms(first_scene_s) if first_scene_s is not None else None,
+            "cover_ms": cover,
             "first_scene_seconds": first_scene_s,
         }
     slides = slide_files(out_folder)
